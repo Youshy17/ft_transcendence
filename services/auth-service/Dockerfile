@@ -1,0 +1,12 @@
+FROM node:20-alpine
+WORKDIR /app
+
+# Dependencies first: Docker caches this layer until package.json changes
+COPY package*.json ./
+RUN npm install
+
+COPY src ./src
+
+USER node
+EXPOSE 3000
+CMD ["node", "src/index.js"]

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>competition-service</title></head>
+<body>
+<div id="nav"></div>
+<h2>competition-service</h2>
+<p>Typical flow: admin creates + approves a tournament → a user creates a team → the team applies → admin accepts → brackets appear.</p>
+
+<form class="api" data-method="GET" data-path="/api/competitions/ping">
+  <h3>Ping — GET /api/competitions/ping</h3>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/tournaments">
+  <h3>Admin: create tournament — POST /api/competitions/tournaments</h3>
+  Name: <input name="name" value="Summer Cup"><br>
+  Start date: <input name="startDate" type="date" value="2026-12-01"><br>
+  End date: <input name="endDate" type="date" value="2026-12-20"><br>
+  Max teams: <input name="maxTeams" type="number" value="8"><br>
+  <button>Create</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/competitions/tournaments">
+  <h3>List tournaments — GET /api/competitions/tournaments</h3>
+  Status filter: <input name="status" value=""> (e.g. approved)<br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/competitions/tournaments/{id}">
+  <h3>Get one tournament — GET /api/competitions/tournaments/{id}</h3>
+  Tournament id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/tournaments/{id}/approve">
+  <h3>Admin: approve tournament — POST /api/competitions/tournaments/{id}/approve</h3>
+  Tournament id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/teams">
+  <h3>Create a team — POST /api/competitions/teams</h3>
+  Team name: <input name="name" value="Red Lions"><br>
+  <button>Create</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/tournaments/{id}/registrations">
+  <h3>Team applies to a tournament — POST /api/competitions/tournaments/{id}/registrations</h3>
+  Tournament id: <input name="id" value="1"><br>
+  Team id: <input name="teamId" type="number" value="1"><br>
+  <button>Apply</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/registrations/{registrationId}/approve">
+  <h3>Admin: accept an application — POST /api/competitions/registrations/{registrationId}/approve</h3>
+  Registration id: <input name="registrationId" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/competitions/tournaments/{id}/moderators">
+  <h3>Admin: give a user moderator rights on this tournament — POST .../{id}/moderators</h3>
+  Tournament id: <input name="id" value="1"><br>
+  User id: <input name="userId" type="number" value="2"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/competitions/tournaments/{id}/bracket">
+  <h3>Bracket / standings — GET /api/competitions/tournaments/{id}/bracket</h3>
+  Tournament id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+
+<h3>Response</h3>
+<pre id="output">(nothing sent yet)</pre>
+<script src="common.js"></script>
+</body>
+</html>

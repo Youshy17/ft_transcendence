@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>WebSocket tester</title></head>
+<body>
+<div id="nav"></div>
+
+<h2>WebSocket tester</h2>
+<p>A WebSocket is a permanent two-way connection (used for chat and live match events).</p>
+
+<form id="f">
+  Preset:
+  <select id="preset">
+    <option value="/ws/chat/">chat-service (/ws/chat/)</option>
+    <option value="/ws/matches/">match-service (/ws/matches/)</option>
+  </select>
+  <br>
+  Path: <input id="path" size="40" value="/ws/chat/">
+  <label><input type="checkbox" id="useToken"> add <code>?token=&lt;saved token&gt;</code> to the URL</label>
+  <br><br>
+  <button type="button" id="connect">Connect</button>
+  <button type="button" id="disconnect">Disconnect</button>
+  <span id="state">(disconnected)</span>
+  <br><br>
+  Message to send (text, usually JSON):<br>
+  <textarea id="msg" rows="4" cols="70">{"type":"message","room":"1","content":"hello"}</textarea><br>
+  <button type="button" id="send">Send</button>
+</form>
+
+<h3>Log</h3>
+<button type="button" id="clear">Clear log</button>
+<pre id="log"></pre>
+
+<script src="common.js"></script>
+<script>
+  var ws = null;
+  var logEl = document.getElementById('log');
+  var stateEl = document.getElementById('state');
+  function log(line) { logEl.textContent += new Date().toLocaleTimeString() + '  ' + line + '\n'; }
+
+  document.getElementById('preset').onchange = function () { document.getElementById('path').value = this.value; };
+
+  document.getElementById('connect').onclick = function () {
+    if (ws) { log('already connected - disconnect first'); return; }
+    var path = document.getElementById('path').value.trim();
+    if (document.getElementById('useToken').checked) {
+      path += (path.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(FT.getToken());
+    }
+    var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + path;
+    log('connecting to ' + url + ' ...');
+    ws = new WebSocket(url);
+    ws.onopen = function () { stateEl.textContent = '(connected)'; log('CONNECTED'); };
+    ws.onmessage = function (e) { log('<= ' + e.data); };
+    ws.onerror = function () { log('ERROR (is the service implementing a WebSocket server on this path?)'); };
+    ws.onclose = function (e) { stateEl.textContent = '(disconnected)'; log('CLOSED code=' + e.code); ws = null; };
+  };
+  document.getElementById('disconnect').onclick = function () { if (ws) ws.close(); };
+  document.getElementById('send').onclick = function () {
+    if (!ws || ws.readyState !== 1) { log('not connected'); return; }
+    var text = document.getElementById('msg').value;
+    ws.send(text);
+    log('=> ' + text);
+  };
+  document.getElementById('clear').onclick = function () { logEl.textContent = ''; };
+</script>
+</body>
+</html>

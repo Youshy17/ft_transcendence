@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Generic API tester</title></head>
+<body>
+<div id="nav"></div>
+
+<h2>Generic API tester</h2>
+<p>Use this for any endpoint, even ones with no prefilled form. The token from the box above is sent automatically.</p>
+
+<form id="f">
+  Method:
+  <select id="method">
+    <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+  </select>
+  Path: <input id="path" size="60" value="/api/auth/ping">
+  <br><br>
+  JSON body (POST/PUT/PATCH):<br>
+  <textarea id="body" rows="8" cols="80">{ }</textarea>
+  <br><br>
+  <button>Send</button>
+</form>
+
+<h3>Response</h3>
+<pre id="output">(nothing sent yet)</pre>
+
+<h3>Examples to try</h3>
+<ul>
+  <li>GET <code>/api/auth/ping</code> and GET <code>/api/matches/ping</code></li>
+  <li>GET <code>/api/stats/health</code></li>
+  <li>POST <code>/api/auth/login</code> with body <code>{"email":"alice@example.com","password":"Passw0rd!"}</code></li>
+</ul>
+
+<script src="common.js"></script>
+<script>
+  document.getElementById('f').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var method = document.getElementById('method').value;
+    var path = document.getElementById('path').value.trim();
+    var raw = document.getElementById('body').value.trim();
+    var body;
+    if (method !== 'GET' && method !== 'DELETE' && raw) {
+      try { JSON.parse(raw); } catch (e) { FT.show('Body is not valid JSON: ' + e.message); return; }
+      body = raw;
+    }
+    FT.show('Sending...');
+    try {
+      var r = await FT.callApi(method, path, body);
+      var note = '';
+      if (r.json && (r.json.token || r.json.accessToken || r.json.access_token)) {
+        localStorage.setItem('ft_test_token', r.json.token || r.json.accessToken || r.json.access_token);
+        note = '\n\n[token saved - reload the page to see it in the token box]';
+      }
+      FT.show(FT.format(method, path, r) + note);
+    } catch (e) { FT.show('Network error: ' + e.message); }
+  });
+</script>
+</body>
+</html>

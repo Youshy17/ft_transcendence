@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>stats-service</title></head>
+<body>
+<div id="nav"></div>
+<h2>stats-service</h2>
+<p>Statistics are computed from events published by other services (e.g. <code>match.goal_scored</code>) — so first create goals in the <a href="matches.html">matches page</a>.</p>
+
+<form class="api" data-method="GET" data-path="/api/stats/ping">
+  <h3>Ping — GET /api/stats/ping</h3>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/stats/players/{id}">
+  <h3>Player stats — GET /api/stats/players/{id}</h3>
+  Player id: <input name="id" value="10"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/stats/teams/{id}">
+  <h3>Team stats — GET /api/stats/teams/{id}</h3>
+  Team id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/stats/tournaments/{id}">
+  <h3>Tournament stats — GET /api/stats/tournaments/{id}</h3>
+  Tournament id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/stats/tournaments/{id}/top-scorers">
+  <h3>Top scorers — GET /api/stats/tournaments/{id}/top-scorers</h3>
+  Tournament id: <input name="id" value="1"><br>
+  Limit: <input name="limit" type="number" value="10"><br>
+  <button>Send</button>
+</form>
+
+<h3>Response</h3>
+<pre id="output">(nothing sent yet)</pre>
+<script src="common.js"></script>
+</body>
+</html>

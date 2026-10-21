@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test pages</title></head>
+<body>
+<div id="nav"></div>
+
+<h2>1. Is everything alive?</h2>
+<p>Each button calls <code>GET /api/&lt;prefix&gt;/health</code> through nginx.
+"degraded" means the service runs but one of its dependencies (database, Redis, RabbitMQ) is down.</p>
+<button type="button" id="checkAll">Check ALL services</button>
+<table border="1" cellpadding="4">
+  <thead><tr><th>Service</th><th>Check</th><th>Result</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<h2>2. Pages</h2>
+<ul>
+  <li><a href="tester.html">Generic tester</a> — any method, any URL, any JSON body</li>
+  <li><a href="ws.html">WebSocket tester</a> — chat and live matches</li>
+  <li><a href="auth.html">auth</a>, <a href="users.html">users</a>, <a href="competitions.html">competitions</a>,
+      <a href="matches.html">matches</a>, <a href="stats.html">stats</a>, <a href="chat.html">chat</a>
+      — prefilled forms per service</li>
+</ul>
+
+<script src="common.js"></script>
+<script>
+  var SERVICES = [
+    ['auth-service', '/api/auth'], ['user-service', '/api/users'],
+    ['competition-service', '/api/competitions'], ['match-service', '/api/matches'],
+    ['stats-service', '/api/stats'], ['chat-service', '/api/chat'],
+  ];
+  var tbody = document.getElementById('rows');
+
+  function check(service, prefix, cell) {
+    cell.textContent = '...';
+    FT.callApi('GET', prefix + '/health').then(function (r) {
+      var deps = r.json && r.json.checks ? JSON.stringify(r.json.checks) : '';
+      cell.textContent = (r.status === 200 ? 'OK ' : 'PROBLEM ') + r.status + ' ' + deps;
+    }).catch(function (e) { cell.textContent = 'UNREACHABLE: ' + e.message; });
+  }
+
+  SERVICES.forEach(function (s) {
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + s[0] + '</td><td><button type="button">Check</button></td><td>-</td>';
+    var cell = tr.children[2];
+    tr.querySelector('button').onclick = function () { check(s[0], s[1], cell); };
+    tbody.appendChild(tr);
+    s.push(cell);
+  });
+  document.getElementById('checkAll').onclick = function () {
+    SERVICES.forEach(function (s) { check(s[0], s[1], s[2]); });
+  };
+</script>
+</body>
+</html>

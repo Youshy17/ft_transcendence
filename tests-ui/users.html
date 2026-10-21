@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>user-service</title></head>
+<body>
+<div id="nav"></div>
+<h2>user-service</h2>
+
+<form class="api" data-method="GET" data-path="/api/users/ping">
+  <h3>Ping — GET /api/users/ping</h3>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/users">
+  <h3>Search users — GET /api/users?search=...</h3>
+  Search: <input name="search" value="ali"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/users/{id}">
+  <h3>Get a profile — GET /api/users/{id}</h3>
+  User id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="PATCH" data-path="/api/users/{id}">
+  <h3>Update a profile — PATCH /api/users/{id}</h3>
+  User id: <input name="id" value="1"><br>
+  Display name: <input name="displayName" value="Alice"><br>
+  Bio: <input name="bio" size="50" value="I love football"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/users/{id}/friend-requests">
+  <h3>Send friend request — POST /api/users/{id}/friend-requests</h3>
+  Send to user id: <input name="id" value="2"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/users/friend-requests/{requestId}/accept">
+  <h3>Accept friend request — POST /api/users/friend-requests/{requestId}/accept</h3>
+  Request id: <input name="requestId" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/users/{id}/status">
+  <h3>Online status — GET /api/users/{id}/status</h3>
+  User id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+
+<h3>Response</h3>
+<pre id="output">(nothing sent yet)</pre>
+<script src="common.js"></script>
+</body>
+</html>

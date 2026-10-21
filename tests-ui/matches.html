@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>match-service</title></head>
+<body>
+<div id="nav"></div>
+<h2>match-service</h2>
+<p>Moderators of a tournament update the score, goal scorers and substitutions. For live updates, see the <a href="ws.html">WebSocket tester</a> (preset <code>/ws/matches/</code>).</p>
+
+<form class="api" data-method="GET" data-path="/api/matches/ping">
+  <h3>Ping — GET /api/matches/ping</h3>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/matches">
+  <h3>List matches — GET /api/matches?tournamentId=...</h3>
+  Tournament id: <input name="tournamentId" value="1"><br>
+  Status: <input name="status" value=""> (scheduled / live / finished)<br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/matches/{id}">
+  <h3>Get one match — GET /api/matches/{id}</h3>
+  Match id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/matches/{id}/start">
+  <h3>Moderator: start match — POST /api/matches/{id}/start</h3>
+  Match id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="PATCH" data-path="/api/matches/{id}/score">
+  <h3>Moderator: set score — PATCH /api/matches/{id}/score</h3>
+  Match id: <input name="id" value="1"><br>
+  Home score: <input name="homeScore" type="number" value="1"><br>
+  Away score: <input name="awayScore" type="number" value="0"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/matches/{id}/goals">
+  <h3>Moderator: add a goal — POST /api/matches/{id}/goals</h3>
+  Match id: <input name="id" value="1"><br>
+  Team id: <input name="teamId" type="number" value="1"><br>
+  Scorer (player id): <input name="playerId" type="number" value="10"><br>
+  Assist (player id, optional): <input name="assistPlayerId" type="number"><br>
+  Minute: <input name="minute" type="number" value="23"><br>
+  Own goal: <input name="ownGoal" type="checkbox"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/matches/{id}/substitutions">
+  <h3>Moderator: substitution — POST /api/matches/{id}/substitutions</h3>
+  Match id: <input name="id" value="1"><br>
+  Team id: <input name="teamId" type="number" value="1"><br>
+  Player out: <input name="playerOutId" type="number" value="10"><br>
+  Player in: <input name="playerInId" type="number" value="14"><br>
+  Minute: <input name="minute" type="number" value="60"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="POST" data-path="/api/matches/{id}/finish">
+  <h3>Moderator: finish match — POST /api/matches/{id}/finish</h3>
+  Match id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+<hr>
+<form class="api" data-method="GET" data-path="/api/matches/{id}/events">
+  <h3>Match timeline — GET /api/matches/{id}/events</h3>
+  Match id: <input name="id" value="1"><br>
+  <button>Send</button>
+</form>
+
+<h3>Response</h3>
+<pre id="output">(nothing sent yet)</pre>
+<script src="common.js"></script>
+</body>
+</html>
