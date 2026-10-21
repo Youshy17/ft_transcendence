@@ -1,0 +1,21 @@
+# secrets and generated files
+.env
+*.key
+*.crt
+*.pem
+!.env.example
+
+infra/nginx/certs/*
+!infra/nginx/certs/.gitkeep
+backups/*
+!backups/.gitkeep
+
+# dependencies and build output
+node_modules/
+dist/
+.angular/
+
+# OS / editor noise
+.DS_Store
+.idea/
+*.swp
