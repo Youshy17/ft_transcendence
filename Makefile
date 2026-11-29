@@ -18,7 +18,7 @@ init: ## First-time setup: .env, HTTPS certificate, service folders
 > @./scripts/init-services.sh
 
 up: ## Build and start the 11 core containers
-> $(DC) up -d --build --wait --wait-timeout 300
+> $(DC) up -d --build --wait --wait-timeout 600
 
 up-all: ## Start core + every docker-compose.<name>.yml you added (monitoring...)
 > $(DC_ALL) up -d --build --wait --wait-timeout 600
