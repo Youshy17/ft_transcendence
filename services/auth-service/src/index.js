@@ -75,13 +75,20 @@ app.use((err, req, res, _next) => {
 });
 
 // ---- Start / stop
-const server = app.listen(PORT, () => logger.info({ port: PORT, prefix: PREFIX }, 'service listening'));
-rabbit.connect(); // no-op when RABBITMQ_URL is not set
+let server;
+
+async function start() {
+  await db.initialize();
+  logger.info('postgres orm initialized');
+
+  server = app.listen(PORT, () => logger.info({ port: PORT, prefix: PREFIX }, 'service listening'));
+  rabbit.connect(); // no-op when RABBITMQ_URL is not set
+}
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   server.close(async () => {
-    await db.pool.end().catch(() => {});
+    await db.sequelize.close().catch(() => {});
     if (redis.client) redis.client.disconnect();
     await rabbit.close();
     process.exit(0);
@@ -90,3 +97,8 @@ async function shutdown(signal) {
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+start().catch((err) => {
+  logger.error({ err }, 'failed to start service');
+  process.exit(1);
+});
