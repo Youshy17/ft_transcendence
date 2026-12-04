@@ -26,7 +26,7 @@ const toPublic = (user: User) =>
     plainToInstance(PublicUserResponseDto, user, { excludeExtraneousValues: true });
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('users')
+@Controller()
 export class UsersController {
     constructor(private readonly usersService: UsersService) {}
 
