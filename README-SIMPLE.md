@@ -7,7 +7,7 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 1. [Quick start](#1-quick-start)
 2. [Daily commands](#2-daily-commands)
 3. [Who works where](#3-who-works-where)
-4. [Back end (Express and NestJS)](#4-back-end-express-and-nestjs)
+4. [Back end (Express and NestJS)](#4-back-end-express-and-nestjs) — includes [4.13 Authentication (JWT)](#413-authentication-jwt-rs256)
 5. [Front end (React + Vite)](#5-front-end-react--vite)
 6. [Git workflow](#6-git-workflow)
 7. [Debug cookbook](#7-debug-cookbook)
@@ -21,7 +21,7 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 
 ```bash
 git clone <repo> && cd ft_transcendence
-make init          # creates your private .env (random passwords) + HTTPS certificate
+make init          # creates your private .env (random passwords), the HTTPS certificate and the JWT key pair
 make up            # starts everything (first start: several minutes, each service runs npm install once)
 make test          # must end with "0 failed"
 ```
@@ -37,6 +37,26 @@ make test          # must end with "0 failed"
 The browser warns about the certificate the first time: **Advanced → Proceed**.
 
 **Ports:** the defaults are 8080 (HTTP) and 8443 (HTTPS), set in `.env` (`HTTP_PORT`, `HTTPS_PORT`). They work with rootless Docker, which cannot use ports below 1024.
+
+**Stack**
+
+| Part | Version |
+|---|---|
+| Node.js in every container | 22 (`node:22-alpine`) |
+| NestJS services | NestJS 12, TypeScript 6, ESM (`module: nodenext`) |
+| Express services | Express 4 (JavaScript or TypeScript) |
+| Front end | React + Vite (`react-ts` template) |
+| Data | PostgreSQL 16, Redis 7, RabbitMQ 3.13 |
+
+Node.js is **not** needed on your own machine. If you do run it locally for tooling, use 22.12 or newer (22.22.3+ to scaffold a project with `nest new`).
+
+**Generated files (created by `make init`, never committed):**
+
+| File / folder | What it is |
+|---|---|
+| `.env` | Your private settings and random passwords |
+| `infra/nginx/certs/` | HTTPS certificate (`selfsigned.crt`, `selfsigned.key`) |
+| `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
 **Containers (11):** `nginx`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only nginx (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
@@ -80,7 +100,7 @@ Nothing else has to be configured: the same Dockerfile and compose entry serve b
 
 | | Express service | Nest service |
 |---|---|---|
-| Language | JavaScript | TypeScript |
+| Language | JavaScript or TypeScript | TypeScript, ESM |
 | Start here | `src/routes/index.js` | a controller in `src/` (e.g. `src/teams/teams.controller.ts`) |
 | Platform code (rarely edited) | `src/index.js`, `src/lib/*` | `src/main.ts` |
 
@@ -94,6 +114,11 @@ Express service                       Nest service
                                           ├── app.module.ts     (lists your modules)
                                           └── teams/            ← YOU (controller, service, module)
 ```
+
+**Nest services are ESM** (`"type": "module"` in `package.json`, `module: nodenext` in `tsconfig.json`):
+- Relative imports end in `.js`, even though the file is `.ts`: `import { TeamsService } from './teams.service.js'`.
+- `tsconfig.json` needs `"rootDir": "./src"` (so the build lands in `dist/main.js`) and `"types": ["node"]`.
+- Libraries import normally: `import pg from 'pg'` or `import { Pool } from 'pg'` both work.
 
 ### 4.2 URLs and the service contract
 
@@ -144,7 +169,7 @@ router.post('/teams', async (req, res, next) => {
 ```ts
 // teams.controller.ts
 import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
-import { TeamsService } from './teams.service';
+import { TeamsService } from './teams.service.js';
 
 @Controller('teams')                               // -> /api/competitions/teams
 export class TeamsController {
@@ -163,7 +188,7 @@ export class TeamsController {
 ```ts
 // teams.service.ts
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { pool } from '../db';
+import { pool } from '../db.js';
 
 @Injectable()
 export class TeamsService implements OnModuleInit {
@@ -183,8 +208,8 @@ export class TeamsService implements OnModuleInit {
 ```ts
 // teams.module.ts
 import { Module } from '@nestjs/common';
-import { TeamsController } from './teams.controller';
-import { TeamsService } from './teams.service';
+import { TeamsController } from './teams.controller.js';
+import { TeamsService } from './teams.service.js';
 
 @Module({ controllers: [TeamsController], providers: [TeamsService] })
 export class TeamsModule {}
@@ -204,10 +229,13 @@ Then add `TeamsModule` to `imports: [...]` in `src/app.module.ts`.
 | `DATABASE_URL` | Postgres connection **with your own user** |
 | `REDIS_URL` | only auth, match, chat |
 | `RABBITMQ_URL` | only competition, match, stats |
-| `JWT_SECRET`, `JWT_EXPIRES_IN` | sign (auth) / verify (all) login tokens |
+| `JWT_ALGORITHM` | `RS256` |
+| `JWT_PUBLIC_KEY_PATH` | file with the public key, in **every** service (verify tokens) |
+| `JWT_PRIVATE_KEY_PATH` | file with the private key, in **auth-service only** (sign tokens) |
+| `JWT_EXPIRES_IN` | token lifetime (default `15m`) |
 | `AUTH_SERVICE_URL`, `USER_SERVICE_URL`, … | addresses of the other services |
 
-Read them with `process.env.NAME`. Never write URLs or passwords in code. **New setting?** Add it to `.env.example` **and** to the service's `environment:` in `docker-compose.yml`, then `make up`.
+Read them with `process.env.NAME`. Details on the JWT ones in [4.13](#413-authentication-jwt-rs256). Never write URLs or passwords in code. **New setting?** Add it to `.env.example` **and** to the service's `environment:` in `docker-compose.yml`, then `make up`.
 
 ### 4.5 Database (PostgreSQL)
 
@@ -219,7 +247,7 @@ Read them with `process.env.NAME`. Never write URLs or passwords in code. **New 
 - Use migrations (`node-pg-migrate`) as soon as a table needs changing.
 
 Express: `const { pool } = require('../lib/db');` then `await pool.query(sql, [values])` → `rows`.
-Nest: `import { pool } from '../db'` (file shown in 4.3), same `pool.query`.
+Nest: `import { pool } from '../db.js'` (file shown in 4.3), same `pool.query`.
 
 Look at the data:
 ```bash
@@ -280,7 +308,7 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 ### 4.8 Logs and metrics
 
 - Express: `req.log.info({ matchId }, 'match started')`. JSON on stdout.
-- Nest: the default logger prints plain text. Add `nestjs-pino` for JSON logs before log tools are added.
+- Nest: check what `make logs s=<service>` prints. If it is plain text, enable the logger's JSON option or add `nestjs-pino`, so all services log JSON.
 - Don't write log files. Never log passwords or tokens.
 - `/metrics` exists already. Add counters with `prom-client` if you want.
 
@@ -301,7 +329,9 @@ Or edit `package.json` yourself and run `make restart s=match-service`: the cont
 
 ### 4.11 Switching a service to Nest
 
-Needs the folder `services/_template-nest/` (see Appendix B). Example for `user-service`:
+Two ways: start from the ready-made template (`services/_template-nest/`, see Appendix B), or bring your own Nest project.
+
+**From the template** (example for `user-service`):
 ```bash
 s=user-service
 rm -rf services/$s/src services/$s/package.json services/$s/package-lock.json services/$s/Dockerfile services/$s/.dockerignore
@@ -310,7 +340,19 @@ make restart s=$s
 make logs s=$s            # should print "NestJS project detected" then the Nest start-up lines
 make test
 ```
-Nest compiles first, so the first start takes up to a minute. If the log shows errors from leftover Express libraries, do a clean swap: `docker compose rm -sf $s && docker volume rm ft_transcendence_${s}_node_modules && make up`.
+
+**Your own project:** put it in `services/<name>/` and check:
+
+| Check | Why |
+|---|---|
+| `package.json` has `"start:dev"` (Nest) or `"dev"` (Express) | The container runs exactly that script |
+| `nest-cli.json` is in the folder (Nest only) | That is how Nest is detected |
+| `tsconfig.json` has `"rootDir": "./src"` and `"types": ["node"]` | Build output goes to `dist/main.js` |
+| Relative imports end in `.js` | ESM / NodeNext rule |
+| Your `main.ts` provides the platform contract of 4.2 | Copy it from `services/_template-nest/src/main.ts` |
+| The code reads the environment names of 4.4 (`DATABASE_URL`, …) | Those are what the container receives |
+
+Nest compiles first, so the first start takes up to a minute. If the log shows errors from leftover libraries of the previous project, do a clean swap: `docker compose rm -sf $s && docker volume rm ft_transcendence_${s}_node_modules && make up`.
 
 After switching: keep routes under the prefix, and add `redis` / `rabbitmq` to `checks` in `main.ts` if the service uses them (see 4.2).
 
@@ -326,6 +368,128 @@ After switching: keep routes under the prefix, and add `redis` / `rabbitmq` to `
 ```
 `{id}` is filled from the input with that name; the other inputs become the JSON body (POST/PUT/PATCH) or the query string (GET/DELETE). The answer appears in the *Response* box at the bottom. Login answers containing `token` / `accessToken` are saved automatically.
 
+### 4.13 Authentication (JWT, RS256)
+
+**How it works**
+1. `auth-service` checks the login and **signs** a token with the **private key**.
+2. The browser sends it on every request: `Authorization: Bearer <token>`.
+3. Every other service **verifies** it with the **public key**. No call to auth-service is needed.
+
+Only auth-service has the private key, so no other service can create a token.
+
+**Where the keys are**
+
+| What | Host (your computer) | Inside the containers | Who gets it |
+|---|---|---|---|
+| Private key | `infra/keys/jwt_private.pem` | `/run/keys/jwt_private.pem` | **auth-service only** |
+| Public key | `infra/keys/jwt_public.pem` | `/run/keys/jwt_public.pem` | all six services |
+
+- `make init` creates them (`bash scripts/gen-keys.sh` does the same on its own). Existing keys are never overwritten.
+- They are git-ignored. **Never commit, paste or send the private key.** Every machine has its own pair, so a token created on one machine is not valid on another.
+- The container gets the **paths** as environment variables (`JWT_PUBLIC_KEY_PATH`, and `JWT_PRIVATE_KEY_PATH` in auth-service). Read the files at startup.
+- Check what a container has: `docker compose exec auth-service ls /run/keys` (both files) and `docker compose exec user-service ls /run/keys` (public only).
+
+**Token content (agreed convention):** `{ "sub": <userId>, "role": "user" | "moderator" | "admin", "iat": ..., "exp": ... }`. Lifetime: `JWT_EXPIRES_IN` (15 minutes). The payload is readable by anyone, so **never put secrets in it**. Permissions that depend on a tournament (moderator of tournament 5) are checked with competition-service, not stored in the token.
+
+**Express** (`npm install jsonwebtoken` in the service). Create `src/lib/jwt.js`:
+```js
+'use strict';
+const fs = require('fs');
+const jwt = require('jsonwebtoken');
+
+// Public key: every service (to VERIFY tokens).
+// Private key: auth-service only (to SIGN tokens). Other services don't receive it.
+const publicKey = fs.readFileSync(process.env.JWT_PUBLIC_KEY_PATH, 'utf8');
+const privateKey = process.env.JWT_PRIVATE_KEY_PATH
+  ? fs.readFileSync(process.env.JWT_PRIVATE_KEY_PATH, 'utf8')
+  : null;
+
+// auth-service only: create a token after a successful login
+function signToken(payload) {
+  if (!privateKey) throw new Error('this service has no private key');
+  return jwt.sign(payload, privateKey, {
+    algorithm: 'RS256',
+    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+  });
+}
+
+// middleware: 401 unless a valid token is sent. Puts { sub, role, iat, exp } in req.user
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'missing_token' });
+  try {
+    req.user = jwt.verify(token, publicKey, { algorithms: ['RS256'] });   // pin the algorithm
+    return next();
+  } catch (_err) {
+    return res.status(401).json({ error: 'invalid_token' });
+  }
+}
+
+// middleware: 403 unless the token's role is one of the given roles (use after requireAuth)
+function requireRole(...roles) {
+  return (req, res, next) =>
+    roles.includes(req.user.role) ? next() : res.status(403).json({ error: 'forbidden' });
+}
+
+module.exports = { signToken, requireAuth, requireRole };
+```
+Use it in `src/routes/index.js`:
+```js
+const { signToken, requireAuth, requireRole } = require('../lib/jwt');
+
+router.post('/login', async (req, res) => {
+  // ...check email + password in the database, then:
+  return res.json({ token: signToken({ sub: user.id, role: user.role }) });   // auth-service only
+});
+
+router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
+router.post('/tournaments', requireAuth, requireRole('admin'), createTournament);
+```
+
+**Nest.** The template already contains `src/auth/jwt.config.ts` and `src/auth/auth.guard.ts` and depends on `@nestjs/jwt`. Wire them in the module that needs them:
+```ts
+// app.module.ts (or the feature module)
+import { JwtConfig } from './auth/jwt.config.js';
+import { AuthGuard } from './auth/auth.guard.js';
+
+@Module({
+  imports: [JwtConfig],
+  controllers: [/* ... */],
+  providers: [AuthGuard],
+})
+export class AppModule {}
+```
+```ts
+// protect a route (the verified token content is in req.user)
+@Get('me')
+@UseGuards(AuthGuard)
+me(@Req() req: any) { return { user: req.user }; }
+```
+```ts
+// auth-service only: sign after a successful login
+constructor(private readonly jwt: JwtService) {}
+const token = await this.jwt.signAsync({ sub: user.id, role: user.role });
+```
+Without the module import, `JwtService` is not available; without `JWT_PUBLIC_KEY_PATH` the service stops at startup with a file error.
+
+**Rules**
+- Always pin `algorithms: ['RS256']` when verifying (both examples do). Otherwise an attacker can send a token signed with a different algorithm.
+- Never log tokens. Don't store the private key anywhere except auth-service.
+- A login answer containing `token` (or `accessToken`) is saved automatically by the test pages and sent as `Authorization: Bearer` afterwards. You can also paste a token into the token box of the test pages.
+
+**Look inside a token** (needs Node on your machine, or any online decoder with a *test* token):
+```bash
+node -e "console.log(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base64url')))" "<token>"
+```
+
+**Regenerate the keys** (every existing token becomes invalid; everyone logs in again):
+```bash
+rm infra/keys/jwt_*.pem
+bash scripts/gen-keys.sh
+docker compose restart auth-service user-service competition-service match-service stats-service chat-service
+```
+
 ---
 
 ## 5. Front end (React + Vite)
@@ -336,7 +500,7 @@ nginx sends `/` to the `frontend` container (dev server on port 4200). Until `fr
 
 ```bash
 rm -f frontend/.gitkeep
-docker run --rm -it -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:20-alpine \
+docker run --rm -it -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:22-alpine \
   npm create vite@latest . -- --template react-ts
 ```
 - Use `--template react` for plain JavaScript.
@@ -445,6 +609,12 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | Files owned by root (regular Docker on Linux) | Containers run as root | `sudo chown -R $USER services frontend` |
 | `git push`: "no upstream branch" | New branch | `git push -u origin <branch>` |
 | Windows: `bash\r: No such file` | CRLF line endings | `git add --renormalize .`; work inside WSL |
+| Service stops at startup with `EISDIR` / `ENOENT` about `jwt_public.pem` | The key files did not exist when containers were created, so Docker made folders with those names | `rm -rf infra/keys/jwt_*.pem && bash scripts/gen-keys.sh && make up` |
+| Every request answers `401 invalid_token` | Keys were regenerated, or the token came from another machine | Log in again. Check the code verifies with `algorithms: ['RS256']` |
+| `this service has no private key` / `secretOrPrivateKey must have a value` | Only auth-service receives the private key | Create tokens in auth-service only |
+| Nest: `Cannot find module './x'` (ESM) | Relative import without `.js` | `import … from './x.js'` |
+| Nest: cannot find `dist/main.js` | `rootDir` missing in `tsconfig.json`, output went to `dist/src/` | Set `"rootDir": "./src"` |
+| Nest: `types` / `Cannot find name 'process'` | `types` missing in `tsconfig.json` | Add `"types": ["node"]` |
 | Port 5432 busy | A local PostgreSQL is running | Stop it, or map `127.0.0.1:5433:5432` in compose |
 
 Useful commands:
@@ -460,17 +630,18 @@ docker network inspect ft-net                # who is on the network
 
 ## Appendix A — How a service container works (DevOps)
 
-All six services use one shared image definition in `infra/node-service/`. The service folder is shared with the container (`./services/<name>:/app`), and its libraries live in a named volume (`<name>_node_modules`).
+All six services use one shared image definition in `infra/node-service/`. The service folder is shared with the container (`./services/<name>:/app`), its libraries live in a named volume (`<name>_node_modules`), and the JWT keys are mounted read-only.
 
 **`infra/node-service/Dockerfile`**
 ```dockerfile
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 EXPOSE 3000
 ENTRYPOINT ["/entrypoint.sh"]
 ```
+The front-end image (`infra/frontend/Dockerfile`) is also based on `node:22-alpine`.
 
 **`infra/node-service/entrypoint.sh`** (`chmod +x`)
 ```sh
@@ -500,7 +671,7 @@ else
 fi
 ```
 
-**`docker-compose.yml`** (shape of every service; example `user-service`):
+**`docker-compose.yml`** (shape of the service entries):
 ```yaml
 # (x-logging, ft-net, ... are defined at the top of the real file)
 x-node-service: &node-service        # shared by the six services
@@ -516,57 +687,101 @@ x-node-service: &node-service        # shared by the six services
     start_period: 90s                # Nest compiles at start-up
 
 services:
-  user-service:
+  auth-service:                      # the only service with the private key
+    <<: *node-service
+    build: ./infra/node-service
+    volumes:
+      - ./services/auth-service:/app
+      - auth-service_node_modules:/app/node_modules
+      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+      - ./infra/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro
+    environment:
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
+      JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      # ... other variables unchanged
+
+  user-service:                      # the other five look like this
     <<: *node-service
     build: ./infra/node-service
     volumes:
       - ./services/user-service:/app
       - user-service_node_modules:/app/node_modules
-    environment: { ... }             # unchanged
-    depends_on: { ... }              # unchanged
+      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+    environment:
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
+      # ... other variables unchanged
 
 volumes:
-  user-service_node_modules:         # one volume per service
+  auth-service_node_modules:         # one volume per service
+  user-service_node_modules:
 ```
 The Express template's `package.json` must have a `dev` script (`nodemon --legacy-watch src/index.js`); Nest projects use `start:dev`.
+
+**`.env.example`** contains `JWT_ALGORITHM=RS256` and `JWT_EXPIRES_IN=15m` (no secret: the keys are files).
+
+**`scripts/gen-keys.sh`** (`chmod +x`; called by `make init`, which also calls `gen-env.sh`, `gen-certs.sh` and `init-services.sh`)
+```bash
+#!/usr/bin/env bash
+# Generates the RS256 key pair for JWT (once). Never overwrites existing keys.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+DIR=infra/keys
+if [ -f "$DIR/jwt_private.pem" ] && [ -f "$DIR/jwt_public.pem" ]; then
+  echo "[gen-keys] keys already exist -> leaving them untouched."
+  exit 0
+fi
+
+mkdir -p "$DIR"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$DIR/jwt_private.pem" 2>/dev/null
+openssl rsa -pubout -in "$DIR/jwt_private.pem" -out "$DIR/jwt_public.pem" 2>/dev/null
+chmod 600 "$DIR/jwt_private.pem"
+chmod 644 "$DIR/jwt_public.pem"
+echo "[gen-keys] created $DIR/jwt_private.pem and $DIR/jwt_public.pem"
+```
+The key files must exist **before** `make up`: if a mounted file is missing, Docker creates an empty folder with that name and the service fails.
 
 **Makefile:** `up` / `up-all` use `--wait-timeout 600` (first start installs libraries for every service).
 
 ## Appendix B — Creating the Nest template (DevOps, once)
 
-Creates `services/_template-nest/`: a Nest project that already follows the service contract (prefix, `/health`, `/ping`, `/metrics`). Run from the repo root:
+Creates `services/_template-nest/`: a NestJS 12 project (TypeScript 6, ESM) that already follows the service contract (prefix, `/health`, `/ping`, `/metrics`) and includes the JWT files from 4.13. Run from the repo root:
 
 ```bash
-mkdir -p services/_template-nest/src && cd services/_template-nest
+mkdir -p services/_template-nest/src/auth && cd services/_template-nest
 
 cat > package.json << 'EOF'
 {
   "name": "service-template-nest",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "build": "nest build",
-    "start": "node dist/main",
+    "start": "node dist/main.js",
     "start:dev": "nest start --watch",
-    "dev": "nest start --watch",
     "test": "echo \"no tests yet\" && exit 0"
   },
   "dependencies": {
-    "@nestjs/common": "^10.4.0",
-    "@nestjs/core": "^10.4.0",
-    "@nestjs/platform-express": "^10.4.0",
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "@nestjs/jwt": "^12.0.0",
+    "@nestjs/platform-express": "^12.0.0",
     "pg": "^8.12.0",
     "prom-client": "^15.1.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
-    "@nestjs/cli": "^10.4.5",
-    "@nestjs/schematics": "^10.1.4",
-    "@types/express": "^4.17.21",
-    "@types/node": "^20.14.0",
+    "@nestjs/cli": "^12.0.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
     "@types/pg": "^8.11.6",
-    "typescript": "^5.5.4"
+    "typescript": "~6.0.2"
   }
 }
 EOF
@@ -583,38 +798,29 @@ EOF
 cat > tsconfig.json << 'EOF'
 {
   "compilerOptions": {
-    "module": "commonjs",
-    "declaration": true,
-    "removeComments": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2023",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "types": ["node"],
+    "strict": true,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
-    "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "target": "ES2021",
-    "sourceMap": true,
-    "outDir": "./dist",
-    "baseUrl": "./",
-    "incremental": true,
     "skipLibCheck": true,
-    "strictNullChecks": false,
-    "noImplicitAny": false,
-    "forceConsistentCasingInFileNames": true
-  }
-}
-EOF
-
-cat > tsconfig.build.json << 'EOF'
-{
-  "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+    "sourceMap": true,
+    "incremental": true
+  },
+  "include": ["src"]
 }
 EOF
 
 cat > src/main.ts << 'EOF'
 import { NestFactory } from '@nestjs/core';
-import { Pool } from 'pg';
-import * as client from 'prom-client';
-import { AppModule } from './app.module';
+import pg from 'pg';
+import client from 'prom-client';
+import { AppModule } from './app.module.js';
 
 async function bootstrap() {
   const service = process.env.SERVICE_NAME ?? 'unnamed-service';
@@ -622,11 +828,11 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3000);
 
   const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix(prefix); // every controller route now lives under the prefix
+  app.setGlobalPrefix(prefix); // every controller route lives under the prefix
   app.enableShutdownHooks(); // clean stop on SIGTERM
 
   const http = app.getHttpAdapter();
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
   const health = async (_req: any, res: any) => {
     let postgres = 'down';
@@ -660,7 +866,7 @@ EOF
 
 cat > src/app.module.ts << 'EOF'
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
+import { AppController } from './app.controller.js';
 
 @Module({
   controllers: [AppController],
@@ -680,6 +886,50 @@ export class AppController {
   }
 }
 EOF
+
+cat > src/auth/jwt.config.ts << 'EOF'
+import { readFileSync } from 'node:fs';
+import { JwtModule } from '@nestjs/jwt';
+
+// Public key: every service (to VERIFY tokens).
+// Private key: auth-service only (to SIGN tokens). Other services don't receive it.
+const publicKey = readFileSync(process.env.JWT_PUBLIC_KEY_PATH!, 'utf8');
+const privateKey = process.env.JWT_PRIVATE_KEY_PATH
+  ? readFileSync(process.env.JWT_PRIVATE_KEY_PATH, 'utf8')
+  : undefined;
+
+export const JwtConfig = JwtModule.register({
+  publicKey,
+  privateKey,
+  signOptions: { algorithm: 'RS256', expiresIn: (process.env.JWT_EXPIRES_IN ?? '15m') as any },
+  verifyOptions: { algorithms: ['RS256'] }, // pin the algorithm: never accept any other
+});
+EOF
+
+cat > src/auth/auth.guard.ts << 'EOF'
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+
+// Use on a route or controller:  @UseGuards(AuthGuard)
+// The verified token content is available as req.user  ({ sub, role, iat, exp })
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(private readonly jwt: JwtService) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest();
+    const header: string = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) throw new UnauthorizedException({ error: 'missing_token' });
+    try {
+      req.user = await this.jwt.verifyAsync(token);
+      return true;
+    } catch {
+      throw new UnauthorizedException({ error: 'invalid_token' });
+    }
+  }
+}
+EOF
 cd ../..
 ```
-Commit `services/_template-nest/`. Teammates then use it as described in 4.11.
+Commit `services/_template-nest/`. Teammates then use it as described in 4.11. (To scaffold a fresh Nest project with `nest new` instead, Node 22.22.3 or newer is needed on the machine that runs it.)
