@@ -12,9 +12,10 @@ help: ## Show this help
 > @echo "ft_transcendence - available commands:"
 > @grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-11s %s\n", $$1, $$2}'
 
-init: ## First-time setup: .env, HTTPS certificate, service folders
+init: ## First-time setup: .env, HTTPS certificate, JWT keys, service folders
 > @./scripts/gen-env.sh
 > @./scripts/gen-certs.sh
+> @./scripts/gen-keys.sh
 > @./scripts/init-services.sh
 
 up: ## Build and start the 11 core containers
