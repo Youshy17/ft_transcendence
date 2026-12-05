@@ -23,13 +23,12 @@ x-node-service: &node-service      # settings shared by the 6 back-end services
   networks: [ft-net]
   logging: *logging
   # Development: restart automatically when a file in src/ changes
-  command: ["npx", "nodemon", "--legacy-watch", "src/index.js"]
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PORT}/health >/dev/null || exit 1"]
     interval: 10s
     timeout: 3s
     retries: 5
-    start_period: 20s
+    start_period: 90s
 
 # ------------------------------------------------------------------
 # THE network that links everything
@@ -46,6 +45,12 @@ volumes:
   redis_data:
   rabbitmq_data:
   frontend_node_modules:
+  auth-service_node_modules:
+  user-service_node_modules:
+  competition-service_node_modules:
+  match-service_node_modules:
+  stats-service_node_modules:
+  chat-service_node_modules:
 
 services:
   # ===============================================================
@@ -93,8 +98,8 @@ services:
   # ===============================================================
   auth-service:
     <<: *node-service
-    build: ./services/auth-service
-    volumes: ["./services/auth-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/auth-service:/app", "auth-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro", "./infra/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -103,7 +108,9 @@ services:
       ROUTE_PREFIX: /api/auth
       DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
+      JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
     depends_on:
       postgres: { condition: service_healthy }
@@ -111,8 +118,8 @@ services:
 
   user-service:
     <<: *node-service
-    build: ./services/user-service
-    volumes: ["./services/user-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/user-service:/app", "user-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -120,14 +127,15 @@ services:
       PORT: "3002"
       ROUTE_PREFIX: /api/users
       DATABASE_URL: postgresql://users_svc:${USERS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
 
   competition-service:
     <<: *node-service
-    build: ./services/competition-service
-    volumes: ["./services/competition-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/competition-service:/app", "competition-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -136,15 +144,16 @@ services:
       ROUTE_PREFIX: /api/competitions
       DATABASE_URL: postgresql://competition_svc:${COMPETITION_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
   match-service:
     <<: *node-service
-    build: ./services/match-service
-    volumes: ["./services/match-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/match-service:/app", "match-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -154,7 +163,8 @@ services:
       DATABASE_URL: postgresql://matches_svc:${MATCHES_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }
@@ -162,8 +172,8 @@ services:
 
   stats-service:
     <<: *node-service
-    build: ./services/stats-service
-    volumes: ["./services/stats-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/stats-service:/app", "stats-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -172,15 +182,16 @@ services:
       ROUTE_PREFIX: /api/stats
       DATABASE_URL: postgresql://stats_svc:${STATS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
   chat-service:
     <<: *node-service
-    build: ./services/chat-service
-    volumes: ["./services/chat-service/src:/app/src"]
+    build: ./infra/node-service
+    volumes: ["./services/chat-service:/app", "chat-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
       NODE_ENV: development
@@ -189,7 +200,8 @@ services:
       ROUTE_PREFIX: /api/chat
       DATABASE_URL: postgresql://chat_svc:${CHAT_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }

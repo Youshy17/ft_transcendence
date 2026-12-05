@@ -1,0 +1,47 @@
+import { ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import * as client from 'prom-client';
+import { DataSource } from 'typeorm';
+import { AppModule } from './app.module.js';
+
+async function bootstrap() {
+  const service = process.env.SERVICE_NAME ?? 'user-service';
+  const prefix = process.env.ROUTE_PREFIX ?? '/api/users';
+  const port = Number(process.env.PORT ?? 3002);
+
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix(prefix);
+  app.enableShutdownHooks();
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+
+  const http = app.getHttpAdapter();
+  const db = app.get(DataSource);
+
+  const health = async (_req: any, res: any) => {
+    let postgres = 'down';
+    try {
+      await db.query('SELECT 1');
+      postgres = 'up';
+    } catch {
+      /* stays down */
+    }
+    const ok = postgres === 'up';
+    res.status(ok ? 200 : 503).json({
+      status: ok ? 'ok' : 'degraded',
+      service,
+      uptime: Math.round(process.uptime()),
+      checks: { postgres },
+    });
+  };
+  http.get('/health', health);
+  http.get(`${prefix}/health`, health);
+
+  client.collectDefaultMetrics();
+  http.get('/metrics', async (_req: any, res: any) => {
+    res.set('Content-Type', client.register.contentType);
+    res.end(await client.register.metrics());
+  });
+
+  await app.listen(port, '0.0.0.0');
+}
+bootstrap();
