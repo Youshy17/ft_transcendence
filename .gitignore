@@ -19,3 +19,6 @@ dist/
 .DS_Store
 .idea/
 *.swp
+
+#local docker compose files
+compose.auth-local.yaml
