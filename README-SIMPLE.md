@@ -42,7 +42,7 @@ The browser warns about the certificate the first time: **Advanced → Proceed**
 
 | Part | Version |
 |---|---|
-| Node.js in every container | 22 (`node:22-alpine`) |
+| Node.js in every container | 24 (`node:24-alpine`) |
 | NestJS services | NestJS 12, TypeScript 6, ESM (`module: nodenext`) |
 | Express services | Express 4 (JavaScript or TypeScript) |
 | Front end | React + Vite (`react-ts` template) |
@@ -500,7 +500,7 @@ nginx sends `/` to the `frontend` container (dev server on port 4200). Until `fr
 
 ```bash
 rm -f frontend/.gitkeep
-docker run --rm -it -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:22-alpine \
+docker run --rm -it -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:24-alpine \
   npm create vite@latest . -- --template react-ts
 ```
 - Use `--template react` for plain JavaScript.
@@ -634,14 +634,14 @@ All six services use one shared image definition in `infra/node-service/`. The s
 
 **`infra/node-service/Dockerfile`**
 ```dockerfile
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 EXPOSE 3000
 ENTRYPOINT ["/entrypoint.sh"]
 ```
-The front-end image (`infra/frontend/Dockerfile`) is also based on `node:22-alpine`.
+The front-end image (`infra/frontend/Dockerfile`) is also based on `node:24-alpine`.
 
 **`infra/node-service/entrypoint.sh`** (`chmod +x`)
 ```sh
