@@ -1,8 +1,10 @@
-type PitchLogoProps = { showPitch?: boolean };
+import { Link } from 'react-router';
 
-export function PitchLogo({ showPitch = true }: PitchLogoProps) {
-  return (
-    <a className="logo" href="#top" aria-label="PITCH home">
+type PitchLogoProps = { href: string; showPitch?: boolean; clientSide?: boolean };
+
+export function PitchLogo({ href, showPitch = true, clientSide = false }: PitchLogoProps) {
+  const mark = (
+    <>
       {showPitch && (
         <svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor">
           <rect x="1" y="3" width="26" height="22" rx="2" strokeWidth="1.8" />
@@ -11,6 +13,13 @@ export function PitchLogo({ showPitch = true }: PitchLogoProps) {
         </svg>
       )}
       <span>PITCH<span className="logo-period">.</span></span>
-    </a>
+    </>
+  );
+  const linkProps = { className: 'logo', 'aria-label': 'PITCH home' };
+
+  return clientSide ? (
+    <Link {...linkProps} to={href}>{mark}</Link>
+  ) : (
+    <a {...linkProps} href={href}>{mark}</a>
   );
 }

@@ -76,7 +76,7 @@ services:
       retries: 5
 
   # ===============================================================
-  #  FRONT-END (Angular dev server, or a placeholder page)
+  #  FRONT-END (React dev server, or a placeholder page)
   # ===============================================================
   frontend:
     build: ./infra/frontend
