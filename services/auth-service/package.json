@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon --legacy-watch src/index.js",
-    "test": "echo \"no tests yet\" && exit 0"
+    "test": "node test/jwt.test.js"
   },
   "dependencies": {
     "amqplib": "^0.10.4",
