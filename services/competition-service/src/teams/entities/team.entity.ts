@@ -71,6 +71,10 @@ export class Team {
   @Column({ type: 'enum', enum: TeamStatus, default: TeamStatus.FORMING })
   status: TeamStatus;
 
+  // bracket seed set by an admin (1 = strongest); only used when the tournament's seeding is manual
+  @Column({ type: 'smallint', nullable: true })
+  seed: number | null;
+
   @Column({ name: 'submitted_at', type: 'timestamptz', nullable: true })
   submittedAt: Date | null;
 

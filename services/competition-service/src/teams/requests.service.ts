@@ -13,6 +13,7 @@ import { RequestQueryDto } from './dto/request-query.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
 import { RequestStatus, RequestType, TeamRequest } from './entities/team-request.entity.js';
 import { Team } from './entities/team.entity.js';
+import { cancelPendingRequests } from './pending-requests.js';
 import { TeamsService } from './teams.service.js';
 
 /**
@@ -50,6 +51,7 @@ export class RequestsService {
       } else {
         await this.teamsService.assertNotInTeam(m, t.id, userId, 'already_in_team', 'You are already in a team in this tournament.');
       }
+      await this.teamsService.assertNotModerators(m, t.id, [userId]);
       const open = await m.findOne(TeamRequest, { where: { teamId: team.id, userId, status: RequestStatus.PENDING } });
       if (open) {
         throw conflict('request_exists', 'There is already an open invite or join request between this team and player.', {
@@ -121,7 +123,7 @@ export class RequestsService {
       await m.save(m.create(TeamMember, { teamId: team.id, tournamentId: t.id, userId: req.userId }));
       await this.close(m, req, RequestStatus.ACCEPTED, caller);
       // the player now has a team here: every other open request of theirs in this tournament is void
-      await this.teamsService.cancelPendingForPlayer(m, t.id, req.userId, caller.sub);
+      await cancelPendingRequests(m, { tournamentId: t.id, userId: req.userId }, caller.sub);
     });
     return this.getOne(id);
   }

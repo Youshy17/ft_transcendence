@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
-import { TournamentFormat } from '../entities/tournament.entity.js';
+import { Seeding, TournamentFormat } from '../entities/tournament.entity.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value;
@@ -44,4 +44,21 @@ export class CreateTournamentDto {
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50)
   maxPlayersPerTeam?: number;
+
+  // league only; a knockout has 1 leg
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(2)
+  legs?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10)
+  pointsWin?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10)
+  pointsDraw?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10)
+  pointsLoss?: number;
+
+  @IsOptional()
+  @IsEnum(Seeding)
+  seeding?: Seeding;
 }

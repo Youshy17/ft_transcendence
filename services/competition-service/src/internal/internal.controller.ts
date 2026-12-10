@@ -1,5 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { notFound } from '../common/errors.js';
+import { ModeratorsService } from '../moderators/moderators.service.js';
 import { TeamsService } from '../teams/teams.service.js';
 
 /**
@@ -9,7 +10,10 @@ import { TeamsService } from '../teams/teams.service.js';
  */
 @Controller('internal')
 export class InternalController {
-  constructor(private readonly teamsService: TeamsService) {}
+  constructor(
+    private readonly teamsService: TeamsService,
+    private readonly moderators: ModeratorsService,
+  ) {}
 
   // {id, name, tournamentId, leaderId, ownerId, status, isActive}; disbanded teams: isActive=false
   @Get('teams/:id')
@@ -25,5 +29,11 @@ export class InternalController {
     const team = await this.teamsService.findInternal(id);
     if (!team) throw notFound('team_not_found', 'Team not found.', { teamId: id });
     return { teamId: id, tournamentId: team.tournamentId, playerIds: await this.teamsService.memberIds(id) };
+  }
+
+  // may this user run the tournament's matches? (match-service; admins are known from the token)
+  @Get('tournaments/:id/moderators/:userId')
+  async isModerator(@Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
+    return { isModerator: await this.moderators.isModerator(id, userId) };
   }
 }

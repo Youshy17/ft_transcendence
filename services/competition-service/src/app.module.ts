@@ -4,6 +4,7 @@ import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { ModeratorsModule } from './moderators/moderators.module.js';
 import { TeamsModule } from './teams/teams.module.js';
 import { TournamentsModule } from './tournaments/tournaments.module.js';
 
@@ -20,6 +21,7 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
     AuthModule,
     MessagingModule,
     TournamentsModule,
+    ModeratorsModule,
     TeamsModule,
     InternalModule,
   ],
