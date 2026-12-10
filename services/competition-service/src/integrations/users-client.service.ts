@@ -14,13 +14,23 @@ export class UsersClient {
   private readonly prefix = process.env.USER_SERVICE_PREFIX ?? '/api/users';
 
   /**
-   * Does this user have an active player profile?
-   * Uses the existing public route GET /api/users/players/:userId, with the caller's own
-   * token (user-service checks the same JWT). TODO: switch to an /internal route once
-   * user-service is updated for the new team model.
+   * These use user-service's public routes with the caller's own token.
+   * TODO: playerExists moves to GET /internal/players/:userId once user-service has it
+   * (platform contracts: no tokens between services).
    */
-  async playerExists(userId: string, authorization: string | undefined): Promise<boolean> {
-    const url = `${this.baseUrl}${this.prefix}/players/${encodeURIComponent(userId)}`;
+
+  /** does this user have an active player profile? */
+  playerExists(userId: string, authorization?: string): Promise<boolean> {
+    return this.exists(`/players/${encodeURIComponent(userId)}`, authorization);
+  }
+
+  /** does this user have an active profile (player or not)? */
+  userExists(userId: string, authorization?: string): Promise<boolean> {
+    return this.exists(`/${encodeURIComponent(userId)}`, authorization);
+  }
+
+  private async exists(path: string, authorization?: string): Promise<boolean> {
+    const url = `${this.baseUrl}${this.prefix}${path}`;
     let res: Response;
     try {
       res = await fetch(url, {

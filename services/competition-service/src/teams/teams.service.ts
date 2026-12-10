@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { conflict, forbidden, isUniqueViolation, notFound, unprocessable } from '../common/errors.js';
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { UsersClient } from '../integrations/users-client.service.js';
+import { TournamentModerator } from '../moderators/entities/tournament-moderator.entity.js';
 import { Tournament, TournamentStatus } from '../tournaments/entities/tournament.entity.js';
 import { assertRegistrationOpen, notStarted, registrationIsOpen } from '../tournaments/tournament-rules.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
@@ -12,7 +13,8 @@ import { CreateTeamDto } from './dto/create-team.dto.js';
 import { TeamQueryDto } from './dto/team-query.dto.js';
 import { UpdateTeamDto } from './dto/update-team.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
-import { RequestStatus, RequestType, TeamRequest } from './entities/team-request.entity.js';
+import { RequestType, TeamRequest } from './entities/team-request.entity.js';
+import { cancelPendingRequests } from './pending-requests.js';
 import { rosterOpen, Team, TeamStatus } from './entities/team.entity.js';
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
@@ -42,6 +44,7 @@ export class TeamsService {
         });
       }
       await this.assertInviteesFree(m, t.id, invitees);
+      await this.assertNotModerators(m, t.id, [caller.sub, ...invitees]);
     };
 
     // first pass without the lock, so user-service is only called for a request that can work
@@ -67,7 +70,7 @@ export class TeamsService {
         );
         await m.save(m.create(TeamMember, { teamId: team.id, tournamentId: t.id, userId: caller.sub }));
         // the leader now has a team: their other open invites / join requests here are void
-        await this.cancelPendingForPlayer(m, t.id, caller.sub, caller.sub);
+        await cancelPendingRequests(m, { tournamentId: t.id, userId: caller.sub }, caller.sub);
         await m.save(
           invitees.map((userId) =>
             m.create(TeamRequest, {
@@ -192,7 +195,7 @@ export class TeamsService {
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'A team cannot be disbanded once the tournament has started.', { status: t.status });
       }
-      await this.cancelPendingForTeam(m, team.id, caller.sub);
+      await cancelPendingRequests(m, { teamId: team.id }, caller.sub);
       await m.delete(TeamMember, { teamId: team.id });
       await m.softDelete(Team, { id: team.id });
     });
@@ -230,7 +233,7 @@ export class TeamsService {
       });
       await m.save(team);
       // roster is locked now: open invites / join requests can no longer be accepted
-      await this.cancelPendingForTeam(m, team.id, caller.sub);
+      await cancelPendingRequests(m, { teamId: team.id }, caller.sub);
     });
     return this.findOne(id, caller);
   }
@@ -245,7 +248,7 @@ export class TeamsService {
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'The tournament has already started.', { status: t.status });
       }
-      Object.assign(team, { status: TeamStatus.FORMING, submittedAt: null, reviewedAt: null, reviewedById: null });
+      Object.assign(team, { status: TeamStatus.FORMING, seed: null, submittedAt: null, reviewedAt: null, reviewedById: null });
       await m.save(team);
     });
     return this.findOne(id, caller);
@@ -286,6 +289,7 @@ export class TeamsService {
       }
       Object.assign(team, {
         status: TeamStatus.REJECTED,
+        seed: null,
         reviewedAt: new Date(),
         reviewedById: admin.sub,
         rejectionReason: reason?.trim() || null,
@@ -354,20 +358,15 @@ export class TeamsService {
     if (row) throw conflict(code, message, { userId, teamId: row.teamId });
   }
 
-  async cancelPendingForPlayer(m: EntityManager, tournamentId: string, userId: string, byUserId: string) {
-    await this.cancelPending(m, { tournamentId, userId }, byUserId);
-  }
-
-  async cancelPendingForTeam(m: EntityManager, teamId: string, byUserId: string) {
-    await this.cancelPending(m, { teamId }, byUserId);
-  }
-
-  private async cancelPending(m: EntityManager, where: FindOptionsWhere<TeamRequest>, byUserId: string) {
-    const rows = await m.find(TeamRequest, { where: { ...where, status: RequestStatus.PENDING } });
-    for (const r of rows) {
-      Object.assign(r, { status: RequestStatus.CANCELLED, respondedAt: new Date(), respondedById: byUserId });
+  /** moderators record the goals: they can't play in the tournament they moderate */
+  async assertNotModerators(m: EntityManager, tournamentId: string, userIds: string[]): Promise<void> {
+    if (!userIds.length) return;
+    const rows = await m.find(TournamentModerator, { where: { tournamentId, userId: In(userIds) } });
+    if (rows.length) {
+      throw conflict('moderator_cannot_play', 'A moderator of this tournament cannot play in it.', {
+        userIds: rows.map((r) => r.userId),
+      });
     }
-    return m.save(rows);
   }
 
   /** the database's own guards, in case a rule above is ever bypassed */
@@ -451,6 +450,7 @@ export class TeamsService {
       leaderId: team.leaderId,
       captainId: team.captainId,
       status: team.status,
+      seed: team.seed,
       memberCount,
       minPlayers: t.minPlayersPerTeam,
       maxPlayers: t.maxPlayersPerTeam,

@@ -9,14 +9,15 @@ import { Team, TeamStatus } from '../teams/entities/team.entity.js';
 import { CreateTournamentDto } from './dto/create-tournament.dto.js';
 import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
-import { Tournament, TournamentStatus as S } from './entities/tournament.entity.js';
+import { Seeding, Tournament, TournamentFormat, TournamentStatus as S } from './entities/tournament.entity.js';
 import { assertTransition } from './tournament-rules.js';
 
 type TeamCounts = Record<'forming' | 'pending' | 'approved' | 'rejected', number>;
 const emptyCounts = (): TeamCounts => ({ forming: 0, pending: 0, approved: 0, rejected: 0 });
 
 // fields an admin may still change once registration has opened
-const EDITABLE_AFTER_OPEN = new Set(['name', 'description', 'startDate', 'endDate', 'registrationDeadline']);
+// (seeding too: it changes nothing for the players before the start)
+const EDITABLE_AFTER_OPEN = new Set(['name', 'description', 'startDate', 'endDate', 'registrationDeadline', 'seeding']);
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 const NULLABLE = new Set(['description', 'endDate']);
@@ -50,6 +51,11 @@ export class TournamentsService {
       maxTeams: dto.maxTeams ?? 16,
       minPlayersPerTeam: dto.minPlayersPerTeam ?? 1,
       maxPlayersPerTeam: dto.maxPlayersPerTeam ?? 11,
+      legs: dto.legs ?? 1,
+      pointsWin: dto.pointsWin ?? 3,
+      pointsDraw: dto.pointsDraw ?? 1,
+      pointsLoss: dto.pointsLoss ?? 0,
+      seeding: dto.seeding ?? Seeding.RANDOM,
       createdById: adminId,
     });
     this.validate(t);
@@ -98,7 +104,7 @@ export class TournamentsService {
         }
         const locked = changed.filter((k) => !EDITABLE_AFTER_OPEN.has(k));
         if (locked.length) {
-          throw conflict('field_locked', 'Once registration has opened, only name, description and dates can change.', {
+          throw conflict('field_locked', 'Once registration has opened, only name, description, dates and seeding can change.', {
             fields: locked,
           });
         }
@@ -204,6 +210,16 @@ export class TournamentsService {
         maxPlayersPerTeam: t.maxPlayersPerTeam,
       });
     }
+    if (t.format === TournamentFormat.SINGLE_ELIMINATION && t.legs !== 1) {
+      throw unprocessable('invalid_legs', 'A single elimination tournament has 1 leg.', { legs: t.legs });
+    }
+    if (!(t.pointsWin > t.pointsDraw && t.pointsDraw >= t.pointsLoss)) {
+      throw unprocessable('invalid_points', 'Points must follow: win > draw >= loss.', {
+        pointsWin: t.pointsWin,
+        pointsDraw: t.pointsDraw,
+        pointsLoss: t.pointsLoss,
+      });
+    }
     if (t.registrationDeadline > t.startDate) {
       throw unprocessable('invalid_dates', 'registrationDeadline must be on or before startDate.');
     }
@@ -248,6 +264,14 @@ export class TournamentsService {
       maxTeams: t.maxTeams,
       minPlayersPerTeam: t.minPlayersPerTeam,
       maxPlayersPerTeam: t.maxPlayersPerTeam,
+      legs: t.legs,
+      pointsWin: t.pointsWin,
+      pointsDraw: t.pointsDraw,
+      pointsLoss: t.pointsLoss,
+      seeding: t.seeding,
+      winnerTeamId: t.winnerTeamId,
+      startedAt: t.startedAt,
+      completedAt: t.completedAt,
       teams,
       createdById: t.createdById,
       createdAt: t.createdAt,
