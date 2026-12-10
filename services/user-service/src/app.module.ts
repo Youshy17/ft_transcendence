@@ -4,6 +4,7 @@ import { AppController } from './app.controller.js';
 import { UsersModule } from './users/users.module.js';
 import { PlayersModule } from './players/players.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AvatarsModule } from './avatars/avatars.module.js';
 import { FriendshipsModule } from './friendships/friendships.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
@@ -20,6 +21,7 @@ import { MessagingModule } from './messaging/messaging.module.js';
     }),
     AuthModule,
     MessagingModule,
+    AvatarsModule,
     PlayersModule,
     FriendshipsModule,
     InternalModule,

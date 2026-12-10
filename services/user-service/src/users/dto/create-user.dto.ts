@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsString, MaxLength, Matches, IsOptional, IsUrl, IsNotEmpty } from 'class-validator';
+import { IsString, MaxLength, Matches, IsOptional, IsNotEmpty } from 'class-validator';
 import { IsBirthDate } from '../../common/decorators/is-birth-date.decorator.js';
 import { cleanText } from '../../common/transforms.js';
 
@@ -31,11 +31,6 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(100)
   nationality: string;
-
-  @IsOptional()
-  @IsUrl()
-  @MaxLength(500)
-  avatar?: string;
 
   @IsOptional()
   @IsString()

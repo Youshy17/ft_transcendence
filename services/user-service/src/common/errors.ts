@@ -3,8 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  PayloadTooLargeException,
   UnauthorizedException,
-  UnprocessableEntityException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
@@ -33,8 +34,10 @@ export const notFound = (error: string, message: string, details?: Details) =>
   new NotFoundException(errorBody(404, error, message, details));
 export const conflict = (error: string, message: string, details?: Details) =>
   new ConflictException(errorBody(409, error, message, details));
-export const unprocessable = (error: string, message: string, details?: Details) =>
-  new UnprocessableEntityException(errorBody(422, error, message, details));
+export const payloadTooLarge = (error: string, message: string, details?: Details) =>
+  new PayloadTooLargeException(errorBody(413, error, message, details));
+export const unsupportedMediaType = (error: string, message: string, details?: Details) =>
+  new UnsupportedMediaTypeException(errorBody(415, error, message, details));
 
 /** the column(s) of a Postgres unique violation ('username', 'email'...), or null for any other error */
 export function duplicateColumn(err: unknown): string | null {
