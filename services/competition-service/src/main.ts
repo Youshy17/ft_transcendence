@@ -6,6 +6,8 @@ import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { validationPipe } from './common/validation.js';
 import { RabbitService } from './messaging/rabbit.service.js';
+import { setupPublicDocs } from './public-api/docs.js';
+import { RedisService } from './redis/redis.service.js';
 
 async function bootstrap() {
   const service = process.env.SERVICE_NAME ?? 'competition-service';
@@ -20,10 +22,12 @@ async function bootstrap() {
   app.enableShutdownHooks();
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
+  setupPublicDocs(app, prefix);
 
   const http = app.getHttpAdapter();
   const db = app.get(DataSource);
   const rabbit = app.get(RabbitService);
+  const redis = app.get(RedisService);
 
   const health = async (_req: any, res: any) => {
     const checks: Record<string, string> = { postgres: 'down' };
@@ -34,6 +38,7 @@ async function bootstrap() {
       /* stays down */
     }
     if (rabbit.enabled) checks.rabbitmq = rabbit.isUp() ? 'up' : 'down';
+    if (redis.enabled) checks.redis = (await redis.isUp()) ? 'up' : 'down';
 
     const ok = Object.values(checks).every((v) => v === 'up');
     res.status(ok ? 200 : 503).json({

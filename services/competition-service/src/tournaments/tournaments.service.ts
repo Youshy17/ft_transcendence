@@ -47,30 +47,28 @@ export class TournamentsService {
   ) {}
 
   async create(adminId: string, dto: CreateTournamentDto) {
-    const t = this.tournaments.create({
-      name: dto.name,
-      description: dto.description ?? null,
-      format: dto.format,
-      startDate: toDate('startDate', dto.startDate),
-      endDate: toDate('endDate', dto.endDate),
-      registrationDeadline: toDate('registrationDeadline', dto.registrationDeadline),
-      minTeams: dto.minTeams ?? 2,
-      maxTeams: dto.maxTeams ?? 16,
-      minPlayersPerTeam: dto.minPlayersPerTeam ?? 1,
-      maxPlayersPerTeam: dto.maxPlayersPerTeam ?? 11,
-      legs: dto.legs ?? 1,
-      pointsWin: dto.pointsWin ?? 3,
-      pointsDraw: dto.pointsDraw ?? 1,
-      pointsLoss: dto.pointsLoss ?? 0,
-      seeding: dto.seeding ?? Seeding.RANDOM,
-      createdById: adminId,
-    });
+    const t = this.tournaments.create({ ...this.fromDto(dto), createdById: adminId });
     this.validate(t);
     await this.events.transaction(async (m, emit) => {
       await m.save(t);
       emit('competition.tournament_created', this.adminEvent(t, adminId, { name: t.name }));
     });
-    return this.toResponse(t, emptyCounts());
+    return this.findOneUnchecked(t.id);
+  }
+
+  /** PUT of the public API: every field is replaced, what is left out goes back to its default */
+  async replace(id: string, dto: CreateTournamentDto, adminId: string) {
+    await this.locked(id, async (m, t, emit) => {
+      if (t.status !== S.DRAFT) {
+        throw conflict('tournament_not_draft', 'Only a draft can be replaced.', { status: t.status });
+      }
+      const fields = this.fromDto(dto);
+      Object.assign(t, fields);
+      this.validate(t);
+      await m.save(t);
+      emit('competition.tournament_updated', this.adminEvent(t, adminId, { name: t.name, fields: Object.keys(fields) }));
+    });
+    return this.findOneUnchecked(id);
   }
 
   /** players never see drafts */
@@ -250,6 +248,26 @@ export class TournamentsService {
     const t = await this.tournaments.findOne({ where: { id } });
     if (!t) throw this.notFound(id);
     return t;
+  }
+
+  private fromDto(dto: CreateTournamentDto) {
+    return {
+      name: dto.name,
+      description: dto.description ?? null,
+      format: dto.format,
+      startDate: toDate('startDate', dto.startDate),
+      endDate: toDate('endDate', dto.endDate),
+      registrationDeadline: toDate('registrationDeadline', dto.registrationDeadline),
+      minTeams: dto.minTeams ?? 2,
+      maxTeams: dto.maxTeams ?? 16,
+      minPlayersPerTeam: dto.minPlayersPerTeam ?? 1,
+      maxPlayersPerTeam: dto.maxPlayersPerTeam ?? 11,
+      legs: dto.legs ?? 1,
+      pointsWin: dto.pointsWin ?? 3,
+      pointsDraw: dto.pointsDraw ?? 1,
+      pointsLoss: dto.pointsLoss ?? 0,
+      seeding: dto.seeding ?? Seeding.RANDOM,
+    };
   }
 
   private validate(t: Tournament): void {

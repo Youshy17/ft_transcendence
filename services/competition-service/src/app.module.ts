@@ -6,6 +6,8 @@ import { BracketsModule } from './brackets/brackets.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { ModeratorsModule } from './moderators/moderators.module.js';
+import { PublicApiModule } from './public-api/public-api.module.js';
+import { RedisModule } from './redis/redis.module.js';
 import { TeamsModule } from './teams/teams.module.js';
 import { TournamentsModule } from './tournaments/tournaments.module.js';
 
@@ -21,10 +23,12 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
     }),
     AuthModule,
     MessagingModule,
+    RedisModule,
     TournamentsModule,
     ModeratorsModule,
     TeamsModule,
     BracketsModule,
+    PublicApiModule,
     InternalModule,
   ],
   controllers: [AppController],
