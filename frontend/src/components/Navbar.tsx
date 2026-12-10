@@ -8,13 +8,15 @@ type NavbarProps = {
   viewer: Viewer;
   destinations: HomeDestinations;
   onUnavailable: ShowNotice;
+  onHome: boolean;
 };
 
-export function Navbar({ viewer, destinations, onUnavailable }: NavbarProps) {
+export function Navbar({ viewer, destinations, onUnavailable, onHome }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const firstMenuLink = useRef<HTMLAnchorElement>(null);
   const closeMenu = () => setMenuOpen(false);
+  const homePrefix = onHome ? '' : '/';
 
   useEffect(() => {
     if (menuOpen) firstMenuLink.current?.focus();
@@ -33,11 +35,11 @@ export function Navbar({ viewer, destinations, onUnavailable }: NavbarProps) {
       }}
     >
       <div className="wrap nav-inner">
-        <PitchLogo />
+        <PitchLogo href={`${homePrefix}#top`} />
         <nav className="nav-links" id="main-navigation" aria-label="Main navigation" data-open={menuOpen}>
-          <a href="#top" aria-current="page" ref={firstMenuLink} onClick={closeMenu}>Home</a>
-          <a href="#features" onClick={closeMenu}>Features</a>
-          <a href="#tournaments" onClick={closeMenu}>Tournaments</a>
+          <a href={`${homePrefix}#top`} aria-current={onHome ? 'page' : undefined} ref={firstMenuLink} onClick={closeMenu}>Home</a>
+          <a href={`${homePrefix}#features`} onClick={closeMenu}>Features</a>
+          <a href={`${homePrefix}#tournaments`} onClick={closeMenu}>Tournaments</a>
           {viewer.kind === 'registered' && (
             <HomeAction
               action={target(destinations.myTournaments, 'My tournaments is not connected yet.')}
@@ -58,7 +60,7 @@ export function Navbar({ viewer, destinations, onUnavailable }: NavbarProps) {
           )}
         </nav>
         <div className="nav-account">
-          {viewer.kind === 'guest' ? (
+          {viewer.kind === 'loading' ? <span className="nav-login" role="status">Loading…</span> : viewer.kind === 'guest' ? (
             <>
               <HomeAction
                 action={target(destinations.login, 'The log-in page is not connected yet.')}

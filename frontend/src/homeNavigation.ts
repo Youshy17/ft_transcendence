@@ -1,6 +1,7 @@
 // Viewer state controls presentation. Backend services must enforce access to protected actions.
 export type Viewer =
   | { kind: 'guest' }
+  | { kind: 'loading' }
   | { kind: 'registered' | 'admin'; displayName: string };
 
 // The homepage accepts destinations once the team confirms their routes.
@@ -26,6 +27,7 @@ export function target(href: string | undefined, message: string): ActionTarget 
 }
 
 export function organizeTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
+  if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
   if (viewer.kind === 'guest') {
     return target(
       destinations.signUp ?? destinations.login,
