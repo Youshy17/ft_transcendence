@@ -6,7 +6,7 @@ import {
     NotFoundException,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { DataSource, QueryFailedError, Repository } from 'typeorm'
+import { ArrayContains, DataSource, QueryFailedError, Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
 import { PlayerStats } from './entities/player-stats.entity.js'
 import { User } from '../users/entities/users.entity.js'
@@ -14,6 +14,7 @@ import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
 import { UpdatePlayerStatsDto } from './dto/update-player-stats.dto.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { CompetitionClient } from '../integrations/competition-client.service.js'
 
 @Injectable()
 export class PlayersService {
@@ -27,6 +28,7 @@ export class PlayersService {
         @InjectRepository(User)
         private readonly userRepository: Repository<User>,
         private readonly dataSource: DataSource,
+        private readonly competition: CompetitionClient,
     ) {}
 
     async findAll(query: PaginationDto): Promise<{ items: PlayerProfile[]; total: number }> {
@@ -60,6 +62,9 @@ export class PlayersService {
             throw new NotFoundException('Create your user first (POST /users/me).');
         }
 
+        // every team must exist in competition-service
+        await this.competition.assertTeamsExist(dto.teamIds ?? []);
+
         try {
             return await this.dataSource.transaction(async (manager) => {
                 const profile = await manager.save(
@@ -75,8 +80,26 @@ export class PlayersService {
 
     async updateProfile(userId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
         const profile = await this.findByUserId(userId);
+
+        // only check the teams being ADDED: a team already in the list that was
+        // deleted later must not block an unrelated update (or its own removal)
+        if (dto.teamIds) {
+            const added = dto.teamIds.filter((id) => !profile.teamIds.includes(id));
+            await this.competition.assertTeamsExist(added);
+        }
+
         Object.assign(profile, dto);
         return this.profileRepository.save(profile);
+    }
+
+    // for competition-service (/internal): user ids of active players in this team
+    async findPlayerIdsByTeam(teamId: string): Promise<string[]> {
+        const profiles = await this.profileRepository.find({
+            where: { teamIds: ArrayContains([teamId]), user: { isActive: true } },
+            select: { userId: true },
+            order: { createdAt: 'ASC' },
+        });
+        return profiles.map((p) => p.userId);
     }
 
     async updateStats(userId: string, dto: UpdatePlayerStatsDto): Promise<PlayerStats> {

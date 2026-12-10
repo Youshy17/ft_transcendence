@@ -5,6 +5,7 @@ import { UsersModule } from './users/users.module.js';
 import { PlayersModule } from './players/players.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FriendshipsModule } from './friendships/friendships.module.js';
+import { InternalModule } from './internal/internal.module.js';
 
 @Module({
   imports: [
@@ -18,7 +19,8 @@ import { FriendshipsModule } from './friendships/friendships.module.js';
     AuthModule,
     PlayersModule,
     FriendshipsModule,
-    UsersModule,
+    InternalModule,
+    UsersModule,   // keep last: its GET /:id would catch other routes
   ],
   controllers: [AppController],
 })
