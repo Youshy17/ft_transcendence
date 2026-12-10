@@ -50,31 +50,35 @@ export class TournamentsController {
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTournamentDto) {
-    return this.tournamentsService.update(id, dto);
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTournamentDto,
+    @CurrentUser('sub') adminId: string,
+  ) {
+    return this.tournamentsService.update(id, dto, adminId);
   }
 
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.tournamentsService.remove(id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') adminId: string) {
+    return this.tournamentsService.remove(id, adminId);
   }
 
   // draft -> registration_open
   @Post(':id/open')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  open(@Param('id', ParseUUIDPipe) id: string) {
-    return this.tournamentsService.open(id);
+  open(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
+    return this.tournamentsService.open(id, admin);
   }
 
   // registration_open -> registration_closed
   @Post(':id/close-registration')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  closeRegistration(@Param('id', ParseUUIDPipe) id: string) {
-    return this.tournamentsService.closeRegistration(id);
+  closeRegistration(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
+    return this.tournamentsService.closeRegistration(id, admin);
   }
 
   @Post(':id/cancel')

@@ -1,7 +1,8 @@
 // Shared helpers for the end-to-end scripts. They go through nginx, so the stack must be running.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 
 export const ROOT = path.resolve(import.meta.dirname, '../../..');
 export const BASE = 'http://localhost:8080';
@@ -95,4 +96,31 @@ export async function approvedTeam(admin, tournamentId, player, name) {
   const a = await api('POST', `${C}/teams/${r.body.id}/approve`, admin.tok);
   if (a.status !== 200) throw new Error(`approve ${name}: ${show(a)}`);
   return a.body;
+}
+
+/** listens to every event on ft.events, and can publish as another service */
+export async function rabbitTap() {
+  const child = spawn('docker', ['compose', 'exec', '-T', 'competition-service', 'node', 'scripts/rabbit-tap.cjs'], {
+    cwd: ROOT, stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const seen = [];
+  let ready;
+  const started = new Promise((r) => { ready = r; });
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const msg = JSON.parse(line);
+    if (msg.key === 'ready') ready(); else seen.push(msg);
+  });
+  await started;
+  return {
+    seen,
+    publish: (key, event) => child.stdin.write(`${JSON.stringify({ key, event })}\n`),
+    publishRaw: (key, raw) => child.stdin.write(`${JSON.stringify({ key, raw })}\n`),
+    /** waits until no new event arrived for a moment, then returns and forgets what was seen */
+    async take() {
+      let n;
+      do { n = seen.length; await sleep(400); } while (seen.length !== n);
+      return seen.splice(0);
+    },
+    close: () => child.stdin.end(),
+  };
 }

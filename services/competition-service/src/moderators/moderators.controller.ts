@@ -34,7 +34,8 @@ export class ModeratorsController {
   remove(
     @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
     @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() admin: JwtUser,
   ) {
-    return this.moderators.remove(tournamentId, userId);
+    return this.moderators.remove(tournamentId, userId, admin);
   }
 }

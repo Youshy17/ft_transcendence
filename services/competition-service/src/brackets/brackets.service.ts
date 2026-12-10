@@ -5,12 +5,14 @@ import { conflict, notFound, unprocessable } from '../common/errors.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
 import { cancelPendingRequests } from '../teams/pending-requests.js';
+import { membersByTeam } from '../teams/team-members.js';
 import { Seeding, Tournament, TournamentFormat, TournamentStatus } from '../tournaments/entities/tournament.entity.js';
 import { assertTransition, notStarted } from '../tournaments/tournament-rules.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { FixtureQueryDto } from './dto/fixture-query.dto.js';
 import { SetSeedsDto } from './dto/set-seeds.dto.js';
 import { Fixture } from './entities/fixture.entity.js';
+import { emitFixtureReady } from './fixture-events.js';
 import { FixtureStatus } from './fixture.types.js';
 import { roundRobin } from './generators/round-robin.js';
 import { orderTeams } from './generators/seeding.js';
@@ -32,8 +34,8 @@ export class BracketsService {
 
   // ================= before the start =================
 
-  async setSeeds(tournamentId: string, dto: SetSeedsDto) {
-    return this.tournaments.locked(tournamentId, async (m, t) => {
+  async setSeeds(tournamentId: string, dto: SetSeedsDto, admin: JwtUser) {
+    return this.tournaments.locked(tournamentId, async (m, t, emit) => {
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'Seeds can only change before the tournament starts.', { status: t.status });
       }
@@ -49,6 +51,11 @@ export class BracketsService {
       const seeds = new Map(dto.seeds.map((s) => [s.teamId, s.seed]));
       for (const team of teams) team.seed = seeds.get(team.id) ?? null;
       await m.save(teams);
+      emit('competition.tournament_updated', {
+        actorId: admin.sub,
+        notify: [admin.sub],
+        data: { tournamentId: t.id, name: t.name, fields: ['seeds'] },
+      });
       return teams
         .sort((a, b) => (a.seed ?? Infinity) - (b.seed ?? Infinity) || a.name.localeCompare(b.name, 'en'))
         .map((x) => ({ ...teamSummary(x), seed: x.seed }));
@@ -57,7 +64,7 @@ export class BracketsService {
 
   /** registration_closed -> in_progress: the bracket is generated once, with the approved teams */
   async start(tournamentId: string, admin: JwtUser) {
-    await this.tournaments.locked(tournamentId, async (m, t) => {
+    await this.tournaments.locked(tournamentId, async (m, t, emit) => {
       assertTransition(t, TournamentStatus.IN_PROGRESS);
       const pending = await m.find(Team, { where: { tournamentId: t.id, status: TeamStatus.PENDING } });
       if (pending.length) {
@@ -82,8 +89,18 @@ export class BracketsService {
       t.status = TournamentStatus.IN_PROGRESS;
       t.startedAt = new Date();
       await m.save(t);
+
+      const members = await membersByTeam(m, order);
+      emit('competition.tournament_started', {
+        actorId: admin.sub,
+        notify: [...members.values()].flat(),
+        data: { tournamentId: t.id },
+      });
+      for (const f of planned) {
+        if (f.status === FixtureStatus.SCHEDULED) emitFixtureReady(emit, t, f, members, admin.sub);
+      }
       // nobody can join a team any more
-      await cancelPendingRequests(m, { tournamentId: t.id }, admin.sub);
+      await cancelPendingRequests(m, emit, { tournamentId: t.id }, admin.sub);
     });
     return this.tournaments.findOne(tournamentId, admin);
   }
