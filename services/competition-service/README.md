@@ -110,4 +110,4 @@ End to end, with the stack running. One script per area: `platform`, `teams`, `m
 node services/competition-service/scripts/e2e-teams.mjs
 ```
 
-`e2e-public-api.mjs` pauses Redis for a moment, and `e2e-events.mjs` publishes fake `match.*` events. Don't run them while a teammate uses the same stack.
+Three of them touch other containers for a moment: `teams` pauses user-service, `public-api` pauses Redis, and `events` publishes fake `match.*` events.
