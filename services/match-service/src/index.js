@@ -75,18 +75,56 @@ app.use((err, req, res, _next) => {
 });
 
 // ---- Start / stop
-const server = app.listen(PORT, () => logger.info({ port: PORT, prefix: PREFIX }, 'service listening'));
-rabbit.connect(); // no-op when RABBITMQ_URL is not set
+let server;
+
+async function start() {
+  try {
+    await db.initialize();
+
+    logger.info('PostgreSQL connection established');
+
+    server = app.listen(PORT, () => {
+      logger.info(
+        { port: PORT, prefix: PREFIX },
+        'service listening'
+      );
+    });
+
+    rabbit.connect();
+  } catch (error) {
+    logger.error({ err: error }, 'Service startup failed');
+    process.exit(1);
+  }
+}
+
+start();
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
-  server.close(async () => {
-    await db.pool.end().catch(() => {});
-    if (redis.client) redis.client.disconnect();
-    await rabbit.close();
+
+  if (!server) {
     process.exit(0);
+  }
+
+  server.close(async () => {
+    try {
+      await db.close();
+
+      if (redis.client) {
+        redis.client.disconnect();
+      }
+
+      await rabbit.close();
+
+      process.exit(0);
+    } catch (error) {
+      logger.error({ err: error }, 'Shutdown failed');
+      process.exit(1);
+    }
   });
+
   setTimeout(() => process.exit(1), 10000).unref();
 }
+
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

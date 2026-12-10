@@ -1,15 +1,12 @@
 'use strict';
 const { Router } = require('express');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const authStore = require('../lib/authStore');
+const { generateAccessToken } = require('../lib/jwt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateRegister, validateLogin, validateRole } = require('../middleware/validate');
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'development-only-secret-change-me';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
-
 function publicUser(user) {
   return {
     id: user.id,
@@ -61,11 +58,7 @@ router.post('/login', validateLogin, async (req, res, next) => {
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) return res.status(401).json({ error: 'invalid_credentials' });
 
-    const accessToken = jwt.sign(
-      { email: user.email, role: user.role },
-      JWT_SECRET,
-      { subject: user.id, expiresIn: JWT_EXPIRES_IN }
-    );
+    const accessToken = generateAccessToken(user);
 
     return res.json({
       accessToken,

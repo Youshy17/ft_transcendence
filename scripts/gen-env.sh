@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Creates .env from .env.example, replacing every __GENERATE__ with a random value.
-# Never overwrites an existing .env (so you can't lose your passwords by accident).
+# Creates .env from .env.example. If .env already exists, it only ADDS the variables it is missing
+# (existing values are never changed). Every __GENERATE__ becomes a random secret.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ -f .env ]; then
-  echo "[gen-env] .env already exists -> leaving it untouched."
-  exit 0
-fi
-
 command -v openssl >/dev/null || { echo "openssl is required"; exit 1; }
 
+[ -f .env ] || : > .env
+# make sure the file ends with a newline before appending
+if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi
+
+added=0
 while IFS= read -r line || [ -n "$line" ]; do
-  if [[ "$line" == *"__GENERATE__"* ]]; then
-    echo "${line/__GENERATE__/$(openssl rand -hex 16)}"
-  else
-    echo "$line"
-  fi
-done < .env.example > .env
+  case "$line" in ''|'#'*) continue ;; esac
+  key="${line%%=*}"
+  grep -q "^${key}=" .env && continue
+  echo "${line/__GENERATE__/$(openssl rand -hex 16)}" >> .env
+  echo "[gen-env] added $key"
+  added=$((added + 1))
+done < .env.example
 
 chmod 600 .env
-echo "[gen-env] .env created with random secrets (permissions 600)."
+echo "[gen-env] .env is up to date ($added variable(s) added)."
