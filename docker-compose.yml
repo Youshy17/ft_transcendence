@@ -143,11 +143,13 @@ services:
       PORT: "3003"
       ROUTE_PREFIX: /api/competitions
       DATABASE_URL: postgresql://competition_svc:${COMPETITION_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379   # rate limit of the public API
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
       JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
       JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
     depends_on:
       postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
   match-service:
