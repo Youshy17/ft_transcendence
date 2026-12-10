@@ -1,27 +1,20 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { ArrayContains, DataSource, Repository } from 'typeorm'
+import { Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
-import { PlayerStats } from './entities/player-stats.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
-import { UpdatePlayerStatsDto } from './dto/update-player-stats.dto.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { conflict, duplicateColumn, notFound } from '../common/errors.js'
-import { CompetitionClient } from '../integrations/competition-client.service.js'
 
 @Injectable()
 export class PlayersService {
     constructor(
         @InjectRepository(PlayerProfile)
         private readonly profileRepository: Repository<PlayerProfile>,
-        @InjectRepository(PlayerStats)
-        private readonly statsRepository: Repository<PlayerStats>,
         @InjectRepository(User)
         private readonly userRepository: Repository<User>,
-        private readonly dataSource: DataSource,
-        private readonly competition: CompetitionClient,
     ) {}
 
     async findAll(query: PaginationDto): Promise<{ items: PlayerProfile[]; total: number }> {
@@ -29,7 +22,6 @@ export class PlayersService {
 
         const [items, total] = await this.profileRepository.findAndCount({
             where: { user: { isActive: true } },   // hide players of soft-deleted users
-            relations: { stats: true },
             order: { createdAt: 'DESC' },
             skip: (page - 1) * limit,
             take: limit,
@@ -41,7 +33,6 @@ export class PlayersService {
     async findByUserId(userId: string): Promise<PlayerProfile> {
         const profile = await this.profileRepository.findOne({
             where: { userId, user: { isActive: true } },
-            relations: { stats: true },
         });
         if (!profile) {
             throw notFound('player_profile_not_found', 'This user has no player profile.', { userId });
@@ -55,17 +46,8 @@ export class PlayersService {
             throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
         }
 
-        // every team must exist in competition-service
-        await this.competition.assertTeamsExist(dto.teamIds ?? []);
-
         try {
-            return await this.dataSource.transaction(async (manager) => {
-                const profile = await manager.save(
-                    manager.create(PlayerProfile, { ...dto, userId }),
-                );
-                await manager.save(manager.create(PlayerStats, { playerId: profile.id }));
-                return profile;
-            });
+            return await this.profileRepository.save(this.profileRepository.create({ ...dto, userId }));
         } catch (error) {
             if (duplicateColumn(error)) {
                 throw conflict('player_profile_exists', 'You already have a player profile.');
@@ -77,38 +59,26 @@ export class PlayersService {
     async updateProfile(userId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
         const profile = await this.findByUserId(userId);
 
-        // only check the teams being ADDED: a team already in the list that was
-        // deleted later must not block an unrelated update (or its own removal)
-        if (dto.teamIds) {
-            const added = dto.teamIds.filter((id) => !profile.teamIds.includes(id));
-            await this.competition.assertTeamsExist(added);
-        }
-
         Object.assign(profile, dto);
         return this.profileRepository.save(profile);
     }
 
-    // for competition-service (/internal): user ids of active players in this team
-    async findPlayerIdsByTeam(teamId: string): Promise<string[]> {
-        const profiles = await this.profileRepository.find({
-            where: { teamIds: ArrayContains([teamId]), user: { isActive: true } },
-            select: { userId: true },
-            order: { createdAt: 'ASC' },
+    // for other services (/internal): who is this player, or null without an active player profile
+    async findInternal(userId: string) {
+        const profile = await this.profileRepository.findOne({
+            where: { userId, user: { isActive: true } },
+            relations: { user: true },
         });
-        return profiles.map((p) => p.userId);
-    }
-
-    async updateStats(userId: string, dto: UpdatePlayerStatsDto): Promise<PlayerStats> {
-        const profile = await this.findByUserId(userId);
-        if (!profile.stats) {
-            throw notFound('player_profile_not_found', 'Player stats not found.', { userId });
-        }
-        Object.assign(profile.stats, dto);
-        return this.statsRepository.save(profile.stats);
+        return profile && {
+            userId,
+            username: profile.user.username,
+            position: profile.position,
+            jerseyNumber: profile.jerseyNumber,
+        };
     }
 
     async deleteProfile(userId: string): Promise<void> {
         const profile = await this.findByUserId(userId);
-        await this.profileRepository.remove(profile);   // stats are deleted by onDelete: 'CASCADE'
+        await this.profileRepository.remove(profile);
     }
 }

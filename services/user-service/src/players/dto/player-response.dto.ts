@@ -1,7 +1,6 @@
-import { Expose, Type } from 'class-transformer';
+import { Expose } from 'class-transformer';
 import { PlayerPosition } from '../../common/enums/player-position.enum.js';
 import { PreferredFoot } from '../../common/enums/preferred-foot.enum.js';
-import { PlayerStatsResponseDto } from './player-stats-response.dto.js';
 
 export class PlayerResponseDto {
     @Expose() id: string;
@@ -11,11 +10,6 @@ export class PlayerResponseDto {
     @Expose() height: number;
     @Expose() weight: number;
     @Expose() jerseyNumber: number;
-    @Expose() teamIds?: string[];
     @Expose() createdAt: Date;
     @Expose() updatedAt: Date;
-
-    @Expose()
-    @Type(() => PlayerStatsResponseDto)
-    stats?: PlayerStatsResponseDto;
 }

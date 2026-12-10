@@ -2,7 +2,7 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
+ 
   HttpCode,
   HttpStatus,
   Param,
@@ -31,9 +31,8 @@ export class RequestsController {
     @Param('id', ParseUUIDPipe) teamId: string,
     @CurrentUser() user: JwtUser,
     @Body() dto: CreateInviteDto,
-    @Headers('authorization') auth?: string,
   ) {
-    return this.requestsService.invite(teamId, user, dto, auth);
+    return this.requestsService.invite(teamId, user, dto);
   }
 
   @Post('teams/:id/join-requests')
@@ -41,9 +40,8 @@ export class RequestsController {
     @Param('id', ParseUUIDPipe) teamId: string,
     @CurrentUser() user: JwtUser,
     @Body() dto: CreateJoinRequestDto,
-    @Headers('authorization') auth?: string,
   ) {
-    return this.requestsService.requestToJoin(teamId, user, dto, auth);
+    return this.requestsService.requestToJoin(teamId, user, dto);
   }
 
   // leader view: ?status=pending&type=join

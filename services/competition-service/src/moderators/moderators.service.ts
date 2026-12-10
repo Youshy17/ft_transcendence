@@ -26,9 +26,9 @@ export class ModeratorsService {
   }
 
   /** a moderator records the goals, so they can't play in the same tournament */
-  async add(tournamentId: string, userId: string, admin: JwtUser, auth?: string) {
+  async add(tournamentId: string, userId: string, admin: JwtUser) {
     await this.tournaments.getVisible(tournamentId, admin);
-    if (!(await this.users.userExists(userId, auth))) {
+    if (!(await this.users.userExists(userId))) {
       throw notFound('user_not_found', 'No user with this id.', { userId });
     }
     return this.tournaments.locked(tournamentId, async (m, t, emit) => {
