@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { EntityManager, FindOptionsWhere, ILike, Repository } from 'typeorm'
+import { EntityManager, FindOptionsWhere, Repository } from 'typeorm'
 import { Friendship } from './entities/friendship.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { relationshipFor, type Relationship } from './relationship.js'
@@ -8,6 +8,7 @@ import { SendFriendRequestDto } from './dto/send-friend-request.dto.js'
 import { FriendshipStatus } from '../common/enums/friendship-status.enum.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { badRequest, conflict, notFound } from '../common/errors.js'
+import { nameSearch } from '../common/name-search.js'
 import { ChatClient } from '../integrations/chat-client.service.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 
@@ -187,17 +188,8 @@ export class FriendshipsService {
     ): Promise<{ items: { friend: User; since: Date | null; online: boolean | null }[]; total: number }> {
         const { page, limit, search } = query;
 
-        // with a search word, the other person's name must match one of three fields
-        const nameFilters: FindOptionsWhere<User>[] = search
-            ? [
-                { username: ILike(`%${search}%`) },
-                { firstName: ILike(`%${search}%`) },
-                { lastName: ILike(`%${search}%`) },
-            ]
-            : [{}];
-
         // every filter is repeated for both sides (I'm the requester OR the addressee)
-        const where: FindOptionsWhere<Friendship>[] = nameFilters.flatMap((filter) => [
+        const where: FindOptionsWhere<Friendship>[] = nameSearch(search).flatMap((filter) => [
             {
                 requesterId: userId,
                 status: FriendshipStatus.Accepted,

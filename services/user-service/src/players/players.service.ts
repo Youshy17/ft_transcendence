@@ -4,10 +4,12 @@ import { EntityManager, Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
+import { PlayerQueryDto, PlayerSort } from './dto/player-query.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
 import { applyChanges } from '../common/apply-changes.js'
-import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { SortOrder } from '../common/dto/sort.dto.js'
 import { conflict, duplicateColumn, notFound } from '../common/errors.js'
+import { nameSearch } from '../common/name-search.js'
 import { EventsService } from '../messaging/events.service.js'
 
 const profileNotFound = (userId: string) =>
@@ -21,12 +23,16 @@ export class PlayersService {
         private readonly events: EventsService,
     ) {}
 
-    async findAll(query: PaginationDto): Promise<{ items: PlayerProfile[]; total: number }> {
-        const { page, limit } = query;
+    async findAll(query: PlayerQueryDto): Promise<{ items: PlayerProfile[]; total: number }> {
+        const { page, limit, search, position, sort } = query;
+        const order = query.order ?? (sort === PlayerSort.CREATED_AT ? SortOrder.DESC : SortOrder.ASC);
 
         const [items, total] = await this.profileRepository.findAndCount({
-            where: { user: { isActive: true } },   // hide players of soft-deleted users
-            order: { createdAt: 'DESC' },
+            where: nameSearch(search).map((name) => ({
+                ...(position && { position }),
+                user: { isActive: true, ...name },   // hide players of soft-deleted users
+            })),
+            order: { [sort]: order, id: 'ASC' },
             skip: (page - 1) * limit,
             take: limit,
         });

@@ -8,7 +8,8 @@ import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
 import { UserResponseDto } from './dto/user-response.dto.js'
 import { PublicUserResponseDto } from './dto/public-user-response.dto.js'
-import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { MAX_IDS, UserQueryDto, UserStatus } from './dto/user-query.dto.js'
+import { forbidden } from '../common/errors.js'
 import { User } from './entities/users.entity.js'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js'
 import { RolesGuard } from '../common/guards/roles.guard.js'
@@ -64,7 +65,11 @@ export class UsersController {
 
     @Get()
     @OptionalAuth()
-    async findAll(@Query() query: PaginationDto) {
+    async findAll(@Query() query: UserQueryDto, @CurrentUser() caller?: JwtUser) {
+        if (query.status === UserStatus.DELETED && !caller?.role.includes(UserRole.ADMIN)) {
+            throw forbidden('forbidden', 'Only admins can list deleted users.', { required: [UserRole.ADMIN] });
+        }
+        query.limit ??= query.ids ? MAX_IDS : 20;
         const { items, total } = await this.usersService.findAll(query);
         return {
             items: items.map(toPublic),

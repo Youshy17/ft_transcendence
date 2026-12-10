@@ -9,7 +9,7 @@ import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
 import { PlayerResponseDto } from './dto/player-response.dto.js'
 import { PublicPlayerResponseDto } from './dto/public-player-response.dto.js'
 import { PlayerProfile } from './entities/player-profile.entity.js'
-import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { PlayerQueryDto } from './dto/player-query.dto.js'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js'
 import { RolesGuard } from '../common/guards/roles.guard.js'
 import { CurrentUser } from '../common/decorators/current-user.decorator.js'
@@ -63,7 +63,7 @@ export class PlayersController {
 
     @Get()
     @OptionalAuth()
-    async findAll(@Query() query: PaginationDto) {
+    async findAll(@Query() query: PlayerQueryDto) {
         const { items, total } = await this.playersService.findAll(query);
         return {
             items: items.map(toPublic),

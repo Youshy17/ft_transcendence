@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { EntityManager, ILike, Repository } from 'typeorm'
+import { EntityManager, FindOptionsWhere, ILike, In, Repository } from 'typeorm'
 import { User } from './entities/users.entity.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
+import { UserQueryDto, UserSort, UserStatus } from './dto/user-query.dto.js'
 import { applyChanges } from '../common/apply-changes.js'
-import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { SortOrder } from '../common/dto/sort.dto.js'
 import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors.js'
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js'
+import { escapeLike, nameSearch } from '../common/name-search.js'
 import { rolesToStore } from '../common/roles.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 
@@ -22,21 +24,19 @@ export class UsersService {
         private readonly events: EventsService,
     ) {}
 
-    async findAll(query: PaginationDto): Promise<{ items: User[]; total: number }> {
-        const { page, limit, search } = query;
-        const active = { isActive: true };
+    async findAll(query: UserQueryDto): Promise<{ items: User[]; total: number }> {
+        const { page, limit, search, ids, nationality, sort, status } = query;
+        const order = query.order ?? (sort === UserSort.CREATED_AT ? SortOrder.DESC : SortOrder.ASC);
 
-        const where = search
-            ? [
-                { ...active, username: ILike(`%${search}%`) },
-                { ...active, firstName: ILike(`%${search}%`) },
-                { ...active, lastName: ILike(`%${search}%`) },
-            ]
-            : active;
+        const filters: FindOptionsWhere<User> = {
+            isActive: status === UserStatus.ACTIVE,
+            ...(ids && { id: In(ids) }),
+            ...(nationality && { nationality: ILike(escapeLike(nationality)) }),
+        };
 
         const [items, total] = await this.userRepository.findAndCount({
-            where,
-            order: { createdAt: 'DESC' },
+            where: nameSearch(search).map((name) => ({ ...filters, ...name })),
+            order: { [sort]: order, id: 'ASC' },   // the id keeps pages stable when values are equal
             skip: (page - 1) * limit,
             take: limit,
         });
