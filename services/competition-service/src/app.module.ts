@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BracketsModule } from './brackets/brackets.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { ModeratorsModule } from './moderators/moderators.module.js';
@@ -23,6 +24,7 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
     TournamentsModule,
     ModeratorsModule,
     TeamsModule,
+    BracketsModule,
     InternalModule,
   ],
   controllers: [AppController],

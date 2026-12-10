@@ -1,0 +1,107 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { conflict, forbidden, unprocessable } from '../common/errors.js';
+import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { ModeratorsService } from '../moderators/moderators.service.js';
+import { Tournament, TournamentFormat, TournamentStatus } from '../tournaments/entities/tournament.entity.js';
+import { assertTransition } from '../tournaments/tournament-rules.js';
+import { TournamentsService } from '../tournaments/tournaments.service.js';
+import { BracketsService } from './brackets.service.js';
+import { FixtureResultDto } from './dto/fixture-result.dto.js';
+import { Fixture } from './entities/fixture.entity.js';
+import { FixtureStatus as S, NextSlot } from './fixture.types.js';
+import { decideWinner, ResultInput } from './result-rules.js';
+
+/** what happens to a fixture once the tournament runs: its date, its result, and what follows from it */
+@Injectable()
+export class FixturesService {
+  constructor(
+    private readonly brackets: BracketsService,
+    private readonly moderators: ModeratorsService,
+    private readonly tournaments: TournamentsService,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  async schedule(id: string, scheduledAt: Date, user: JwtUser) {
+    await this.lockedFixture(id, async (m, t, f) => {
+      await this.moderators.assertCanModerate(m, t.id, user);
+      this.assertInProgress(t);
+      if (f.status !== S.WAITING && f.status !== S.SCHEDULED) {
+        throw conflict('fixture_locked', `A ${f.status} match cannot be rescheduled.`, { status: f.status });
+      }
+      if (scheduledAt <= new Date()) {
+        throw unprocessable('date_in_past', 'The match date must be in the future.', { scheduledAt });
+      }
+      f.scheduledAt = scheduledAt;
+      await m.save(f);
+    });
+    return this.brackets.findOne(id);
+  }
+
+  /** by hand, for development: in production results only come from match-service */
+  async setResult(id: string, dto: FixtureResultDto) {
+    if (process.env.NODE_ENV === 'production') {
+      throw forbidden('development_only', 'Results come from match-service. This route only exists in development.');
+    }
+    await this.lockedFixture(id, (m, t, f) => this.applyResult(m, t, f, dto));
+    return this.brackets.findOne(id);
+  }
+
+  /** saves the result, then moves the winner forward or completes the tournament */
+  async applyResult(m: EntityManager, t: Tournament, f: Fixture, result: ResultInput): Promise<void> {
+    this.assertInProgress(t);
+    if (f.status === S.FINISHED) {
+      throw conflict('fixture_finished', 'This match already has a result.', { homeScore: f.homeScore, awayScore: f.awayScore });
+    }
+    if (f.status !== S.SCHEDULED && f.status !== S.LIVE) {
+      throw conflict('fixture_not_ready', `A ${f.status} match cannot get a result.`, { status: f.status });
+    }
+    const knockout = t.format === TournamentFormat.SINGLE_ELIMINATION;
+    Object.assign(f, {
+      ...decideWinner(f, result, knockout),
+      homeScore: result.homeScore,
+      awayScore: result.awayScore,
+      status: S.FINISHED,
+    });
+    await m.save(f);
+
+    if (f.nextFixtureId) return this.advance(m, f);
+    if (knockout) return this.complete(m, t, f.winnerTeamId);
+    const left = await m.count(Fixture, { where: { tournamentId: t.id, status: In([S.SCHEDULED, S.LIVE]) } });
+    if (left === 0) await this.complete(m, t, (await this.brackets.computeStandings(m, t))[0].teamId);
+  }
+
+  /** a transaction with the fixture's tournament locked; the fixture is read again after the lock */
+  async lockedFixture<T>(id: string, fn: (m: EntityManager, t: Tournament, f: Fixture) => Promise<T>): Promise<T> {
+    const { tournamentId } = await this.getFixture(this.dataSource.manager, id);
+    return this.tournaments.locked(tournamentId, async (m, t) => fn(m, t, await this.getFixture(m, id)));
+  }
+
+  // ================= helpers =================
+
+  private async advance(m: EntityManager, f: Fixture): Promise<void> {
+    const next = await this.getFixture(m, f.nextFixtureId);
+    if (f.nextSlot === NextSlot.HOME) next.homeTeamId = f.winnerTeamId;
+    else next.awayTeamId = f.winnerTeamId;
+    if (next.homeTeamId && next.awayTeamId) next.status = S.SCHEDULED;
+    await m.save(next);
+  }
+
+  private async complete(m: EntityManager, t: Tournament, winnerTeamId: string): Promise<void> {
+    assertTransition(t, TournamentStatus.COMPLETED);
+    Object.assign(t, { status: TournamentStatus.COMPLETED, winnerTeamId, completedAt: new Date() });
+    await m.save(t);
+  }
+
+  private assertInProgress(t: Tournament): void {
+    if (t.status !== TournamentStatus.IN_PROGRESS) {
+      throw conflict('tournament_not_in_progress', `The tournament is ${t.status}.`, { status: t.status });
+    }
+  }
+
+  private async getFixture(m: EntityManager, id: string): Promise<Fixture> {
+    const f = await m.findOne(Fixture, { where: { id } });
+    if (!f) throw this.brackets.notFound(id);
+    return f;
+  }
+}
