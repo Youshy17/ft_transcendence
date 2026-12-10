@@ -5,7 +5,10 @@ import { toSqlOrder } from '../common/dto/sort.dto.js';
 import { badRequest, conflict, notFound, unprocessable } from '../common/errors.js';
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { Fixture } from '../brackets/entities/fixture.entity.js';
+import { FixtureStatus } from '../brackets/fixture.types.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
+import { cancelPendingRequests } from '../teams/pending-requests.js';
 import { CreateTournamentDto } from './dto/create-tournament.dto.js';
 import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
@@ -148,8 +151,16 @@ export class TournamentsService {
     return this.move(id, S.REGISTRATION_CLOSED);
   }
 
-  cancel(id: string) {
-    return this.move(id, S.CANCELLED);
+  /** also cancels every match that is not finished, and every open invite / join request */
+  cancel(id: string, admin: JwtUser) {
+    return this.move(id, S.CANCELLED, async (t, m) => {
+      await m.update(
+        Fixture,
+        { tournamentId: t.id, status: In([FixtureStatus.WAITING, FixtureStatus.SCHEDULED, FixtureStatus.LIVE]) },
+        { status: FixtureStatus.CANCELLED },
+      );
+      await cancelPendingRequests(m, { tournamentId: t.id }, admin.sub);
+    });
   }
 
   // ---- used by the teams module ----
@@ -178,10 +189,10 @@ export class TournamentsService {
 
   // ---- helpers ----
 
-  private async move(id: string, to: S, check?: (t: Tournament) => void) {
+  private async move(id: string, to: S, also?: (t: Tournament, m: EntityManager) => void | Promise<void>) {
     await this.locked(id, async (m, t) => {
       assertTransition(t, to);
-      check?.(t);
+      await also?.(t, m);
       t.status = to;
       await m.save(t);
     });

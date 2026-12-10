@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { BracketsService } from '../brackets/brackets.service.js';
 import { notFound } from '../common/errors.js';
 import { ModeratorsService } from '../moderators/moderators.service.js';
 import { TeamsService } from '../teams/teams.service.js';
@@ -13,6 +14,7 @@ export class InternalController {
   constructor(
     private readonly teamsService: TeamsService,
     private readonly moderators: ModeratorsService,
+    private readonly brackets: BracketsService,
   ) {}
 
   // {id, name, tournamentId, leaderId, ownerId, status, isActive}; disbanded teams: isActive=false
@@ -35,5 +37,11 @@ export class InternalController {
   @Get('tournaments/:id/moderators/:userId')
   async isModerator(@Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
     return { isModerator: await this.moderators.isModerator(id, userId) };
+  }
+
+  // match-service re-creates a lost match from this
+  @Get('fixtures/:id')
+  getFixture(@Param('id', ParseUUIDPipe) id: string) {
+    return this.brackets.findInternal(id);
   }
 }

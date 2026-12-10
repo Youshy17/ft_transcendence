@@ -80,7 +80,7 @@ export class TournamentsController {
   @Post(':id/cancel')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  cancel(@Param('id', ParseUUIDPipe) id: string) {
-    return this.tournamentsService.cancel(id);
+  cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
+    return this.tournamentsService.cancel(id, admin);
   }
 }
