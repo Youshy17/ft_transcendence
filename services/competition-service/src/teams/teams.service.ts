@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
 import { conflict, forbidden, isUniqueViolation, notFound, unprocessable } from '../common/errors.js';
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
@@ -31,24 +31,29 @@ export class TeamsService {
 
   /** the caller becomes leader (and first member); inviteUserIds get an invite each */
   async create(tournamentId: string, caller: JwtUser, dto: CreateTeamDto, auth?: string) {
-    const t = await this.tournaments.getVisible(tournamentId, caller);
-    assertRegistrationOpen(t);
-    await this.assertNotInTeam(t.id, caller.sub, 'already_in_team', 'You are already in a team in this tournament.');
+    const invitees = (dto.inviteUserIds ?? []).filter((id) => id !== caller.sub);
+    const check = async (m: EntityManager, t: Tournament) => {
+      assertRegistrationOpen(t);
+      await this.assertNotInTeam(m, t.id, caller.sub, 'already_in_team', 'You are already in a team in this tournament.');
+      if (invitees.length > t.maxPlayersPerTeam - 1) {
+        throw unprocessable('too_many_invites', `This tournament allows ${t.maxPlayersPerTeam} players per team (leader included).`, {
+          max: t.maxPlayersPerTeam - 1,
+          actual: invitees.length,
+        });
+      }
+      await this.assertInviteesFree(m, t.id, invitees);
+    };
+
+    // first pass without the lock, so user-service is only called for a request that can work
+    await check(this.dataSource.manager, await this.tournaments.getVisible(tournamentId, caller));
     if (!(await this.users.playerExists(caller.sub, auth))) {
       throw unprocessable('player_profile_required', 'Create your player profile first (POST /api/users/players/me).');
     }
+    await this.assertPlayersExist(invitees, auth);
 
-    const invitees = (dto.inviteUserIds ?? []).filter((id) => id !== caller.sub);
-    if (invitees.length > t.maxPlayersPerTeam - 1) {
-      throw unprocessable('too_many_invites', `This tournament allows ${t.maxPlayersPerTeam} players per team (leader included).`, {
-        max: t.maxPlayersPerTeam - 1,
-        actual: invitees.length,
-      });
-    }
-    await this.assertInviteesValid(t.id, invitees, auth);
-
-    const teamId = await this.dataSource
-      .transaction(async (m) => {
+    const teamId = await this.tournaments
+      .locked(tournamentId, async (m, t) => {
+        await check(m, t);
         const team = await m.save(
           m.create(Team, {
             tournamentId: t.id,
@@ -61,22 +66,20 @@ export class TeamsService {
           }),
         );
         await m.save(m.create(TeamMember, { teamId: team.id, tournamentId: t.id, userId: caller.sub }));
-        // the leader now has a team: his other open invites / join requests here are void
-        await this.cancelPendingForPlayer(m, t.id, caller.sub);
-        if (invitees.length) {
-          await m.save(
-            invitees.map((userId) =>
-              m.create(TeamRequest, {
-                type: RequestType.INVITE,
-                teamId: team.id,
-                tournamentId: t.id,
-                userId,
-                createdById: caller.sub,
-                message: null,
-              }),
-            ),
-          );
-        }
+        // the leader now has a team: their other open invites / join requests here are void
+        await this.cancelPendingForPlayer(m, t.id, caller.sub, caller.sub);
+        await m.save(
+          invitees.map((userId) =>
+            m.create(TeamRequest, {
+              type: RequestType.INVITE,
+              teamId: team.id,
+              tournamentId: t.id,
+              userId,
+              createdById: caller.sub,
+              message: null,
+            }),
+          ),
+        );
         return team.id;
       })
       .catch((err) => {
@@ -89,7 +92,7 @@ export class TeamsService {
   // ================= read =================
 
   /** browse a tournament's teams; hasSpace=true -> teams a player can ask to join */
-  async list(tournamentId: string, query: TeamQueryDto, caller: JwtUser) {
+  async list(tournamentId: string, query: TeamQueryDto, caller?: JwtUser) {
     const t = await this.tournaments.getVisible(tournamentId, caller);
     const { page, limit, search, status, hasSpace } = query;
 
@@ -106,7 +109,13 @@ export class TeamsService {
 
     const [items, total] = await qb.getManyAndCount();
     const counts = await this.memberCounts(items.map((x) => x.id));
-    return { items: items.map((x) => this.summary(x, t, counts.get(x.id) ?? 0)), total, page, limit };
+    const mine = caller && (await this.members.findOne({ where: { tournamentId: t.id, userId: caller.sub } }));
+    return {
+      items: items.map((x) => this.summary(x, t, counts.get(x.id) ?? 0, isAdmin(caller) || mine?.teamId === x.id)),
+      total,
+      page,
+      limit,
+    };
   }
 
   /** every team I'm in (as leader or member), across all tournaments */
@@ -119,19 +128,19 @@ export class TeamsService {
     const counts = await this.memberCounts(live.map((r) => r.teamId));
     return live
       .map((r) => ({
-        ...this.summary(r.team, r.team.tournament, counts.get(r.teamId) ?? 0),
+        ...this.summary(r.team, r.team.tournament, counts.get(r.teamId) ?? 0, true),
         myRole: r.team.leaderId === caller.sub ? 'leader' : 'member',
         tournament: this.tournamentSummary(r.team.tournament),
       }))
       .sort((a, b) => +a.tournament.startDate - +b.tournament.startDate);
   }
 
-  async findOne(id: string, caller: JwtUser) {
+  async findOne(id: string, caller?: JwtUser) {
     const team = await this.getTeam(id);
     const t = await this.tournaments.getVisible(team.tournamentId, caller);
     const members = await this.members.find({ where: { teamId: id }, order: { joinedAt: 'ASC' } });
     return {
-      ...this.summary(team, t, members.length),
+      ...this.summary(team, t, members.length, isAdmin(caller) || members.some((m) => m.userId === caller?.sub)),
       members: members.map((m) => ({
         userId: m.userId,
         isLeader: m.userId === team.leaderId,
@@ -145,48 +154,44 @@ export class TeamsService {
   // ================= leader actions =================
 
   async update(id: string, caller: JwtUser, dto: UpdateTeamDto) {
-    const team = await this.getTeam(id);
-    this.assertLeader(team, caller, true);
-    const t = await this.tournaments.getVisible(team.tournamentId, caller);
-    if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
-      throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
-    }
-
-    const identityChange = dto.name !== undefined || dto.shortName !== undefined || dto.logoUrl !== undefined;
-    if (identityChange && !rosterOpen(team) && !isAdmin(caller)) {
-      throw conflict('team_locked', 'Name, short name and logo can only change while the team is forming. Withdraw it first.', {
-        status: team.status,
-      });
-    }
-    if (dto.name !== undefined) team.name = dto.name;
-    if (dto.shortName !== undefined) team.shortName = dto.shortName;
-    if (dto.logoUrl !== undefined) team.logoUrl = dto.logoUrl;
-
-    if (dto.captainId === null) {
-      team.captainId = null;
-    } else if (dto.captainId !== undefined && dto.captainId !== team.captainId) {
-      const isMember = await this.members.exists({ where: { teamId: team.id, userId: dto.captainId } });
-      if (!isMember) {
-        throw unprocessable('captain_not_member', 'The captain must be a member of this team.', { captainId: dto.captainId });
+    await this.lockedTeam(id, async (m, t, team) => {
+      this.assertLeader(team, caller, true);
+      if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
+        throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
       }
-      team.captainId = dto.captainId;
-    }
 
-    await this.teams.save(team).catch((err) => {
-      throw this.mapUnique(err, team.name);
+      const identityChange = dto.name !== undefined || dto.shortName !== undefined || dto.logoUrl !== undefined;
+      if (identityChange && !rosterOpen(team) && !isAdmin(caller)) {
+        throw conflict('team_locked', 'Name, short name and logo can only change while the team is forming. Withdraw it first.', {
+          status: team.status,
+        });
+      }
+      if (dto.name !== undefined) team.name = dto.name;
+      if (dto.shortName !== undefined) team.shortName = dto.shortName;
+      if (dto.logoUrl !== undefined) team.logoUrl = dto.logoUrl;
+
+      if (dto.captainId === null) {
+        team.captainId = null;
+      } else if (dto.captainId !== undefined && dto.captainId !== team.captainId) {
+        if (!(await m.exists(TeamMember, { where: { teamId: team.id, userId: dto.captainId } }))) {
+          throw unprocessable('captain_not_member', 'The captain must be a member of this team.', { captainId: dto.captainId });
+        }
+        team.captainId = dto.captainId;
+      }
+      await m.save(team);
+    }).catch((err) => {
+      throw this.mapUnique(err, dto.name);
     });
     return this.findOne(id, caller);
   }
 
   /** disband: frees every member, cancels open requests; allowed until the tournament starts */
   async disband(id: string, caller: JwtUser): Promise<void> {
-    const team = await this.getTeam(id);
-    this.assertLeader(team, caller, true);
-    const t = await this.tournaments.getVisible(team.tournamentId, caller);
-    if (!notStarted(t)) {
-      throw conflict('tournament_started', 'A team cannot be disbanded once the tournament has started.', { status: t.status });
-    }
-    await this.dataSource.transaction(async (m) => {
+    await this.lockedTeam(id, async (m, t, team) => {
+      this.assertLeader(team, caller, true);
+      if (!notStarted(t)) {
+        throw conflict('tournament_started', 'A team cannot be disbanded once the tournament has started.', { status: t.status });
+      }
       await this.cancelPendingForTeam(m, team.id, caller.sub);
       await m.delete(TeamMember, { teamId: team.id });
       await m.softDelete(Team, { id: team.id });
@@ -195,13 +200,11 @@ export class TeamsService {
 
   /** forming|rejected -> pending: the admin reviews it; the roster locks */
   async submit(id: string, caller: JwtUser) {
-    await this.dataSource.transaction(async (m) => {
-      const team = await this.lockTeam(m, id);
+    await this.lockedTeam(id, async (m, t, team) => {
       this.assertLeader(team, caller, false);
       if (!rosterOpen(team)) {
         throw conflict('team_not_forming', `The team is already ${team.status}.`, { status: team.status });
       }
-      const t = await m.findOneOrFail(Tournament, { where: { id: team.tournamentId } });
       assertRegistrationOpen(t);
 
       const count = await m.count(TeamMember, { where: { teamId: team.id } });
@@ -234,13 +237,11 @@ export class TeamsService {
 
   /** pending|approved -> forming, before the tournament starts */
   async withdraw(id: string, caller: JwtUser) {
-    await this.dataSource.transaction(async (m) => {
-      const team = await this.lockTeam(m, id);
+    await this.lockedTeam(id, async (m, t, team) => {
       this.assertLeader(team, caller, false);
       if (team.status !== TeamStatus.PENDING && team.status !== TeamStatus.APPROVED) {
         throw conflict('team_not_submitted', 'Only a pending or approved team can be withdrawn.', { status: team.status });
       }
-      const t = await m.findOneOrFail(Tournament, { where: { id: team.tournamentId } });
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'The tournament has already started.', { status: t.status });
       }
@@ -253,11 +254,7 @@ export class TeamsService {
   // ================= admin review =================
 
   async approve(id: string, admin: JwtUser) {
-    const { tournamentId } = await this.getTeam(id);
-    await this.dataSource.transaction(async (m) => {
-      // lock order everywhere: tournament, then team
-      const t = await this.tournaments.getForUpdate(m, tournamentId);
-      const team = await this.lockTeam(m, id);
+    await this.lockedTeam(id, async (m, t, team) => {
       if (team.status !== TeamStatus.PENDING) {
         throw conflict('team_not_pending', `Only a pending team can be approved (this one is ${team.status}).`, {
           status: team.status,
@@ -266,7 +263,7 @@ export class TeamsService {
       if (t.status !== TournamentStatus.REGISTRATION_OPEN && t.status !== TournamentStatus.REGISTRATION_CLOSED) {
         throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
       }
-      const approved = await m.count(Team, { where: { tournamentId, status: TeamStatus.APPROVED } });
+      const approved = await m.count(Team, { where: { tournamentId: t.id, status: TeamStatus.APPROVED } });
       if (approved >= t.maxTeams) {
         throw conflict('tournament_full', `The tournament already has ${t.maxTeams} approved teams.`, { maxTeams: t.maxTeams });
       }
@@ -278,14 +275,12 @@ export class TeamsService {
 
   /** pending (or approved, before the start) -> rejected; the leader can fix and resubmit */
   async reject(id: string, admin: JwtUser, reason?: string) {
-    await this.dataSource.transaction(async (m) => {
-      const team = await this.lockTeam(m, id);
+    await this.lockedTeam(id, async (m, t, team) => {
       if (team.status !== TeamStatus.PENDING && team.status !== TeamStatus.APPROVED) {
         throw conflict('team_not_submitted', `Only a pending or approved team can be rejected (this one is ${team.status}).`, {
           status: team.status,
         });
       }
-      const t = await m.findOneOrFail(Tournament, { where: { id: team.tournamentId } });
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'The tournament has already started.', { status: t.status });
       }
@@ -304,8 +299,7 @@ export class TeamsService {
 
   /** the leader removes someone, or a member leaves on their own */
   async removeMember(teamId: string, userId: string, caller: JwtUser): Promise<void> {
-    await this.dataSource.transaction(async (m) => {
-      const team = await this.lockTeam(m, teamId);
+    await this.lockedTeam(teamId, async (m, _t, team) => {
       if (caller.sub !== userId) this.assertLeader(team, caller, true);
       if (userId === team.leaderId) {
         throw conflict('leader_cannot_leave', 'The leader cannot leave the team. Disband it instead.');
@@ -326,16 +320,16 @@ export class TeamsService {
 
   // ================= shared with RequestsService =================
 
-  async getTeam(id: string): Promise<Team> {
-    const team = await this.teams.findOne({ where: { id } });
+  async getTeam(id: string, m: EntityManager = this.dataSource.manager): Promise<Team> {
+    const team = await m.findOne(Team, { where: { id } });
     if (!team) throw notFound('team_not_found', 'Team not found.', { teamId: id });
     return team;
   }
 
-  async lockTeam(m: EntityManager, id: string): Promise<Team> {
-    const team = await m.findOne(Team, { where: { id }, lock: { mode: 'pessimistic_write' } });
-    if (!team) throw notFound('team_not_found', 'Team not found.', { teamId: id });
-    return team;
+  /** a transaction with the team's tournament locked; the team is read again after the lock */
+  async lockedTeam<T>(id: string, fn: (m: EntityManager, t: Tournament, team: Team) => Promise<T>): Promise<T> {
+    const { tournamentId } = await this.getTeam(id);
+    return this.tournaments.locked(tournamentId, async (m, t) => fn(m, t, await this.getTeam(id, m)));
   }
 
   assertLeader(team: Team, caller: JwtUser, adminAllowed: boolean): void {
@@ -344,43 +338,39 @@ export class TeamsService {
     throw forbidden('not_team_leader', 'Only the team leader can do this.');
   }
 
-  /** roster open + registration open: the team can take new members */
-  assertCanGrow(team: Team, t: Tournament): void {
+  /** roster open + registration open + a free place: the team can take a new member */
+  async assertCanGrow(m: EntityManager, t: Tournament, team: Team): Promise<void> {
     if (!rosterOpen(team)) {
       throw conflict('roster_locked', `The roster is locked while the team is ${team.status}.`, { status: team.status });
     }
     assertRegistrationOpen(t);
-  }
-
-  async assertNotFull(m: EntityManager | null, team: Team, t: Tournament): Promise<void> {
-    const repo = m ? m.getRepository(TeamMember) : this.members;
-    const count = await repo.count({ where: { teamId: team.id } });
-    if (count >= t.maxPlayersPerTeam) {
+    if ((await m.count(TeamMember, { where: { teamId: team.id } })) >= t.maxPlayersPerTeam) {
       throw conflict('team_full', `The team already has ${t.maxPlayersPerTeam} players.`, { max: t.maxPlayersPerTeam });
     }
   }
 
-  async assertNotInTeam(tournamentId: string, userId: string, code: string, message: string): Promise<void> {
-    const row = await this.members.findOne({ where: { tournamentId, userId }, select: { teamId: true } });
+  async assertNotInTeam(m: EntityManager, tournamentId: string, userId: string, code: string, message: string): Promise<void> {
+    const row = await m.findOne(TeamMember, { where: { tournamentId, userId }, select: { teamId: true } });
     if (row) throw conflict(code, message, { userId, teamId: row.teamId });
   }
 
-  async cancelPendingForPlayer(m: EntityManager, tournamentId: string, userId: string, exceptId?: string) {
-    await m.update(
-      TeamRequest,
-      { tournamentId, userId, status: RequestStatus.PENDING, ...(exceptId && { id: Not(exceptId) }) },
-      { status: RequestStatus.CANCELLED, respondedAt: new Date() },
-    );
+  async cancelPendingForPlayer(m: EntityManager, tournamentId: string, userId: string, byUserId: string) {
+    await this.cancelPending(m, { tournamentId, userId }, byUserId);
   }
 
   async cancelPendingForTeam(m: EntityManager, teamId: string, byUserId: string) {
-    await m.update(
-      TeamRequest,
-      { teamId, status: RequestStatus.PENDING },
-      { status: RequestStatus.CANCELLED, respondedAt: new Date(), respondedById: byUserId },
-    );
+    await this.cancelPending(m, { teamId }, byUserId);
   }
 
+  private async cancelPending(m: EntityManager, where: FindOptionsWhere<TeamRequest>, byUserId: string) {
+    const rows = await m.find(TeamRequest, { where: { ...where, status: RequestStatus.PENDING } });
+    for (const r of rows) {
+      Object.assign(r, { status: RequestStatus.CANCELLED, respondedAt: new Date(), respondedById: byUserId });
+    }
+    return m.save(rows);
+  }
+
+  /** the database's own guards, in case a rule above is ever bypassed */
   mapUnique(err: unknown, name?: string): unknown {
     if (isUniqueViolation(err, 'UQ_tournament_teams_name')) {
       return conflict('team_name_taken', `A team named "${name}" already exists in this tournament.`, { name });
@@ -417,14 +407,17 @@ export class TeamsService {
 
   // ================= helpers =================
 
-  private async assertInviteesValid(tournamentId: string, invitees: string[], auth?: string) {
-    if (!invitees.length) return;
-    const exists = await Promise.all(invitees.map((id) => this.users.playerExists(id, auth)));
-    const unknown = invitees.filter((_, i) => !exists[i]);
+  private async assertPlayersExist(userIds: string[], auth?: string) {
+    const exists = await Promise.all(userIds.map((id) => this.users.playerExists(id, auth)));
+    const unknown = userIds.filter((_, i) => !exists[i]);
     if (unknown.length) {
       throw unprocessable('unknown_players', 'These players do not exist (no player profile).', { userIds: unknown });
     }
-    const taken = await this.members.find({ where: { tournamentId, userId: In(invitees) }, select: { userId: true } });
+  }
+
+  private async assertInviteesFree(m: EntityManager, tournamentId: string, userIds: string[]) {
+    if (!userIds.length) return;
+    const taken = await m.find(TeamMember, { where: { tournamentId, userId: In(userIds) }, select: { userId: true } });
     if (taken.length) {
       throw conflict('players_already_in_team', 'These players are already in a team in this tournament.', {
         userIds: taken.map((x) => x.userId),
@@ -446,7 +439,8 @@ export class TeamsService {
     return map;
   }
 
-  private summary(team: Team, t: Tournament, memberCount: number) {
+  /** rejectionReason is only for the team's members and admins: everyone else can read teams too */
+  private summary(team: Team, t: Tournament, memberCount: number, showReason: boolean) {
     const isFull = memberCount >= t.maxPlayersPerTeam;
     return {
       id: team.id,
@@ -465,7 +459,7 @@ export class TeamsService {
       acceptsPlayers: rosterOpen(team) && !isFull && registrationIsOpen(t),
       submittedAt: team.submittedAt,
       reviewedAt: team.reviewedAt,
-      rejectionReason: team.rejectionReason,
+      rejectionReason: showReason ? team.rejectionReason : null,
       createdAt: team.createdAt,
       updatedAt: team.updatedAt,
     };

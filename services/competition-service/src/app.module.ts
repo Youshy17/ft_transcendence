@@ -14,7 +14,8 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
       url: process.env.DATABASE_URL,
       uuidExtension: 'pgcrypto',
       autoLoadEntities: true,
-      synchronize: true,
+      // development only: production needs migrations (platform contracts)
+      synchronize: process.env.NODE_ENV !== 'production',
     }),
     AuthModule,
     MessagingModule,

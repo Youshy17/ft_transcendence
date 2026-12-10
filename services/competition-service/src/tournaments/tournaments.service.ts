@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
-import { conflict, notFound, unprocessable } from '../common/errors.js';
+import { toSqlOrder } from '../common/dto/sort.dto.js';
+import { badRequest, conflict, notFound, unprocessable } from '../common/errors.js';
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
@@ -18,7 +19,17 @@ const emptyCounts = (): TeamCounts => ({ forming: 0, pending: 0, approved: 0, re
 const EDITABLE_AFTER_OPEN = new Set(['name', 'description', 'startDate', 'endDate', 'registrationDeadline']);
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
-const toDate = (v: string | null | undefined) => (v ? new Date(v) : null);
+const NULLABLE = new Set(['description', 'endDate']);
+
+/** ISO week dates pass @IsDateString but not new Date(): refuse them instead of failing in the database */
+function toDate(field: string, v: string | null | undefined): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  if (Number.isNaN(+d)) {
+    throw badRequest('invalid_input', `${field} must be an ISO 8601 date.`, { fields: { [field]: ['not a valid date'] } });
+  }
+  return d;
+}
 
 @Injectable()
 export class TournamentsService {
@@ -32,9 +43,9 @@ export class TournamentsService {
       name: dto.name,
       description: dto.description ?? null,
       format: dto.format,
-      startDate: new Date(dto.startDate),
-      endDate: toDate(dto.endDate),
-      registrationDeadline: new Date(dto.registrationDeadline),
+      startDate: toDate('startDate', dto.startDate),
+      endDate: toDate('endDate', dto.endDate),
+      registrationDeadline: toDate('registrationDeadline', dto.registrationDeadline),
       minTeams: dto.minTeams ?? 2,
       maxTeams: dto.maxTeams ?? 16,
       minPlayersPerTeam: dto.minPlayersPerTeam ?? 1,
@@ -46,14 +57,14 @@ export class TournamentsService {
   }
 
   /** players never see drafts */
-  async findAll(query: TournamentQueryDto, caller: JwtUser) {
-    const { page, limit, search, status, format } = query;
+  async findAll(query: TournamentQueryDto, caller?: JwtUser) {
+    const { page, limit, search, status, format, sort, order } = query;
     const qb = this.tournaments.createQueryBuilder('t');
     if (status) qb.andWhere('t.status = :status', { status });
     if (!isAdmin(caller)) qb.andWhere('t.status <> :draft', { draft: S.DRAFT });
     if (format) qb.andWhere('t.format = :format', { format });
     if (search?.trim()) qb.andWhere('t.name ILIKE :search', { search: `%${escapeLike(search.trim())}%` });
-    qb.orderBy('t.startDate', 'ASC').addOrderBy('t.createdAt', 'DESC').skip((page - 1) * limit).take(limit);
+    qb.orderBy(`t.${sort}`, toSqlOrder(order)).addOrderBy('t.id', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [items, total] = await qb.getManyAndCount();
     const counts = await this.teamCounts(items.map((t) => t.id));
@@ -65,53 +76,56 @@ export class TournamentsService {
     };
   }
 
-  async findOne(id: string, caller: JwtUser) {
+  async findOne(id: string, caller?: JwtUser) {
     const t = await this.getVisible(id, caller);
     const counts = await this.teamCounts([t.id]);
     return this.toResponse(t, counts.get(t.id) ?? emptyCounts());
   }
 
   async update(id: string, dto: UpdateTournamentDto) {
-    const t = await this.getOrFail(id);
     const changed = Object.keys(dto).filter((k) => (dto as any)[k] !== undefined);
-
-    if (t.status !== S.DRAFT) {
-      if (t.status !== S.REGISTRATION_OPEN && t.status !== S.REGISTRATION_CLOSED) {
-        throw conflict('tournament_locked', `A ${t.status} tournament cannot be edited.`, { status: t.status });
-      }
-      const locked = changed.filter((k) => !EDITABLE_AFTER_OPEN.has(k));
-      if (locked.length) {
-        throw conflict('field_locked', 'Once registration has opened, only name, description and dates can change.', {
-          fields: locked,
-        });
-      }
+    const nulls = changed.filter((k) => (dto as any)[k] === null && !NULLABLE.has(k));
+    if (nulls.length) {
+      throw badRequest('invalid_input', `${nulls[0]} cannot be null.`, {
+        fields: Object.fromEntries(nulls.map((k) => [k, ['cannot be null']])),
+      });
     }
 
-    if (dto.name !== undefined) t.name = dto.name;
-    if (dto.description !== undefined) t.description = dto.description;
-    if (dto.format !== undefined) t.format = dto.format;
-    if (dto.startDate !== undefined) t.startDate = new Date(dto.startDate);
-    if (dto.endDate !== undefined) t.endDate = toDate(dto.endDate);
-    if (dto.registrationDeadline !== undefined) t.registrationDeadline = new Date(dto.registrationDeadline);
-    if (dto.minTeams !== undefined) t.minTeams = dto.minTeams;
-    if (dto.maxTeams !== undefined) t.maxTeams = dto.maxTeams;
-    if (dto.minPlayersPerTeam !== undefined) t.minPlayersPerTeam = dto.minPlayersPerTeam;
-    if (dto.maxPlayersPerTeam !== undefined) t.maxPlayersPerTeam = dto.maxPlayersPerTeam;
+    await this.locked(id, async (m, t) => {
+      if (t.status !== S.DRAFT) {
+        if (t.status !== S.REGISTRATION_OPEN && t.status !== S.REGISTRATION_CLOSED) {
+          throw conflict('tournament_locked', `A ${t.status} tournament cannot be edited.`, { status: t.status });
+        }
+        const locked = changed.filter((k) => !EDITABLE_AFTER_OPEN.has(k));
+        if (locked.length) {
+          throw conflict('field_locked', 'Once registration has opened, only name, description and dates can change.', {
+            fields: locked,
+          });
+        }
+      }
 
-    this.validate(t);
-    await this.tournaments.save(t);
+      const { startDate, endDate, registrationDeadline, ...plain } = dto;
+      for (const [k, v] of Object.entries(plain)) if (v !== undefined) (t as any)[k] = v;
+      if (startDate !== undefined) t.startDate = toDate('startDate', startDate);
+      if (endDate !== undefined) t.endDate = toDate('endDate', endDate);
+      if (registrationDeadline !== undefined) t.registrationDeadline = toDate('registrationDeadline', registrationDeadline);
+
+      this.validate(t);
+      await m.save(t);
+    });
     return this.findOneUnchecked(id);
   }
 
   /** only a draft can be deleted (nothing depends on it yet); otherwise cancel it */
   async remove(id: string): Promise<void> {
-    const t = await this.getOrFail(id);
-    if (t.status !== S.DRAFT) {
-      throw conflict('tournament_not_draft', 'Only a draft can be deleted. Cancel the tournament instead.', {
-        status: t.status,
-      });
-    }
-    await this.tournaments.delete(t.id);
+    await this.locked(id, async (m, t) => {
+      if (t.status !== S.DRAFT) {
+        throw conflict('tournament_not_draft', 'Only a draft can be deleted. Cancel the tournament instead.', {
+          status: t.status,
+        });
+      }
+      await m.delete(Tournament, { id: t.id });
+    });
   }
 
   open(id: string) {
@@ -135,29 +149,35 @@ export class TournamentsService {
   // ---- used by the teams module ----
 
   /** 404 for unknown ids and, for non-admins, for drafts */
-  async getVisible(id: string, caller: JwtUser, manager?: EntityManager): Promise<Tournament> {
+  async getVisible(id: string, caller?: JwtUser, manager?: EntityManager): Promise<Tournament> {
     const repo = manager ? manager.getRepository(Tournament) : this.tournaments;
     const t = await repo.findOne({ where: { id } });
     if (!t || (t.status === S.DRAFT && !isAdmin(caller))) throw this.notFound(id);
     return t;
   }
 
-  /** row lock: serialises approvals (capacity) and status moves */
-  async getForUpdate(manager: EntityManager, id: string): Promise<Tournament> {
-    const t = await manager.findOne(Tournament, { where: { id }, lock: { mode: 'pessimistic_write' } });
-    if (!t) throw this.notFound(id);
-    return t;
+  /**
+   * Runs fn in a transaction that holds the tournament's row lock. EVERY write inside a tournament
+   * (its settings, teams, members, requests, fixtures) goes through here: two requests can't interleave
+   * (a team can't withdraw while the bracket is generated), and with one lock there is no deadlock.
+   * Keep HTTP calls out of fn.
+   */
+  locked<T>(id: string, fn: (m: EntityManager, t: Tournament) => Promise<T>): Promise<T> {
+    return this.dataSource.transaction(async (m) => {
+      const t = await m.findOne(Tournament, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!t) throw this.notFound(id);
+      return fn(m, t);
+    });
   }
 
   // ---- helpers ----
 
   private async move(id: string, to: S, check?: (t: Tournament) => void) {
-    await this.dataSource.transaction(async (manager) => {
-      const t = await this.getForUpdate(manager, id);
+    await this.locked(id, async (m, t) => {
       assertTransition(t, to);
       check?.(t);
       t.status = to;
-      await manager.save(t);
+      await m.save(t);
     });
     return this.findOneUnchecked(id);
   }

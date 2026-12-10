@@ -1,45 +1,8 @@
 // End-to-end checks for tournaments + tournament teams + invites/join requests + admin review.
 // Goes through nginx; the stack must be running. Creates fresh users/tournaments on every run.
 // Run from anywhere: node services/competition-service/scripts/e2e-teams.mjs
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
-
-const ROOT = path.resolve(import.meta.dirname, '../../..');
-const BASE = 'http://localhost:8080';
-const C = '/api/competitions';
-let pass = 0, fail = 0;
-
-const check = (name, cond, extra = '') => {
-  if (cond) { pass++; console.log(`  ok   ${name}`); }
-  else { fail++; console.log(`  FAIL ${name} ${extra}`); }
-};
-const show = (r) => `[${r.status}] ${JSON.stringify(r.body).slice(0, 300)}`;
-
-const token = (role, sub) =>
-  execFileSync('node', [`${ROOT}/services/user-service/scripts/fake-token.cjs`, role, sub], {
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).toString().trim();
-
-async function api(method, p, tok, body) {
-  const res = await fetch(BASE + p, {
-    method,
-    headers: { ...(tok && { Authorization: `Bearer ${tok}` }), ...(body && { 'Content-Type': 'application/json' }) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let json; try { json = JSON.parse(text); } catch { json = text; }
-  return { status: res.status, body: json };
-}
-
-const internal = (fromSvc, url) =>
-  JSON.parse(execFileSync('docker', ['compose', 'exec', '-T', fromSvc, 'node', '-e',
-    `fetch(${JSON.stringify(url)}).then(async r=>console.log(JSON.stringify({status:r.status,body:await r.json().catch(()=>null)})))`],
-    { cwd: ROOT }).toString());
-const docker = (...args) => execFileSync('docker', ['compose', ...args], { cwd: ROOT, stdio: 'ignore' });
-
-const tag = Date.now().toString(36);
-const inDays = (d) => new Date(Date.now() + d * 86400_000).toISOString();
+import { api, C, check, docker, finish, inDays, internal, show, tag, token } from './e2e-lib.mjs';
 
 // ---------- people ----------
 const names = ['l1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'noprofile'];
@@ -300,5 +263,4 @@ check('edit a team of a cancelled tournament -> 409 tournament_locked', r.status
 r = await api('POST', `${C}/tournaments/${tour.id}/open`, T.admin);
 check('cancelled is final -> 409 invalid_transition', r.status === 409);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+finish();
