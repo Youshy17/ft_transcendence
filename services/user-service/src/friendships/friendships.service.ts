@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { EntityManager, FindOptionsWhere, ILike, Repository } from 'typeorm'
 import { Friendship } from './entities/friendship.entity.js'
 import { User } from '../users/entities/users.entity.js'
+import { relationshipFor, type Relationship } from './relationship.js'
 import { SendFriendRequestDto } from './dto/send-friend-request.dto.js'
 import { FriendshipStatus } from '../common/enums/friendship-status.enum.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
@@ -11,6 +12,12 @@ import { EventsService, type Emit } from '../messaging/events.service.js'
 
 // always the same answer: someone who was blocked must not be able to tell it from an unknown user
 const userNotFound = () => notFound('user_not_found', 'User not found.');
+
+// the row of two people, whoever sent the request
+const between = (a: string, b: string): FindOptionsWhere<Friendship>[] => [
+    { requesterId: a, addresseeId: b },
+    { requesterId: b, addresseeId: a },
+];
 
 @Injectable()
 export class FriendshipsService {
@@ -40,6 +47,40 @@ export class FriendshipsService {
             emit('user.friend_request_sent', this.requestEvent(request, userId, addresseeId));
             return request;
         });
+    }
+
+    // ---------- RELATIONSHIP ----------
+
+    // what is there between me and this person (the buttons of a profile page)
+    async relationship(userId: string, otherId: string): Promise<Relationship> {
+        if (otherId === userId) {
+            throw badRequest('cannot_befriend_self', 'This is your own profile.');
+        }
+        const m = this.friendshipRepository.manager;
+        await this.assertUsersExist(m, userId, otherId);
+        return relationshipFor(userId, await this.friendshipRepository.findOneBy(between(userId, otherId)));
+    }
+
+    // ---------- FOR OTHER SERVICES (/internal) ----------
+
+    // every friend with an active profile; empty when the user is unknown or deleted
+    async findFriendIds(userId: string): Promise<string[]> {
+        const status = FriendshipStatus.Accepted;
+        const active = { requester: { isActive: true }, addressee: { isActive: true } };
+        const rows = await this.friendshipRepository.find({
+            where: [{ requesterId: userId, status, ...active }, { addresseeId: userId, status, ...active }],
+            select: { requesterId: true, addresseeId: true },
+        });
+        return rows.map((row) => (row.requesterId === userId ? row.addresseeId : row.requesterId));
+    }
+
+    // did one of them block the other? (chat-service: may these two people talk?)
+    async findBlock(userA: string, userB: string): Promise<{ blocked: boolean; blockedById: string | null }> {
+        const m = this.friendshipRepository.manager;
+        if (!(await this.isActive(m, userA)) || !(await this.isActive(m, userB))) throw userNotFound();
+        const row = await this.friendshipRepository.findOneBy(between(userA, userB));
+        const blocked = row?.status === FriendshipStatus.Blocked;
+        return { blocked, blockedById: blocked ? row.blockedById : null };
     }
 
     // ---------- REQUEST LISTS ----------
@@ -286,10 +327,7 @@ export class FriendshipsService {
             const pair = `friendship:${[a, b].sort().join(':')}`;
             await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [pair]);
             const row = await m.findOne(Friendship, {
-                where: [
-                    { requesterId: a, addresseeId: b },
-                    { requesterId: b, addresseeId: a },
-                ],
+                where: between(a, b),
                 lock: { mode: 'pessimistic_write' },
             });
             return fn(m, row, emit);

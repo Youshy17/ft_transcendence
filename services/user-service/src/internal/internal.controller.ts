@@ -1,5 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common'
 import { notFound } from '../common/errors.js'
+import { FriendshipsService } from '../friendships/friendships.service.js'
 import { PlayersService } from '../players/players.service.js'
 
 /**
@@ -9,7 +10,10 @@ import { PlayersService } from '../players/players.service.js'
  */
 @Controller('internal')
 export class InternalController {
-    constructor(private readonly playersService: PlayersService) {}
+    constructor(
+        private readonly playersService: PlayersService,
+        private readonly friendshipsService: FriendshipsService,
+    ) {}
 
     // competition-service: does this player have a profile (create a team, invite, join)?
     @Get('players/:userId')
@@ -17,5 +21,17 @@ export class InternalController {
         const player = await this.playersService.findInternal(userId);
         if (!player) throw notFound('player_not_found', 'This user has no active player profile.', { userId });
         return player;
+    }
+
+    // chat-service: who to tell when this user goes online or offline
+    @Get('users/:id/friend-ids')
+    async getFriendIds(@Param('id', ParseUUIDPipe) userId: string) {
+        return { userId, friendIds: await this.friendshipsService.findFriendIds(userId) };
+    }
+
+    // chat-service: can these two people chat? The order of the ids does not matter
+    @Get('blocks/:userA/:userB')
+    getBlock(@Param('userA', ParseUUIDPipe) userA: string, @Param('userB', ParseUUIDPipe) userB: string) {
+        return this.friendshipsService.findBlock(userA, userB);
     }
 }

@@ -44,6 +44,14 @@ export class FriendshipsController {
         };
     }
 
+    @Get('relationship/:userId')
+    relationship(
+        @CurrentUser('sub') userId: string,
+        @Param('userId', ParseUUIDPipe) otherId: string,
+    ) {
+        return this.friendshipsService.relationship(userId, otherId);
+    }
+
     // ---------- REQUESTS ----------
 
     @Post('requests')

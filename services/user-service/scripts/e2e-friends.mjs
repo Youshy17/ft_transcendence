@@ -1,7 +1,7 @@
-// Friend requests, friends, blocks, and changes that arrive at the same moment.
+// Friend requests, friends, blocks, the routes chat-service uses, and changes that arrive at the same moment.
 // Run: node services/user-service/scripts/e2e-friends.mjs
 import { randomUUID } from 'node:crypto';
-import { api, check, finish, is, makeAdmin, makePlayers, show, sql, U } from './e2e-lib.mjs';
+import { api, check, finish, internal, is, makeAdmin, makePlayers, show, sql, token, U } from './e2e-lib.mjs';
 
 const F = `${U}/friends`;
 const admin = makeAdmin();
@@ -51,6 +51,46 @@ for (const [name, x] of [['send a request', await send(bob, ana)], ['block back'
 }
 check('blocked person cannot unblock -> 404 block_not_found', is(await api('DELETE', `${F}/blocks/${ana.id}`, bob.tok), 404, 'block_not_found'));
 check('unblock', (await api('DELETE', `${F}/blocks/${bob.id}`, ana.tok)).status === 204);
+
+console.log('\n# relationship, and what chat-service asks');
+const [dan, eli, fay] = await makePlayers('rel', 3);
+const rel = async (who, other) => (await api('GET', `${F}/relationship/${other.id}`, who.tok)).body;
+const ask = (path) => internal('chat-service', `http://user-service:3002/internal/${path}`);
+const blocks = (x, y) => JSON.stringify(ask(`blocks/${x.id}/${y.id}`).body);
+/** what dan and eli each see */
+const both = async (name, forDan, forEli) => {
+  const got = [await rel(dan, eli), await rel(eli, dan)];
+  check(name, JSON.stringify(got) === JSON.stringify([forDan, forEli]), JSON.stringify(got));
+};
+await both('nothing yet: none', { status: 'none' }, { status: 'none' });
+id = (await send(dan, eli)).body.id;
+await both('a request: pending_outgoing and pending_incoming', { status: 'pending_outgoing', requestId: id }, { status: 'pending_incoming', requestId: id });
+const { cooldownUntil } = (await act(eli, id, 'reject')).body;
+await both('rejected: the sender sees the cooldown, the other can reopen', { status: 'none', cooldownUntil }, { status: 'none', requestId: id });
+await act(eli, id, 'reopen');
+await both('reopened: none', { status: 'none' }, { status: 'none' });
+await send(dan, eli);
+check('a pending request is not a friend', ask(`users/${dan.id}/friend-ids`).body.friendIds.length === 0);
+await act(eli, id, 'accept');
+await both('accepted: friends', { status: 'friends' }, { status: 'friends' });
+const idF = (await send(fay, dan)).body.id;
+await act(dan, idF, 'accept');
+r = ask(`users/${dan.id}/friend-ids`);
+check('internal friend-ids: from both directions', r.body.userId === dan.id && r.body.friendIds.sort().join() === [eli.id, fay.id].sort().join(), show(r));
+check('internal blocks: not blocked', blocks(dan, eli) === '{"blocked":false,"blockedById":null}', blocks(dan, eli));
+await api('POST', `${F}/blocks/${dan.id}`, eli.tok);
+await both('blocked: only the blocker sees it', { status: 'none' }, { status: 'blocked_by_me' });
+const byEli = JSON.stringify({ blocked: true, blockedById: eli.id });
+check('internal blocks: same answer in both orders', blocks(dan, eli) === byEli && blocks(eli, dan) === byEli, blocks(dan, eli));
+check('a blocked person is no longer a friend', ask(`users/${dan.id}/friend-ids`).body.friendIds.join() === fay.id);
+await api('DELETE', `${U}/me`, fay.tok);
+check('nor is a deleted one', ask(`users/${dan.id}/friend-ids`).body.friendIds.length === 0);
+check('a deleted user has no friends', ask(`users/${fay.id}/friend-ids`).body.friendIds.length === 0);
+check('internal blocks with a deleted user -> 404 user_not_found', is(ask(`blocks/${dan.id}/${fay.id}`), 404, 'user_not_found'));
+check('relationship with a deleted user -> 404 user_not_found', is(await api('GET', `${F}/relationship/${fay.id}`, dan.tok), 404, 'user_not_found'));
+check('relationship with myself -> 400', is(await api('GET', `${F}/relationship/${dan.id}`, dan.tok), 400, 'cannot_befriend_self'));
+check('relationship before onboarding -> 404 profile_required', is(await api('GET', `${F}/relationship/${dan.id}`, token('player', randomUUID())), 404, 'profile_required'));
+check('relationship as a guest -> 401', is(await api('GET', `${F}/relationship/${dan.id}`), 401, 'missing_token'));
 
 console.log('\n# at the same moment');
 const N = 20;

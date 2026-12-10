@@ -8,6 +8,6 @@ import { Friendship } from './entities/friendship.entity.js'
     imports: [TypeOrmModule.forFeature([Friendship])],
     controllers: [FriendshipsController],
     providers: [FriendshipsService],
-    exports: [FriendshipsService],   // the online status feature will need it later
+    exports: [FriendshipsService],   // used by /internal
 })
 export class FriendshipsModule {}
