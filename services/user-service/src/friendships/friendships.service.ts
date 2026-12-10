@@ -8,6 +8,7 @@ import { SendFriendRequestDto } from './dto/send-friend-request.dto.js'
 import { FriendshipStatus } from '../common/enums/friendship-status.enum.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { badRequest, conflict, notFound } from '../common/errors.js'
+import { ChatClient } from '../integrations/chat-client.service.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 
 // always the same answer: someone who was blocked must not be able to tell it from an unknown user
@@ -27,6 +28,7 @@ export class FriendshipsService {
         @InjectRepository(Friendship)
         private readonly friendshipRepository: Repository<Friendship>,
         private readonly events: EventsService,
+        private readonly chat: ChatClient,
     ) {}
 
     // ---------- SEND ----------
@@ -182,7 +184,7 @@ export class FriendshipsService {
     async findFriends(
         userId: string,
         query: PaginationDto,
-    ): Promise<{ items: { friend: User; since: Date | null }[]; total: number }> {
+    ): Promise<{ items: { friend: User; since: Date | null; online: boolean | null }[]; total: number }> {
         const { page, limit, search } = query;
 
         // with a search word, the other person's name must match one of three fields
@@ -216,9 +218,12 @@ export class FriendshipsService {
             take: limit,
         });
 
-        const items = rows.map((row) => ({
-            friend: row.requesterId === userId ? row.addressee : row.requester,
+        const friends = rows.map((row) => (row.requesterId === userId ? row.addressee : row.requester));
+        const online = await this.chat.online(friends.map((friend) => friend.id));
+        const items = rows.map((row, i) => ({
+            friend: friends[i],
             since: row.respondedAt,
+            online: online && online.has(friends[i].id),   // null = chat-service did not answer
         }));
 
         return { items, total };
