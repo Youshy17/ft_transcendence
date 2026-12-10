@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { FixtureStatus } from '../../brackets/fixture.types.js';
 import { FixturesService } from '../../brackets/fixtures.service.js';
 import { ProcessedEvent } from '../entities/processed-event.entity.js';
@@ -20,13 +20,17 @@ export class MatchEventsConsumer implements OnModuleInit {
   constructor(
     private readonly rabbit: RabbitService,
     private readonly fixtures: FixturesService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async onModuleInit() {
     if (!this.rabbit.enabled) return;
-    await this.rabbit.consume(QUEUE, ['match.started', 'match.finished'], (key, event) =>
-      key === 'match.started' ? this.started(event) : this.finished(event),
-    );
+    await this.rabbit.consume({
+      queue: QUEUE,
+      keys: ['match.started', 'match.finished'],
+      handler: (key, event) => (key === 'match.started' ? this.started(event) : this.finished(event)),
+      isReady: () => this.dataSource.query('SELECT 1').then(() => true, () => false),
+    });
   }
 
   private async started(raw: unknown): Promise<void> {

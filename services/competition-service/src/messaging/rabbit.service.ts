@@ -10,6 +10,13 @@ const HANDLER_RETRIES_MS = [1000, 2000, 4000, 8000, 16000];
 
 type Connection = Awaited<ReturnType<typeof amqp.connect>>;
 type Handler = (routingKey: string, event: any) => Promise<void>;
+interface Consumer {
+  queue: string;
+  keys: string[];
+  handler: Handler;
+  /** can the handler work at all? (is its database up?) While it can't, messages wait instead of being dropped */
+  isReady: () => Promise<boolean>;
+}
 
 /** a message that can never be applied: it is logged and dropped, not retried */
 export class BadMessageError extends Error {}
@@ -18,7 +25,7 @@ export class BadMessageError extends Error {}
 export class RabbitService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RabbitService.name);
   private readonly url = process.env.RABBITMQ_URL;
-  private readonly consumers: { queue: string; keys: string[]; handler: Handler }[] = [];
+  private readonly consumers: Consumer[] = [];
   private connection: Connection | null = null;
   private channel: amqp.Channel | null = null;
   private closing = false;
@@ -62,13 +69,13 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
    * Durable queue bound to these routing keys; created again after every reconnection.
    * One message at a time, in order. Acked after the handler finished (so after its commit).
    */
-  async consume(queue: string, keys: string[], handler: Handler): Promise<void> {
-    const consumer = { queue, keys, handler };
+  async consume(consumer: Consumer): Promise<void> {
     this.consumers.push(consumer);
     if (this.connection) await this.startConsumer(this.connection, consumer);
   }
 
-  private async startConsumer(connection: Connection, { queue, keys, handler }: (typeof this.consumers)[number]) {
+  private async startConsumer(connection: Connection, consumer: Consumer) {
+    const { queue, keys } = consumer;
     const channel = await connection.createChannel();
     this.watch(channel, connection);
     await channel.assertQueue(queue, { durable: true });
@@ -76,10 +83,10 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
     await channel.prefetch(1);
     await channel.consume(queue, async (msg) => {
       if (!msg) return;
-      const ok = await this.handle(msg, handler);
+      const outcome = await this.handle(msg, consumer);
       try {
-        if (ok) channel.ack(msg);
-        else channel.nack(msg, false, false); // never requeued: it can't loop
+        if (outcome === 'done') channel.ack(msg);
+        if (outcome === 'drop') channel.nack(msg, false, false); // never requeued: it can't loop
       } catch {
         /* the channel closed meanwhile: RabbitMQ delivers the message again */
       }
@@ -87,8 +94,8 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`consuming "${queue}" (${keys.join(', ')})`);
   }
 
-  /** true = applied (or already applied), false = drop it */
-  private async handle(msg: amqp.ConsumeMessage, handler: Handler): Promise<boolean> {
+  /** done = applied (or already applied); leave = we are stopping, RabbitMQ delivers it again later */
+  private async handle(msg: amqp.ConsumeMessage, { handler, isReady }: Consumer): Promise<'done' | 'drop' | 'leave'> {
     const key = msg.fields.routingKey;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -99,16 +106,19 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
           throw new BadMessageError('not JSON');
         }
         await handler(key, event);
-        return true;
+        return 'done';
       } catch (err) {
         const refused = err instanceof BadMessageError || err instanceof HttpException;
-        const wait = HANDLER_RETRIES_MS[attempt];
-        if (refused || wait === undefined || this.closing) {
+        if (!refused && this.closing) return 'leave';
+        const lastAttempt = attempt >= HANDLER_RETRIES_MS.length;
+        if (refused || (lastAttempt && (await isReady()))) {
           this.logger.error(`${key} dropped: ${(err as Error).message} | ${msg.content.toString().slice(0, 500)}`);
-          return false;
+          return 'drop';
         }
+        const wait = HANDLER_RETRIES_MS[Math.min(attempt, HANDLER_RETRIES_MS.length - 1)];
         this.logger.warn(`${key} failed (${(err as Error).message}), trying again in ${wait / 1000}s`);
         await sleep(wait);
+        if (this.closing) return 'leave';
       }
     }
   }
