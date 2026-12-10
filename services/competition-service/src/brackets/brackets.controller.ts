@@ -24,8 +24,8 @@ export class BracketsController {
 
   @Patch('tournaments/:id/seeds')
   @Roles(UserRole.ADMIN)
-  setSeeds(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetSeedsDto) {
-    return this.brackets.setSeeds(id, dto);
+  setSeeds(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetSeedsDto, @CurrentUser() admin: JwtUser) {
+    return this.brackets.setSeeds(id, dto, admin);
   }
 
   // registration_closed -> in_progress, and generates the bracket
@@ -72,7 +72,7 @@ export class BracketsController {
   @Post('fixtures/:id/result')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  setResult(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FixtureResultDto) {
-    return this.fixtures.setResult(id, dto);
+  setResult(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FixtureResultDto, @CurrentUser() admin: JwtUser) {
+    return this.fixtures.setResult(id, dto, admin);
   }
 }

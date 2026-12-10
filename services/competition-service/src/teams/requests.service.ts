@@ -5,6 +5,7 @@ import { conflict, forbidden, notFound, unprocessable } from '../common/errors.j
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { UsersClient } from '../integrations/users-client.service.js';
+import type { Emit } from '../messaging/events.service.js';
 import { Tournament } from '../tournaments/entities/tournament.entity.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { CreateInviteDto } from './dto/create-invite.dto.js';
@@ -13,7 +14,7 @@ import { RequestQueryDto } from './dto/request-query.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
 import { RequestStatus, RequestType, TeamRequest } from './entities/team-request.entity.js';
 import { Team } from './entities/team.entity.js';
-import { cancelPendingRequests } from './pending-requests.js';
+import { cancelPendingRequests, emitRequestAnswered, emitRequestCreated } from './pending-requests.js';
 import { TeamsService } from './teams.service.js';
 
 /**
@@ -71,7 +72,7 @@ export class RequestsService {
     }
 
     return this.teamsService
-      .lockedTeam(teamId, async (m, t, team) => {
+      .lockedTeam(teamId, async (m, t, team, emit) => {
         await check(m, t, team);
         const req = await m.save(
           m.create(TeamRequest, {
@@ -83,6 +84,7 @@ export class RequestsService {
             message: message?.trim() || null,
           }),
         );
+        emitRequestCreated(emit, req, team.leaderId);
         return this.toResponse(req, team);
       })
       .catch((err) => {
@@ -117,27 +119,32 @@ export class RequestsService {
   // ================= answer =================
 
   async accept(id: string, caller: JwtUser) {
-    await this.lockedPending(id, async (m, t, team, req) => {
+    await this.lockedPending(id, async (m, t, team, req, emit) => {
       this.assertCanAnswer(req, team, caller);
       await this.teamsService.assertCanGrow(m, t, team);
       await m.save(m.create(TeamMember, { teamId: team.id, tournamentId: t.id, userId: req.userId }));
-      await this.close(m, req, RequestStatus.ACCEPTED, caller);
+      await this.close(m, emit, team, req, RequestStatus.ACCEPTED, caller);
+      emit('competition.team_member_joined', {
+        actorId: caller.sub,
+        notify: [req.userId, team.leaderId],
+        data: { teamId: team.id, tournamentId: t.id, userId: req.userId },
+      });
       // the player now has a team here: every other open request of theirs in this tournament is void
-      await cancelPendingRequests(m, { tournamentId: t.id, userId: req.userId }, caller.sub);
+      await cancelPendingRequests(m, emit, { tournamentId: t.id, userId: req.userId }, caller.sub);
     });
     return this.getOne(id);
   }
 
   async reject(id: string, caller: JwtUser) {
-    await this.lockedPending(id, async (m, _t, team, req) => {
+    await this.lockedPending(id, async (m, _t, team, req, emit) => {
       this.assertCanAnswer(req, team, caller);
-      await this.close(m, req, RequestStatus.REJECTED, caller);
+      await this.close(m, emit, team, req, RequestStatus.REJECTED, caller);
     });
     return this.getOne(id);
   }
 
   async cancel(id: string, caller: JwtUser) {
-    await this.lockedPending(id, async (m, _t, team, req) => {
+    await this.lockedPending(id, async (m, _t, team, req, emit) => {
       const allowed =
         req.type === RequestType.INVITE ? team.leaderId === caller.sub || isAdmin(caller) : req.userId === caller.sub;
       if (!allowed) {
@@ -148,7 +155,7 @@ export class RequestsService {
             : 'Only the player who sent it can cancel a join request.',
         );
       }
-      await this.close(m, req, RequestStatus.CANCELLED, caller);
+      await this.close(m, emit, team, req, RequestStatus.CANCELLED, caller);
     });
     return this.getOne(id);
   }
@@ -158,16 +165,16 @@ export class RequestsService {
   /** tournament locked, then the request is read again: only one answer can win */
   private async lockedPending(
     id: string,
-    fn: (m: EntityManager, t: Tournament, team: Team, req: TeamRequest) => Promise<void>,
+    fn: (m: EntityManager, t: Tournament, team: Team, req: TeamRequest, emit: Emit) => Promise<void>,
   ): Promise<void> {
     const { tournamentId } = await this.find(this.dataSource.manager, id);
     await this.tournaments
-      .locked(tournamentId, async (m, t) => {
+      .locked(tournamentId, async (m, t, emit) => {
         const req = await this.find(m, id);
         if (req.status !== RequestStatus.PENDING) {
           throw conflict('request_not_pending', `This request is already ${req.status}.`, { status: req.status });
         }
-        await fn(m, t, await this.teamsService.getTeam(req.teamId, m), req);
+        await fn(m, t, await this.teamsService.getTeam(req.teamId, m), req, emit);
       })
       .catch((err) => {
         throw this.teamsService.mapUnique(err);
@@ -180,9 +187,17 @@ export class RequestsService {
     return req;
   }
 
-  private async close(m: EntityManager, req: TeamRequest, status: RequestStatus, caller: JwtUser): Promise<void> {
+  private async close(
+    m: EntityManager,
+    emit: Emit,
+    team: Team,
+    req: TeamRequest,
+    status: RequestStatus,
+    caller: JwtUser,
+  ): Promise<void> {
     Object.assign(req, { status, respondedById: caller.sub, respondedAt: new Date() });
     await m.save(req);
+    emitRequestAnswered(emit, req, team.leaderId);
   }
 
   /** invite -> the invited player answers; join -> the leader (or an admin) answers */

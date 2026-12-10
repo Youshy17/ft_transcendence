@@ -31,7 +31,7 @@ export class ModeratorsService {
     if (!(await this.users.userExists(userId, auth))) {
       throw notFound('user_not_found', 'No user with this id.', { userId });
     }
-    return this.tournaments.locked(tournamentId, async (m, t) => {
+    return this.tournaments.locked(tournamentId, async (m, t, emit) => {
       if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
         throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
       }
@@ -47,17 +47,19 @@ export class ModeratorsService {
       }
       const row = await m.save(m.create(TournamentModerator, { tournamentId, userId, assignedById: admin.sub }));
       // their open invites and join requests here can no longer be accepted
-      await cancelPendingRequests(m, { tournamentId, userId }, admin.sub);
+      await cancelPendingRequests(m, emit, { tournamentId, userId }, admin.sub);
+      emit('competition.moderator_assigned', { actorId: admin.sub, notify: [userId], data: { tournamentId, userId } });
       return this.toResponse(row);
     });
   }
 
-  async remove(tournamentId: string, userId: string): Promise<void> {
-    await this.tournaments.locked(tournamentId, async (m) => {
+  async remove(tournamentId: string, userId: string, admin: JwtUser): Promise<void> {
+    await this.tournaments.locked(tournamentId, async (m, _t, emit) => {
       const res = await m.delete(TournamentModerator, { tournamentId, userId });
       if (!res.affected) {
         throw notFound('moderator_not_found', 'This user is not a moderator of this tournament.', { userId });
       }
+      emit('competition.moderator_removed', { actorId: admin.sub, notify: [userId], data: { tournamentId, userId } });
     });
   }
 

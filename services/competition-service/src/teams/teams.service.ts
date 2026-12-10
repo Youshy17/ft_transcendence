@@ -5,6 +5,7 @@ import { conflict, forbidden, isUniqueViolation, notFound, unprocessable } from 
 import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { UsersClient } from '../integrations/users-client.service.js';
+import type { Emit } from '../messaging/events.service.js';
 import { TournamentModerator } from '../moderators/entities/tournament-moderator.entity.js';
 import { Tournament, TournamentStatus } from '../tournaments/entities/tournament.entity.js';
 import { assertRegistrationOpen, notStarted, registrationIsOpen } from '../tournaments/tournament-rules.js';
@@ -14,7 +15,8 @@ import { TeamQueryDto } from './dto/team-query.dto.js';
 import { UpdateTeamDto } from './dto/update-team.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
 import { RequestType, TeamRequest } from './entities/team-request.entity.js';
-import { cancelPendingRequests } from './pending-requests.js';
+import { cancelPendingRequests, emitRequestCreated } from './pending-requests.js';
+import { memberIds } from './team-members.js';
 import { rosterOpen, Team, TeamStatus } from './entities/team.entity.js';
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
@@ -55,7 +57,7 @@ export class TeamsService {
     await this.assertPlayersExist(invitees, auth);
 
     const teamId = await this.tournaments
-      .locked(tournamentId, async (m, t) => {
+      .locked(tournamentId, async (m, t, emit) => {
         await check(m, t);
         const team = await m.save(
           m.create(Team, {
@@ -70,8 +72,8 @@ export class TeamsService {
         );
         await m.save(m.create(TeamMember, { teamId: team.id, tournamentId: t.id, userId: caller.sub }));
         // the leader now has a team: their other open invites / join requests here are void
-        await cancelPendingRequests(m, { tournamentId: t.id, userId: caller.sub }, caller.sub);
-        await m.save(
+        await cancelPendingRequests(m, emit, { tournamentId: t.id, userId: caller.sub }, caller.sub);
+        const invites = await m.save(
           invitees.map((userId) =>
             m.create(TeamRequest, {
               type: RequestType.INVITE,
@@ -83,6 +85,12 @@ export class TeamsService {
             }),
           ),
         );
+        emit('competition.team_created', {
+          actorId: caller.sub,
+          notify: [team.leaderId],
+          data: { teamId: team.id, tournamentId: t.id, name: team.name, leaderId: team.leaderId },
+        });
+        for (const invite of invites) emitRequestCreated(emit, invite, team.leaderId);
         return team.id;
       })
       .catch((err) => {
@@ -157,7 +165,7 @@ export class TeamsService {
   // ================= leader actions =================
 
   async update(id: string, caller: JwtUser, dto: UpdateTeamDto) {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       this.assertLeader(team, caller, true);
       if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
         throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
@@ -182,6 +190,17 @@ export class TeamsService {
         team.captainId = dto.captainId;
       }
       await m.save(team);
+      emit('competition.team_updated', {
+        actorId: caller.sub,
+        notify: await memberIds(m, team.id),
+        data: {
+          teamId: team.id,
+          tournamentId: t.id,
+          name: team.name,
+          leaderId: team.leaderId,
+          captainId: team.captainId,
+        },
+      });
     }).catch((err) => {
       throw this.mapUnique(err, dto.name);
     });
@@ -190,20 +209,26 @@ export class TeamsService {
 
   /** disband: frees every member, cancels open requests; allowed until the tournament starts */
   async disband(id: string, caller: JwtUser): Promise<void> {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       this.assertLeader(team, caller, true);
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'A team cannot be disbanded once the tournament has started.', { status: t.status });
       }
-      await cancelPendingRequests(m, { teamId: team.id }, caller.sub);
+      await cancelPendingRequests(m, emit, { teamId: team.id }, caller.sub);
+      const members = await memberIds(m, team.id);
       await m.delete(TeamMember, { teamId: team.id });
       await m.softDelete(Team, { id: team.id });
+      emit('competition.team_deleted', {
+        actorId: caller.sub,
+        notify: members,
+        data: { teamId: team.id, tournamentId: t.id },
+      });
     });
   }
 
   /** forming|rejected -> pending: the admin reviews it; the roster locks */
   async submit(id: string, caller: JwtUser) {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       this.assertLeader(team, caller, false);
       if (!rosterOpen(team)) {
         throw conflict('team_not_forming', `The team is already ${team.status}.`, { status: team.status });
@@ -232,15 +257,20 @@ export class TeamsService {
         rejectionReason: null,
       });
       await m.save(team);
+      emit('competition.team_submitted', {
+        actorId: caller.sub,
+        notify: [team.leaderId],
+        data: { teamId: team.id, tournamentId: t.id, leaderId: team.leaderId },
+      });
       // roster is locked now: open invites / join requests can no longer be accepted
-      await cancelPendingRequests(m, { teamId: team.id }, caller.sub);
+      await cancelPendingRequests(m, emit, { teamId: team.id }, caller.sub);
     });
     return this.findOne(id, caller);
   }
 
   /** pending|approved -> forming, before the tournament starts */
   async withdraw(id: string, caller: JwtUser) {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       this.assertLeader(team, caller, false);
       if (team.status !== TeamStatus.PENDING && team.status !== TeamStatus.APPROVED) {
         throw conflict('team_not_submitted', 'Only a pending or approved team can be withdrawn.', { status: team.status });
@@ -250,6 +280,7 @@ export class TeamsService {
       }
       Object.assign(team, { status: TeamStatus.FORMING, seed: null, submittedAt: null, reviewedAt: null, reviewedById: null });
       await m.save(team);
+      await this.emitWithdrawn(m, emit, team, caller.sub);
     });
     return this.findOne(id, caller);
   }
@@ -257,7 +288,7 @@ export class TeamsService {
   // ================= admin review =================
 
   async approve(id: string, admin: JwtUser) {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       if (team.status !== TeamStatus.PENDING) {
         throw conflict('team_not_pending', `Only a pending team can be approved (this one is ${team.status}).`, {
           status: team.status,
@@ -272,13 +303,19 @@ export class TeamsService {
       }
       Object.assign(team, { status: TeamStatus.APPROVED, reviewedAt: new Date(), reviewedById: admin.sub, rejectionReason: null });
       await m.save(team);
+      const players = await memberIds(m, team.id);
+      emit('competition.team_registered', {
+        actorId: admin.sub,
+        notify: players,
+        data: { teamId: team.id, tournamentId: t.id, name: team.name, players },
+      });
     });
     return this.findOne(id, admin);
   }
 
   /** pending (or approved, before the start) -> rejected; the leader can fix and resubmit */
   async reject(id: string, admin: JwtUser, reason?: string) {
-    await this.lockedTeam(id, async (m, t, team) => {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
       if (team.status !== TeamStatus.PENDING && team.status !== TeamStatus.APPROVED) {
         throw conflict('team_not_submitted', `Only a pending or approved team can be rejected (this one is ${team.status}).`, {
           status: team.status,
@@ -287,6 +324,7 @@ export class TeamsService {
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'The tournament has already started.', { status: t.status });
       }
+      const wasApproved = team.status === TeamStatus.APPROVED;
       Object.assign(team, {
         status: TeamStatus.REJECTED,
         seed: null,
@@ -295,6 +333,13 @@ export class TeamsService {
         rejectionReason: reason?.trim() || null,
       });
       await m.save(team);
+      emit('competition.team_rejected', {
+        actorId: admin.sub,
+        notify: [team.leaderId],
+        data: { teamId: team.id, tournamentId: t.id, leaderId: team.leaderId, reason: team.rejectionReason },
+      });
+      // stats-service counted it since team_registered, and only listens to team_withdrawn
+      if (wasApproved) await this.emitWithdrawn(m, emit, team, admin.sub);
     });
     return this.findOne(id, admin);
   }
@@ -303,7 +348,7 @@ export class TeamsService {
 
   /** the leader removes someone, or a member leaves on their own */
   async removeMember(teamId: string, userId: string, caller: JwtUser): Promise<void> {
-    await this.lockedTeam(teamId, async (m, _t, team) => {
+    await this.lockedTeam(teamId, async (m, _t, team, emit) => {
       if (caller.sub !== userId) this.assertLeader(team, caller, true);
       if (userId === team.leaderId) {
         throw conflict('leader_cannot_leave', 'The leader cannot leave the team. Disband it instead.');
@@ -319,6 +364,16 @@ export class TeamsService {
         team.captainId = null;
         await m.save(team);
       }
+      emit('competition.team_member_left', {
+        actorId: caller.sub,
+        notify: [userId, team.leaderId],
+        data: {
+          teamId,
+          tournamentId: team.tournamentId,
+          userId,
+          removedById: caller.sub === userId ? null : caller.sub, // null: they left on their own
+        },
+      });
     });
   }
 
@@ -331,9 +386,9 @@ export class TeamsService {
   }
 
   /** a transaction with the team's tournament locked; the team is read again after the lock */
-  async lockedTeam<T>(id: string, fn: (m: EntityManager, t: Tournament, team: Team) => Promise<T>): Promise<T> {
+  async lockedTeam<T>(id: string, fn: (m: EntityManager, t: Tournament, team: Team, emit: Emit) => Promise<T>): Promise<T> {
     const { tournamentId } = await this.getTeam(id);
-    return this.tournaments.locked(tournamentId, async (m, t) => fn(m, t, await this.getTeam(id, m)));
+    return this.tournaments.locked(tournamentId, async (m, t, emit) => fn(m, t, await this.getTeam(id, m), emit));
   }
 
   assertLeader(team: Team, caller: JwtUser, adminAllowed: boolean): void {
@@ -399,12 +454,19 @@ export class TeamsService {
     };
   }
 
-  async memberIds(teamId: string): Promise<string[]> {
-    const rows = await this.members.find({ where: { teamId }, select: { userId: true }, order: { joinedAt: 'ASC' } });
-    return rows.map((r) => r.userId);
+  memberIds(teamId: string): Promise<string[]> {
+    return memberIds(this.dataSource.manager, teamId);
   }
 
   // ================= helpers =================
+
+  private async emitWithdrawn(m: EntityManager, emit: Emit, team: Team, actorId: string): Promise<void> {
+    emit('competition.team_withdrawn', {
+      actorId,
+      notify: await memberIds(m, team.id),
+      data: { teamId: team.id, tournamentId: team.tournamentId },
+    });
+  }
 
   private async assertPlayersExist(userIds: string[], auth?: string) {
     const exists = await Promise.all(userIds.map((id) => this.users.playerExists(id, auth)));

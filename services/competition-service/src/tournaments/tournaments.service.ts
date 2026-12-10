@@ -7,8 +7,11 @@ import { isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Fixture } from '../brackets/entities/fixture.entity.js';
 import { FixtureStatus } from '../brackets/fixture.types.js';
+import { EventsService } from '../messaging/events.service.js';
+import type { Emit } from '../messaging/events.service.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
 import { cancelPendingRequests } from '../teams/pending-requests.js';
+import { tournamentPlayerIds } from '../teams/team-members.js';
 import { CreateTournamentDto } from './dto/create-tournament.dto.js';
 import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
@@ -40,6 +43,7 @@ export class TournamentsService {
   constructor(
     @InjectRepository(Tournament) private readonly tournaments: Repository<Tournament>,
     private readonly dataSource: DataSource,
+    private readonly events: EventsService,
   ) {}
 
   async create(adminId: string, dto: CreateTournamentDto) {
@@ -62,7 +66,11 @@ export class TournamentsService {
       createdById: adminId,
     });
     this.validate(t);
-    return this.toResponse(await this.tournaments.save(t), emptyCounts());
+    await this.events.transaction(async (m, emit) => {
+      await m.save(t);
+      emit('competition.tournament_created', this.adminEvent(t, adminId, { name: t.name }));
+    });
+    return this.toResponse(t, emptyCounts());
   }
 
   /** players never see drafts */
@@ -91,7 +99,7 @@ export class TournamentsService {
     return this.toResponse(t, counts.get(t.id) ?? emptyCounts());
   }
 
-  async update(id: string, dto: UpdateTournamentDto) {
+  async update(id: string, dto: UpdateTournamentDto, adminId: string) {
     const changed = Object.keys(dto).filter((k) => (dto as any)[k] !== undefined);
     const nulls = changed.filter((k) => (dto as any)[k] === null && !NULLABLE.has(k));
     if (nulls.length) {
@@ -100,7 +108,7 @@ export class TournamentsService {
       });
     }
 
-    await this.locked(id, async (m, t) => {
+    await this.locked(id, async (m, t, emit) => {
       if (t.status !== S.DRAFT) {
         if (t.status !== S.REGISTRATION_OPEN && t.status !== S.REGISTRATION_CLOSED) {
           throw conflict('tournament_locked', `A ${t.status} tournament cannot be edited.`, { status: t.status });
@@ -121,45 +129,64 @@ export class TournamentsService {
 
       this.validate(t);
       await m.save(t);
+      if (changed.length) emit('competition.tournament_updated', this.adminEvent(t, adminId, { name: t.name, fields: changed }));
     });
     return this.findOneUnchecked(id);
   }
 
   /** only a draft can be deleted (nothing depends on it yet); otherwise cancel it */
-  async remove(id: string): Promise<void> {
-    await this.locked(id, async (m, t) => {
+  async remove(id: string, adminId: string): Promise<void> {
+    await this.locked(id, async (m, t, emit) => {
       if (t.status !== S.DRAFT) {
         throw conflict('tournament_not_draft', 'Only a draft can be deleted. Cancel the tournament instead.', {
           status: t.status,
         });
       }
       await m.delete(Tournament, { id: t.id });
+      emit('competition.tournament_deleted', this.adminEvent(t, adminId, { name: t.name }));
     });
   }
 
-  open(id: string) {
-    return this.move(id, S.REGISTRATION_OPEN, (t) => {
+  /** from draft, or again from registration_closed */
+  open(id: string, admin: JwtUser) {
+    return this.move(id, S.REGISTRATION_OPEN, async (t, _m, emit, from) => {
       if (t.registrationDeadline <= new Date()) {
         throw unprocessable('deadline_passed', 'Move the registration deadline into the future first.', {
           registrationDeadline: t.registrationDeadline,
         });
       }
+      if (from !== S.DRAFT) return this.emitStatusChange(emit, t, admin);
+      emit(
+        'competition.tournament_approved',
+        this.adminEvent(t, admin.sub, {
+          name: t.name,
+          format: t.format,
+          startDate: t.startDate,
+          endDate: t.endDate,
+          registrationDeadline: t.registrationDeadline,
+        }),
+      );
     });
   }
 
-  closeRegistration(id: string) {
-    return this.move(id, S.REGISTRATION_CLOSED);
+  closeRegistration(id: string, admin: JwtUser) {
+    return this.move(id, S.REGISTRATION_CLOSED, async (t, _m, emit) => this.emitStatusChange(emit, t, admin));
   }
 
   /** also cancels every match that is not finished, and every open invite / join request */
   cancel(id: string, admin: JwtUser) {
-    return this.move(id, S.CANCELLED, async (t, m) => {
+    return this.move(id, S.CANCELLED, async (t, m, emit) => {
       await m.update(
         Fixture,
         { tournamentId: t.id, status: In([FixtureStatus.WAITING, FixtureStatus.SCHEDULED, FixtureStatus.LIVE]) },
         { status: FixtureStatus.CANCELLED },
       );
-      await cancelPendingRequests(m, { tournamentId: t.id }, admin.sub);
+      emit('competition.tournament_cancelled', {
+        actorId: admin.sub,
+        notify: await tournamentPlayerIds(m, t.id, false),
+        data: { tournamentId: t.id },
+      });
+      await cancelPendingRequests(m, emit, { tournamentId: t.id }, admin.sub);
     });
   }
 
@@ -177,26 +204,40 @@ export class TournamentsService {
    * Runs fn in a transaction that holds the tournament's row lock. EVERY write inside a tournament
    * (its settings, teams, members, requests, fixtures) goes through here: two requests can't interleave
    * (a team can't withdraw while the bracket is generated), and with one lock there is no deadlock.
-   * Keep HTTP calls out of fn.
+   * Events given to emit leave after the commit. Keep HTTP calls out of fn.
    */
-  locked<T>(id: string, fn: (m: EntityManager, t: Tournament) => Promise<T>): Promise<T> {
-    return this.dataSource.transaction(async (m) => {
+  locked<T>(id: string, fn: (m: EntityManager, t: Tournament, emit: Emit) => Promise<T>): Promise<T> {
+    return this.events.transaction(async (m, emit) => {
       const t = await m.findOne(Tournament, { where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!t) throw this.notFound(id);
-      return fn(m, t);
+      return fn(m, t, emit);
     });
   }
 
   // ---- helpers ----
 
-  private async move(id: string, to: S, also?: (t: Tournament, m: EntityManager) => void | Promise<void>) {
-    await this.locked(id, async (m, t) => {
+  private async move(
+    id: string,
+    to: S,
+    also: (t: Tournament, m: EntityManager, emit: Emit, from: S) => Promise<void>,
+  ) {
+    await this.locked(id, async (m, t, emit) => {
       assertTransition(t, to);
-      await also?.(t, m);
+      const from = t.status;
       t.status = to;
+      await also(t, m, emit, from);
       await m.save(t);
     });
     return this.findOneUnchecked(id);
+  }
+
+  /** an event that only concerns the admin who made the change */
+  private adminEvent(t: Tournament, adminId: string, data: Record<string, unknown>) {
+    return { actorId: adminId, notify: [adminId], data: { tournamentId: t.id, ...data } };
+  }
+
+  private emitStatusChange(emit: Emit, t: Tournament, admin: JwtUser): void {
+    emit('competition.tournament_updated', this.adminEvent(t, admin.sub, { name: t.name, fields: ['status'] }));
   }
 
   private async findOneUnchecked(id: string) {
