@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
@@ -24,6 +25,8 @@ type Details = Record<string, unknown>;
 
 export const badRequest = (error: string, message: string, details?: Details) =>
   new BadRequestException(errorBody(400, error, message, details));
+export const unauthorized = (error: string, message: string, details?: Details) =>
+  new UnauthorizedException(errorBody(401, error, message, details));
 export const forbidden = (error: string, message: string, details?: Details) =>
   new ForbiddenException(errorBody(403, error, message, details));
 export const notFound = (error: string, message: string, details?: Details) =>

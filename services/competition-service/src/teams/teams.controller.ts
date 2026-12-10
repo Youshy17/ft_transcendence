@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { UserRole } from '../common/enums/user-role.enum.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
@@ -46,10 +47,11 @@ export class TeamsController {
 
   // ?status=forming|pending|approved|rejected  ?hasSpace=true  ?search=  ?page= ?limit=
   @Get('tournaments/:tournamentId/teams')
+  @OptionalAuth()
   list(
     @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
     @Query() query: TeamQueryDto,
-    @CurrentUser() user: JwtUser,
+    @CurrentUser() user?: JwtUser,
   ) {
     return this.teamsService.list(tournamentId, query, user);
   }
@@ -61,7 +63,8 @@ export class TeamsController {
   }
 
   @Get('teams/:id')
-  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+  @OptionalAuth()
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: JwtUser) {
     return this.teamsService.findOne(id, user);
   }
 

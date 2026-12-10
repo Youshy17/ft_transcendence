@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { UserRole } from '../common/enums/user-role.enum.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
@@ -23,7 +24,7 @@ import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
 import { TournamentsService } from './tournaments.service.js';
 
-/** Everyone logged in can browse; only admins create and manage. */
+/** Everyone can browse, guests included (drafts: admins only); only admins create and manage. */
 @Controller('tournaments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TournamentsController {
@@ -36,12 +37,14 @@ export class TournamentsController {
   }
 
   @Get()
-  findAll(@Query() query: TournamentQueryDto, @CurrentUser() user: JwtUser) {
+  @OptionalAuth()
+  findAll(@Query() query: TournamentQueryDto, @CurrentUser() user?: JwtUser) {
     return this.tournamentsService.findAll(query, user);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+  @OptionalAuth()
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: JwtUser) {
     return this.tournamentsService.findOne(id, user);
   }
 
