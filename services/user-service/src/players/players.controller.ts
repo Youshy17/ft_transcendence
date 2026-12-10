@@ -16,6 +16,7 @@ import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js'
 import { RolesGuard } from '../common/guards/roles.guard.js'
 import { CurrentUser } from '../common/decorators/current-user.decorator.js'
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator.js'
 import { Roles } from '../common/decorators/roles.decorator.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
 
@@ -64,9 +65,10 @@ export class PlayersController {
         await this.playersService.deleteProfile(userId);
     }
 
-    // ---------- OTHER players (read only, public view) ----------
+    // ---------- OTHER players (read only, public view, guests too) ----------
 
     @Get()
+    @OptionalAuth()
     async findAll(@Query() query: PaginationDto) {
         const { items, total } = await this.playersService.findAll(query);
         return {
@@ -78,6 +80,7 @@ export class PlayersController {
     }
 
     @Get(':userId')
+    @OptionalAuth()
     async findOne(@Param('userId', ParseUUIDPipe) userId: string) {
         return toPublic(await this.playersService.findByUserId(userId));
     }

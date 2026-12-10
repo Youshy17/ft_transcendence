@@ -1,18 +1,14 @@
-import {
-    ConflictException,
-    Injectable,
-    InternalServerErrorException,
-    NotFoundException,
-} from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { ILike, QueryFailedError, Repository } from 'typeorm'
+import { ILike, Repository } from 'typeorm'
 import { User } from './entities/users.entity.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
 import { AdminUpdateUserDto } from './dto/admin-update-user.dto.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
-import { ForbiddenException } from '@nestjs/common';
+import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors.js'
+import { rolesToStore } from '../common/roles.js'
 
 @Injectable()
 export class UsersService {
@@ -47,7 +43,7 @@ export class UsersService {
     async findOne(id: string): Promise<User> {
         const user = await this.userRepository.findOneBy({ id, isActive: true });
         if (!user) {
-            throw new NotFoundException(`User ${id} not found.`);
+            throw notFound('user_not_found', 'User not found.', { userId: id });
         }
         return user;
     }
@@ -57,15 +53,15 @@ export class UsersService {
 
         if (existing) {
             if (existing.isActive) {
-                throw new ConflictException('User already exists.');
+                throw conflict('user_exists', 'You already have a profile.');
             }
             if (existing.deletedById !== userId) {
-                throw new ForbiddenException('Your account was disabled by an admin.');
+                throw forbidden('account_disabled_by_admin', 'Your account was disabled by an admin.');
             }
             
             Object.assign(existing, dto);
             existing.email = email;
-            existing.role = role;
+            existing.role = rolesToStore(role);
             existing.isActive = true;
             existing.deletedAt = null;
             existing.deletedById = null;
@@ -76,7 +72,7 @@ export class UsersService {
             ...dto,
             id: userId,
             email,
-            role,
+            role: rolesToStore(role),
         });
         return this.saveUser(user);
     }
@@ -101,7 +97,7 @@ export class UsersService {
     async restore(id: string): Promise<User> {
         const user = await this.userRepository.findOneBy({ id, isActive: false });
         if (!user) {
-            throw new NotFoundException('Deleted user not found.');
+            throw notFound('deleted_user_not_found', 'There is no deleted user with this id.', { userId: id });
         }
         user.isActive = true;
         user.deletedAt = null;
@@ -113,10 +109,12 @@ export class UsersService {
         try {
             return await this.userRepository.save(user);
         } catch (error) {
-            if (error instanceof QueryFailedError && error.driverError?.code === '23505') {
-                throw new ConflictException('Username already exists.');
+            switch (duplicateColumn(error)) {
+                case 'username': throw conflict('username_taken', 'This username is already taken.');
+                case 'email': throw conflict('email_taken', 'Another profile already uses this email.');
+                case 'id': throw conflict('user_exists', 'You already have a profile.');
+                default: throw error;   // the exception filter logs it and answers 500
             }
-            throw new InternalServerErrorException();
         }
     }
 }

@@ -1,22 +1,18 @@
-import {
-    BadRequestException,
-    ConflictException,
-    Injectable,
-    InternalServerErrorException,
-    Logger,
-    NotFoundException,
-} from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { FindOptionsWhere, ILike, QueryFailedError, Repository } from 'typeorm'
+import { FindOptionsWhere, ILike, Repository } from 'typeorm'
 import { Friendship } from './entities/friendship.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { SendFriendRequestDto } from './dto/send-friend-request.dto.js'
 import { FriendshipStatus } from '../common/enums/friendship-status.enum.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { badRequest, conflict, duplicateColumn, notFound } from '../common/errors.js'
+
+// always the same answer: someone who was blocked must not be able to tell it from an unknown user
+const userNotFound = () => notFound('user_not_found', 'User not found.');
 
 @Injectable()
 export class FriendshipsService {
-    private readonly logger = new Logger(FriendshipsService.name);
     private readonly COOLDOWN_DAYS = 30;
 
     constructor(
@@ -32,7 +28,7 @@ export class FriendshipsService {
         const { addresseeId } = dto;
 
         if (addresseeId === userId) {
-            throw new BadRequestException("You can't send a friend request to yourself.");
+            throw badRequest('cannot_befriend_self', "You can't send a friend request to yourself.");
         }
 
         await this.assertUsersExist(userId, addresseeId);
@@ -124,7 +120,7 @@ export class FriendshipsService {
             },
         });
         if (!request) {
-            throw new NotFoundException('Request not found.');
+            throw notFound('request_not_found', 'Request not found.', { requestId });
         }
         request.cooldownUntil = null;                // status stays "rejected"
         return this.save(request);
@@ -138,7 +134,7 @@ export class FriendshipsService {
             status: FriendshipStatus.Pending,
         });
         if (!request) {
-            throw new NotFoundException('Request not found.');
+            throw notFound('request_not_found', 'Request not found.', { requestId });
         }
         await this.friendshipRepository.remove(request);
     }
@@ -195,7 +191,7 @@ export class FriendshipsService {
     async unfriend(userId: string, friendId: string): Promise<void> {
         const friendship = await this.findBetween(userId, friendId);
         if (!friendship || friendship.status !== FriendshipStatus.Accepted) {
-            throw new NotFoundException('Friend not found.');
+            throw notFound('friend_not_found', 'This user is not your friend.', { userId: friendId });
         }
         await this.friendshipRepository.remove(friendship);
     }
@@ -205,7 +201,7 @@ export class FriendshipsService {
     // block someone, whatever the relationship was (friends, pending, rejected, nothing)
     async block(userId: string, targetId: string): Promise<void> {
         if (targetId === userId) {
-            throw new BadRequestException("You can't block yourself.");
+            throw badRequest('cannot_block_self', "You can't block yourself.");
         }
 
         await this.assertUsersExist(userId, targetId);
@@ -227,10 +223,10 @@ export class FriendshipsService {
 
         if (existing.status === FriendshipStatus.Blocked) {
             if (existing.blockedById === userId) {
-                throw new ConflictException('You already blocked this user.');
+                throw conflict('already_blocked', 'You already blocked this user.');
             }
             // they blocked you: you must not be able to tell
-            throw new NotFoundException('User not found.');
+            throw userNotFound();
         }
 
         // pending, accepted or rejected: turn the same row into a block
@@ -249,7 +245,7 @@ export class FriendshipsService {
             block.status !== FriendshipStatus.Blocked ||
             block.blockedById !== userId
         ) {
-            throw new NotFoundException('Blocked user not found.');
+            throw notFound('block_not_found', 'You have not blocked this user.', { userId: targetId });
         }
         await this.friendshipRepository.remove(block);
     }
@@ -296,12 +292,12 @@ export class FriendshipsService {
     private async assertUsersExist(userId: string, otherId: string): Promise<void> {
         const senderExists = await this.userRepository.existsBy({ id: userId, isActive: true });
         if (!senderExists) {
-            throw new NotFoundException('Create your user first (POST /users/me).');
+            throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
         }
 
         const otherExists = await this.userRepository.existsBy({ id: otherId, isActive: true });
         if (!otherExists) {
-            throw new NotFoundException('User not found.');
+            throw userNotFound();
         }
     }
 
@@ -316,7 +312,7 @@ export class FriendshipsService {
             },
         });
         if (!request) {
-            throw new NotFoundException('Request not found.');
+            throw notFound('request_not_found', 'Request not found.', { requestId });
         }
         return request;
     }
@@ -349,27 +345,29 @@ export class FriendshipsService {
         switch (existing.status) {
             case FriendshipStatus.Pending:
                 if (existing.requesterId === userId) {
-                    throw new ConflictException('Friend request already sent.');
+                    throw conflict('friend_request_already_sent', 'Friend request already sent.');
                 }
-                throw new ConflictException('This user already sent you a request. Accept it instead.');
+                throw conflict('friend_request_incoming_exists', 'This user already sent you a request. Accept it instead.');
 
             case FriendshipStatus.Accepted:
-                throw new ConflictException('You are already friends.');
+                throw conflict('already_friends', 'You are already friends.');
 
             case FriendshipStatus.Blocked:
                 if (existing.blockedById === userId) {
-                    throw new ConflictException('You blocked this user. Unblock them first.');
+                    throw conflict('you_blocked_user', 'You blocked this user. Unblock them first.');
                 }
                 // the blocked person must not be able to tell
-                throw new NotFoundException('User not found.');
+                throw userNotFound();
 
             case FriendshipStatus.Rejected: {
                 // only the person who was rejected has to wait for the cooldown
                 const wasRejected = existing.requesterId === userId;
                 const until = existing.cooldownUntil;
                 if (wasRejected && until && until.getTime() > Date.now()) {
-                    throw new ConflictException(
-                        `You can send a new request after ${until.toISOString()}.`,
+                    throw conflict(
+                        'cooldown_active',
+                        `You can send a new request after ${until.toISOString().slice(0, 10)}.`,
+                        { until: until.toISOString() },
                     );
                 }
                 // reuse the same row: back to pending, from the current sender
@@ -382,7 +380,7 @@ export class FriendshipsService {
             }
 
             default:
-                throw new InternalServerErrorException();
+                throw new Error(`unknown friendship status: ${existing.status}`);
         }
     }
 
@@ -390,21 +388,10 @@ export class FriendshipsService {
         try {
             return await this.friendshipRepository.save(friendship);
         } catch (error) {
-            throw this.mapDbError(error);
-        }
-    }
-
-    private mapDbError(error: unknown): Error {
-        if (error instanceof QueryFailedError) {
-            const code = error.driverError?.code;
-            if (code === '23505') {
-                return new ConflictException('A request already exists between you and this user.');
+            if (duplicateColumn(error)) {
+                throw conflict('friend_request_already_sent', 'Friend request already sent.');
             }
-            if (code === '23503') {
-                return new NotFoundException('User not found.');
-            }
+            throw error;
         }
-        this.logger.error(error);
-        return new InternalServerErrorException();
     }
 }

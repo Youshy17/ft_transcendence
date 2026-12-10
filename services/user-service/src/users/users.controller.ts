@@ -14,6 +14,7 @@ import { User } from './entities/users.entity.js'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js'
 import { RolesGuard } from '../common/guards/roles.guard.js'
 import { CurrentUser } from '../common/decorators/current-user.decorator.js'
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator.js'
 import { Roles } from '../common/decorators/roles.decorator.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
 
@@ -61,9 +62,10 @@ export class UsersController {
         await this.usersService.deleteOne(userId, userId);
     }
 
-    // ---------- OTHER people (read only, public view) ----------
+    // ---------- OTHER people (read only, public view, guests too) ----------
 
     @Get()
+    @OptionalAuth()
     async findAll(@Query() query: PaginationDto) {
         const { items, total } = await this.usersService.findAll(query);
         return {
@@ -75,6 +77,7 @@ export class UsersController {
     }
 
     @Get(':id')
+    @OptionalAuth()
     async findOne(@Param('id', ParseUUIDPipe) id: string) {
         return toPublic(await this.usersService.findOne(id));
     }

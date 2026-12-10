@@ -1,12 +1,6 @@
-import {
-    ConflictException,
-    Injectable,
-    InternalServerErrorException,
-    Logger,
-    NotFoundException,
-} from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { ArrayContains, DataSource, QueryFailedError, Repository } from 'typeorm'
+import { ArrayContains, DataSource, Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
 import { PlayerStats } from './entities/player-stats.entity.js'
 import { User } from '../users/entities/users.entity.js'
@@ -14,12 +8,11 @@ import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
 import { UpdatePlayerStatsDto } from './dto/update-player-stats.dto.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { conflict, duplicateColumn, notFound } from '../common/errors.js'
 import { CompetitionClient } from '../integrations/competition-client.service.js'
 
 @Injectable()
 export class PlayersService {
-    private readonly logger = new Logger(PlayersService.name);
-
     constructor(
         @InjectRepository(PlayerProfile)
         private readonly profileRepository: Repository<PlayerProfile>,
@@ -51,7 +44,7 @@ export class PlayersService {
             relations: { stats: true },
         });
         if (!profile) {
-            throw new NotFoundException('Player profile not found.');
+            throw notFound('player_profile_not_found', 'This user has no player profile.', { userId });
         }
         return profile;
     }
@@ -59,7 +52,7 @@ export class PlayersService {
     async createProfile(userId: string, dto: CreatePlayerProfileDto): Promise<PlayerProfile> {
         const userExists = await this.userRepository.existsBy({ id: userId, isActive: true });
         if (!userExists) {
-            throw new NotFoundException('Create your user first (POST /users/me).');
+            throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
         }
 
         // every team must exist in competition-service
@@ -74,7 +67,10 @@ export class PlayersService {
                 return profile;
             });
         } catch (error) {
-            throw this.mapDbError(error);
+            if (duplicateColumn(error)) {
+                throw conflict('player_profile_exists', 'You already have a player profile.');
+            }
+            throw error;
         }
     }
 
@@ -105,7 +101,7 @@ export class PlayersService {
     async updateStats(userId: string, dto: UpdatePlayerStatsDto): Promise<PlayerStats> {
         const profile = await this.findByUserId(userId);
         if (!profile.stats) {
-            throw new NotFoundException('Player stats not found.');
+            throw notFound('player_profile_not_found', 'Player stats not found.', { userId });
         }
         Object.assign(profile.stats, dto);
         return this.statsRepository.save(profile.stats);
@@ -114,19 +110,5 @@ export class PlayersService {
     async deleteProfile(userId: string): Promise<void> {
         const profile = await this.findByUserId(userId);
         await this.profileRepository.remove(profile);   // stats are deleted by onDelete: 'CASCADE'
-    }
-
-    private mapDbError(error: unknown): Error {
-        if (error instanceof QueryFailedError) {
-            const code = error.driverError?.code;
-            if (code === '23505') {
-                return new ConflictException('This user already has a player profile.');
-            }
-            if (code === '23503') {
-                return new NotFoundException('Create your user first (POST /users/me).');
-            }
-        }
-        this.logger.error(error);   // shows the real error in the terminal
-        return new InternalServerErrorException();
     }
 }

@@ -3,7 +3,7 @@ import { CreateUserDto } from './create-user.dto.js';
 import { IsEnum, IsOptional, IsArray, ArrayUnique } from 'class-validator';
 import { UserRole } from '../../common/enums/user-role.enum.js';
 
-export class AdminUpdateUserDto extends PartialType(CreateUserDto) {
+export class AdminUpdateUserDto extends PartialType(CreateUserDto, { skipNullProperties: false }) {
   @IsOptional()
   @IsArray()
   @ArrayUnique()

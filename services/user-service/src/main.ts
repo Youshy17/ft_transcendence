@@ -1,8 +1,10 @@
-import { RequestMethod, ValidationPipe } from '@nestjs/common';
+import { RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as client from 'prom-client';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { validationPipe } from './common/validation.js';
 
 async function bootstrap() {
   const service = process.env.SERVICE_NAME ?? 'user-service';
@@ -15,7 +17,8 @@ async function bootstrap() {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
   });
   app.enableShutdownHooks();
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(validationPipe());
+  app.useGlobalFilters(new ApiExceptionFilter());
 
   const http = app.getHttpAdapter();
   const db = app.get(DataSource);
