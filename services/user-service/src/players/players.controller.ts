@@ -50,13 +50,13 @@ export class PlayersController {
         @CurrentUser('sub') userId: string,
         @Body() dto: UpdatePlayerProfileDto,
     ) {
-        return toResponse(await this.playersService.updateProfile(userId, dto));
+        return toResponse(await this.playersService.updateProfile(userId, userId, dto));
     }
 
     @Delete('me')
     @HttpCode(204)
     async deleteMe(@CurrentUser('sub') userId: string) {
-        await this.playersService.deleteProfile(userId);
+        await this.playersService.deleteProfile(userId, userId);
     }
 
     // ---------- OTHER players (read only, public view, guests too) ----------
@@ -84,16 +84,20 @@ export class PlayersController {
     @Patch(':userId')
     @Roles(UserRole.ADMIN)
     async update(
+        @CurrentUser('sub') adminId: string,
         @Param('userId', ParseUUIDPipe) userId: string,
         @Body() dto: UpdatePlayerProfileDto,
     ) {
-        return toResponse(await this.playersService.updateProfile(userId, dto));
+        return toResponse(await this.playersService.updateProfile(userId, adminId, dto));
     }
 
     @Delete(':userId')
     @Roles(UserRole.ADMIN)
     @HttpCode(204)
-    async deleteOne(@Param('userId', ParseUUIDPipe) userId: string) {
-        await this.playersService.deleteProfile(userId);
+    async deleteOne(
+        @CurrentUser('sub') adminId: string,
+        @Param('userId', ParseUUIDPipe) userId: string,
+    ) {
+        await this.playersService.deleteProfile(userId, adminId);
     }
 }

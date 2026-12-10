@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { validationPipe } from './common/validation.js';
+import { RabbitService } from './messaging/rabbit.service.js';
 
 async function bootstrap() {
   const service = process.env.SERVICE_NAME ?? 'user-service';
@@ -22,21 +23,24 @@ async function bootstrap() {
 
   const http = app.getHttpAdapter();
   const db = app.get(DataSource);
+  const rabbit = app.get(RabbitService);
 
   const health = async (_req: any, res: any) => {
-    let postgres = 'down';
+    const checks: Record<string, string> = { postgres: 'down' };
     try {
       await db.query('SELECT 1');
-      postgres = 'up';
+      checks.postgres = 'up';
     } catch {
       /* stays down */
     }
-    const ok = postgres === 'up';
+    if (rabbit.enabled) checks.rabbitmq = rabbit.isUp() ? 'up' : 'down';
+
+    const ok = Object.values(checks).every((v) => v === 'up');
     res.status(ok ? 200 : 503).json({
       status: ok ? 'ok' : 'degraded',
       service,
       uptime: Math.round(process.uptime()),
-      checks: { postgres },
+      checks,
     });
   };
   http.get('/health', health);

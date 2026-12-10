@@ -26,7 +26,7 @@ export function signed(claims = {}) {
   return { id, tok: `${head}.${crypto.sign('RSA-SHA256', Buffer.from(head), key).toString('base64url')}` };
 }
 
-/** runs one SQL statement on the local database, as the user-service role */
+/** runs one SQL statement on the local development database */
 export const sql = (query) =>
   execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'sh', '-c',
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "$0"', query], { cwd: ROOT }).toString().trim();

@@ -1,20 +1,24 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { EntityManager, Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
+import { applyChanges } from '../common/apply-changes.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { conflict, duplicateColumn, notFound } from '../common/errors.js'
+import { EventsService } from '../messaging/events.service.js'
+
+const profileNotFound = (userId: string) =>
+    notFound('player_profile_not_found', 'This user has no player profile.', { userId });
 
 @Injectable()
 export class PlayersService {
     constructor(
         @InjectRepository(PlayerProfile)
         private readonly profileRepository: Repository<PlayerProfile>,
-        @InjectRepository(User)
-        private readonly userRepository: Repository<User>,
+        private readonly events: EventsService,
     ) {}
 
     async findAll(query: PaginationDto): Promise<{ items: PlayerProfile[]; total: number }> {
@@ -31,23 +35,21 @@ export class PlayersService {
     }
 
     async findByUserId(userId: string): Promise<PlayerProfile> {
-        const profile = await this.profileRepository.findOne({
-            where: { userId, user: { isActive: true } },
-        });
-        if (!profile) {
-            throw notFound('player_profile_not_found', 'This user has no player profile.', { userId });
-        }
+        const profile = await this.profileRepository.findOneBy({ userId, user: { isActive: true } });
+        if (!profile) throw profileNotFound(userId);
         return profile;
     }
 
     async createProfile(userId: string, dto: CreatePlayerProfileDto): Promise<PlayerProfile> {
-        const userExists = await this.userRepository.existsBy({ id: userId, isActive: true });
-        if (!userExists) {
-            throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
-        }
-
         try {
-            return await this.profileRepository.save(this.profileRepository.create({ ...dto, userId }));
+            return await this.events.transaction(async (m, emit) => {
+                if (!(await m.existsBy(User, { id: userId, isActive: true }))) {
+                    throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
+                }
+                const profile = await m.save(m.create(PlayerProfile, { ...dto, userId }));
+                emit('user.player_profile_created', this.event(profile, userId));
+                return profile;
+            });
         } catch (error) {
             if (duplicateColumn(error)) {
                 throw conflict('player_profile_exists', 'You already have a player profile.');
@@ -56,11 +58,22 @@ export class PlayersService {
         }
     }
 
-    async updateProfile(userId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
-        const profile = await this.findByUserId(userId);
+    async updateProfile(userId: string, actorId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
+        return this.events.transaction(async (m, emit) => {
+            const profile = await this.lock(m, userId);
+            if (applyChanges(profile, dto).length === 0) return profile;
+            await m.save(profile);
+            emit('user.player_profile_updated', this.event(profile, actorId));
+            return profile;
+        });
+    }
 
-        Object.assign(profile, dto);
-        return this.profileRepository.save(profile);
+    async deleteProfile(userId: string, actorId: string): Promise<void> {
+        await this.events.transaction(async (m, emit) => {
+            const profile = await this.lock(m, userId);
+            await m.delete(PlayerProfile, profile.id);
+            emit('user.player_profile_deleted', this.event(profile, actorId));
+        });
     }
 
     // for other services (/internal): who is this player, or null without an active player profile
@@ -77,8 +90,15 @@ export class PlayersService {
         };
     }
 
-    async deleteProfile(userId: string): Promise<void> {
-        const profile = await this.findByUserId(userId);
-        await this.profileRepository.remove(profile);
+    // ---------- HELPERS ----------
+
+    private async lock(m: EntityManager, userId: string): Promise<PlayerProfile> {
+        const profile = await m.findOne(PlayerProfile, { where: { userId }, lock: { mode: 'pessimistic_write' } });
+        if (!profile || !(await m.existsBy(User, { id: userId, isActive: true }))) throw profileNotFound(userId);
+        return profile;
+    }
+
+    private event({ userId, position, jerseyNumber }: PlayerProfile, actorId: string) {
+        return { actorId, notify: [userId], data: { userId, position, jerseyNumber } };
     }
 }

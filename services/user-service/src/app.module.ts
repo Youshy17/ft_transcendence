@@ -6,6 +6,7 @@ import { PlayersModule } from './players/players.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FriendshipsModule } from './friendships/friendships.module.js';
 import { InternalModule } from './internal/internal.module.js';
+import { MessagingModule } from './messaging/messaging.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { InternalModule } from './internal/internal.module.js';
       synchronize: process.env.NODE_ENV !== 'production',
     }),
     AuthModule,
+    MessagingModule,
     PlayersModule,
     FriendshipsModule,
     InternalModule,

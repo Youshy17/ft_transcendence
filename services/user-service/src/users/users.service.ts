@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { ILike, Repository } from 'typeorm'
+import { EntityManager, ILike, Repository } from 'typeorm'
 import { User } from './entities/users.entity.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
-import { AdminUpdateUserDto } from './dto/admin-update-user.dto.js'
+import { applyChanges } from '../common/apply-changes.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
-import { UserRole } from '../common/enums/user-role.enum.js'
 import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors.js'
+import type { JwtUser } from '../common/interfaces/jwt-user.interface.js'
 import { rolesToStore } from '../common/roles.js'
+import { EventsService, type Emit } from '../messaging/events.service.js'
+
+const userNotFound = (userId: string) => notFound('user_not_found', 'User not found.', { userId });
 
 @Injectable()
 export class UsersService {
@@ -16,6 +19,7 @@ export class UsersService {
     constructor(
         @InjectRepository(User)
         private readonly userRepository: Repository<User>,
+        private readonly events: EventsService,
     ) {}
 
     async findAll(query: PaginationDto): Promise<{ items: User[]; total: number }> {
@@ -42,78 +46,99 @@ export class UsersService {
 
     async findOne(id: string): Promise<User> {
         const user = await this.userRepository.findOneBy({ id, isActive: true });
-        if (!user) {
-            throw notFound('user_not_found', 'User not found.', { userId: id });
-        }
+        if (!user) throw userNotFound(id);
         return user;
     }
 
-    async create(userId: string, email: string, role: UserRole[], dto: CreateUserDto): Promise<User> {
-        const existing = await this.userRepository.findOneBy({ id: userId });
+    // id, email and roles come from the token; a profile I deleted myself comes back
+    async create(caller: JwtUser, dto: CreateUserDto): Promise<User> {
+        const id = caller.sub;
+        const fromToken = { email: caller.email, role: rolesToStore(caller.role) };
 
-        if (existing) {
-            if (existing.isActive) {
-                throw conflict('user_exists', 'You already have a profile.');
-            }
-            if (existing.deletedById !== userId) {
-                throw forbidden('account_disabled_by_admin', 'Your account was disabled by an admin.');
-            }
-            
-            Object.assign(existing, dto);
-            existing.email = email;
-            existing.role = rolesToStore(role);
-            existing.isActive = true;
-            existing.deletedAt = null;
-            existing.deletedById = null;
-            return this.saveUser(existing);
-        }
-
-        const user = this.userRepository.create({
-            ...dto,
-            id: userId,
-            email,
-            role: rolesToStore(role),
+        return this.write(async (m, emit) => {
+            const user = await this.insertOrReactivate(m, id, { ...dto, ...fromToken });
+            emit('user.profile_created', { actorId: id, notify: [id], data: { userId: id, username: user.username } });
+            return user;
         });
-        return this.saveUser(user);
     }
 
-    async update(
-        id: string,
-        dto: UpdateUserDto | AdminUpdateUserDto,
-    ): Promise<User> {
-        const user = await this.findOne(id);
-        Object.assign(user, dto);
-        return this.saveUser(user);
+    async update(id: string, actorId: string, dto: UpdateUserDto): Promise<User> {
+        return this.write(async (m, emit) => {
+            const user = await this.lock(m, id);
+            const fields = applyChanges(user, dto);
+            if (fields.length === 0) return user;
+            await m.save(user);
+            emit('user.profile_updated', { actorId, notify: [id], data: { userId: id, fields } });
+            return user;
+        });
     }
 
     async deleteOne(id: string, deletedById: string): Promise<void> {
-        const user = await this.findOne(id);
-        user.isActive = false;
-        user.deletedAt = new Date();
-        user.deletedById = deletedById;
-        await this.userRepository.save(user);
+        await this.write(async (m, emit) => {
+            const user = await this.lock(m, id);
+            user.isActive = false;
+            user.deletedAt = new Date();
+            user.deletedById = deletedById;
+            await m.save(user);
+            emit('user.user_deleted', {
+                actorId: deletedById,
+                notify: deletedById === id ? [] : [deletedById],
+                data: { userId: id, deletedById },
+            });
+        });
     }
 
-    async restore(id: string): Promise<User> {
-        const user = await this.userRepository.findOneBy({ id, isActive: false });
-        if (!user) {
-            throw notFound('deleted_user_not_found', 'There is no deleted user with this id.', { userId: id });
+    async restore(id: string, restoredById: string): Promise<User> {
+        return this.write(async (m, emit) => {
+            const user = await m.findOne(User, { where: { id, isActive: false }, lock: { mode: 'pessimistic_write' } });
+            if (!user) throw notFound('deleted_user_not_found', 'There is no deleted user with this id.', { userId: id });
+            this.reactivate(user);
+            await m.save(user);
+            emit('user.user_restored', { actorId: restoredById, notify: [id], data: { userId: id, restoredById } });
+            return user;
+        });
+    }
+
+    // ---------- HELPERS ----------
+
+    private async insertOrReactivate(m: EntityManager, id: string, data: CreateUserDto & Pick<User, 'email' | 'role'>) {
+        const existing = await m.findOne(User, { where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!existing) {
+            // insert, not save: two requests at the same moment must not update each other's row
+            await m.insert(User, { ...data, id });
+            return m.findOneByOrFail(User, { id });
         }
+        if (existing.isActive) throw conflict('user_exists', 'You already have a profile.');
+        if (existing.deletedById !== id) {
+            throw forbidden('account_disabled_by_admin', 'Your account was disabled by an admin.');
+        }
+        Object.assign(existing, data);
+        this.reactivate(existing);
+        return m.save(existing);
+    }
+
+    private reactivate(user: User) {
         user.isActive = true;
         user.deletedAt = null;
         user.deletedById = null;
-        return this.saveUser(user);
     }
 
-    private async saveUser(user: User): Promise<User> {
+    // the row stays locked until the commit, so an edit can't undo a deletion made at the same moment
+    private async lock(m: EntityManager, id: string): Promise<User> {
+        const user = await m.findOne(User, { where: { id, isActive: true }, lock: { mode: 'pessimistic_write' } });
+        if (!user) throw userNotFound(id);
+        return user;
+    }
+
+    private async write<T>(fn: (m: EntityManager, emit: Emit) => Promise<T>): Promise<T> {
         try {
-            return await this.userRepository.save(user);
+            return await this.events.transaction(fn);
         } catch (error) {
             switch (duplicateColumn(error)) {
                 case 'username': throw conflict('username_taken', 'This username is already taken.');
                 case 'email': throw conflict('email_taken', 'Another profile already uses this email.');
                 case 'id': throw conflict('user_exists', 'You already have a profile.');
-                default: throw error;   // the exception filter logs it and answers 500
+                default: throw error;
             }
         }
     }
