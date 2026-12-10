@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as client from 'prom-client';
 import { DataSource } from 'typeorm';
@@ -11,7 +11,10 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3003);
 
   const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix(prefix);
+  // /internal/... stays at the root: only other containers call it (nginx forwards /api/... only)
+  app.setGlobalPrefix(prefix, {
+    exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
+  });
   app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
