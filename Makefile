@@ -10,12 +10,13 @@ DC_ALL     := docker compose $(BASE_FILE) $(EXTRA)
 
 help: ## Show this help
 > @echo "ft_transcendence - available commands:"
-> @grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-11s %s\n", $$1, $$2}'
+> @grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 init: ## First-time setup: .env, HTTPS certificate, JWT keys, service folders
 > @./scripts/gen-env.sh
 > @./scripts/gen-certs.sh
 > @./scripts/gen-keys.sh
+> @./scripts/detect-docker.sh || echo "(Docker not reachable now: run  bash scripts/detect-docker.sh  later)"
 > @./scripts/init-services.sh
 
 up: ## Build and start the 11 core containers
@@ -54,3 +55,36 @@ reset: ## DELETE ALL DATA and start again
 
 fclean: ## Stop everything and delete containers, data and built images
 > $(DC_ALL) down -v --remove-orphans --rmi local
+
+# ---------- monitoring, logging, operations ----------
+.PHONY: up-monitoring up-logging up-ops test-infra backup-now backup-test restore urls
+
+up-monitoring: ## Core + monitoring (Prometheus, Grafana, Alertmanager, exporters)
+> $(DC) -f docker-compose.monitoring.yml up -d --build --wait --wait-timeout 300
+
+up-logging: ## Core + logging (Filebeat, Logstash, Elasticsearch, Kibana)
+> $(DC) -f docker-compose.logging.yml up -d --build --wait --wait-timeout 600
+
+up-ops: ## Core + operations (status page, backup cron)
+> $(DC) -f docker-compose.ops.yml up -d --build --wait --wait-timeout 300
+
+test-infra: ## Check monitoring, logging and ops (needs: make up-all)
+> bash ./scripts/smoke-test-infra.sh
+
+backup-now: ## Run a database backup right now
+> $(DC_ALL) exec backup-cron /usr/local/bin/backup.sh
+
+backup-test: ## Restore the latest backup into a scratch database and verify it
+> bash ./scripts/backup-test.sh
+
+restore: ## DISASTER RECOVERY: make restore f=backups/<file>.sql.gz
+> bash ./scripts/restore-backup.sh $(f)
+
+urls: ## Show the address of every web interface
+> @echo "Website         https://localhost:8443"
+> @echo "Status page     http://localhost:8081"
+> @echo "Grafana         http://localhost:3000        (user/password: grep GRAFANA .env)"
+> @echo "Prometheus      http://localhost:9090"
+> @echo "Alertmanager    http://localhost:9093"
+> @echo "Kibana          http://localhost:5601        (user elastic, password: grep ELASTIC_PASSWORD .env)"
+> @echo "RabbitMQ        http://localhost:15672"

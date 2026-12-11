@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { ActionTarget, ShowNotice } from '../homeNavigation';
 
 type HomeActionProps = {
@@ -12,6 +13,9 @@ type HomeActionProps = {
 
 export function HomeAction({ action, onUnavailable, onActivate, className, label, children }: HomeActionProps) {
   if ('href' in action) {
+    if (action.href.startsWith('/') && !action.href.startsWith('//')) {
+      return <Link className={className} to={action.href} onClick={onActivate} aria-label={label}>{children}</Link>;
+    }
     return <a className={className} href={action.href} onClick={onActivate} aria-label={label}>{children}</a>;
   }
 

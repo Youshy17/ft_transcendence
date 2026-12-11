@@ -224,7 +224,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hero::after { background: linear-gradient(90deg, #08160de3 0%, #08160da6 36%, #08160d20 100%); }
 .hero-inner { padding-block: 65px; }
 
-.hero h1, .section h2, .call-to-action h2, .audience-panel h3 {
+.hero h1, .section h2, .route-status h1, .call-to-action h2, .audience-panel h3 {
   font-family: var(--heading);
   letter-spacing: -0.025em;
 }
@@ -242,8 +242,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .section { padding-block: 56px; }
-.section h2 { font-size: clamp(2.1875rem, 6vw, 3.875rem); font-weight: 700; line-height: 1.02; }
-.section-heading h2 + p { max-width: 540px; margin-top: 12px; color: var(--muted); line-height: 1.7; }
+.section h2, .route-status h1 { font-size: clamp(2.1875rem, 6vw, 3.875rem); font-weight: 700; line-height: 1.02; }
+.section-heading h2 + p, .route-status h1 + p { max-width: 540px; margin-top: 12px; color: var(--muted); line-height: 1.7; }
+.route-status .button { margin-top: 16px; }
 .section-heading--center { margin-bottom: 29px; text-align: center; }
 .section-heading--center p { margin-inline: auto; }
 

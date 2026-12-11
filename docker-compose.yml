@@ -76,7 +76,7 @@ services:
       retries: 5
 
   # ===============================================================
-  #  FRONT-END (Angular dev server, or a placeholder page)
+  #  FRONT-END (React dev server, or a placeholder page)
   # ===============================================================
   frontend:
     build: ./infra/frontend
@@ -266,6 +266,7 @@ services:
       - "127.0.0.1:15672:15672"    # web admin page, only from your computer
     networks: [ft-net]
     logging: *logging
+    stop_grace_period: 60s
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 15s
