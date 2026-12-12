@@ -9,23 +9,64 @@ let closing = false;
 let markReady;
 const ready = new Promise((resolve) => { markReady = resolve; }); // `await rabbit.ready` in consumers
 
-async function connect() {
+async function connect(registerConsumer) {
   if (!enabled) return;
-  for (;;) {
+
+  while (!closing) {
+    let conn;
+
     try {
-      connection = await amqp.connect(process.env.RABBITMQ_URL);
-      connection.on('error', () => {});
-      connection.on('close', () => {
-        connection = null;
-        channel = null;
-        if (!closing) setTimeout(connect, 3000);
+      conn = await amqp.connect(process.env.RABBITMQ_URL);
+      connection = conn;
+
+      const disconnected = new Promise((resolve) => {
+        conn.once('close', resolve);
       });
-      channel = await connection.createChannel();
-      await channel.assertExchange(EXCHANGE, 'topic', { durable: true });
+
+      conn.on('error', (error) => {
+        console.error('RabbitMQ connection error:', error.message);
+      });
+
+      channel = await conn.createChannel();
+
+      channel.on('error', (error) => {
+        console.error('RabbitMQ channel error:', error.message);
+      });
+
+      channel.once('close', () => {
+        conn.close().catch(() => {});
+      });
+
+      await channel.assertExchange(EXCHANGE, 'topic', {
+        durable: true,
+      });
+
+      if (registerConsumer) {
+        await registerConsumer(channel);
+      }
+
       markReady();
-      return;
-    } catch (_err) {
-      await new Promise((r) => setTimeout(r, 3000)); // broker not ready yet -> retry
+
+      console.log('RabbitMQ connected');
+
+      await disconnected;
+
+    } catch (error) {
+      console.error('RabbitMQ setup failed:', error.message);
+
+    } finally {
+      if (conn) {
+        await conn.close().catch(() => {});
+      }
+
+      connection = null;
+      channel = null;
+    }
+
+    if (!closing) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 3000);
+      });
     }
   }
 }

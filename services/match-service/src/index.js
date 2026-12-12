@@ -8,6 +8,7 @@ const db = require('./lib/db');
 const redis = require('./lib/redis');
 const rabbit = require('./lib/rabbit');
 const routes = require('./routes');
+const { notFound, errorHandler } = require('./lib/errors');
 
 const SERVICE = process.env.SERVICE_NAME || 'unnamed-service';
 const PORT = Number(process.env.PORT || 3000);
@@ -67,12 +68,8 @@ app.get(`${PREFIX}/health`, health);
 app.use(PREFIX, routes);
 
 // ---- 404 + error handlers
-app.use((req, res) => res.status(404).json({ error: 'not_found', path: req.originalUrl }));
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, _next) => {
-  req.log.error({ err }, 'unhandled error');
-  res.status(500).json({ error: 'internal_error' });
-});
+app.use(notFound);
+app.use(errorHandler);
 
 // ---- Start / stop
 let server;

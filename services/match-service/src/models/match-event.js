@@ -98,7 +98,8 @@ const MatchEvent = sequelize.define('MatchEvent', {
   validate: {
     eventFields() {
       if (this.type === 'goal') {
-        if (this.card != null || this.playerInId != null) {
+        if (this.card != null || this.playerInId != null ||
+            (this.ownGoal && this.assistPlayerId != null)) {
           throw new Error('Invalid fields for a goal');
         }
       }
@@ -124,4 +125,4 @@ const MatchEvent = sequelize.define('MatchEvent', {
   },
 });
 
-module.exports = { sequelize, MatchEvent };
+module.exports = MatchEvent;
