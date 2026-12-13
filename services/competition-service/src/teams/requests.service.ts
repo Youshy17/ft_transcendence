@@ -34,15 +34,15 @@ export class RequestsService {
 
   // ================= send =================
 
-  async invite(teamId: string, caller: JwtUser, dto: CreateInviteDto, auth?: string) {
-    return this.send(teamId, caller, RequestType.INVITE, dto.userId, dto.message, auth);
+  async invite(teamId: string, caller: JwtUser, dto: CreateInviteDto) {
+    return this.send(teamId, caller, RequestType.INVITE, dto.userId, dto.message);
   }
 
-  async requestToJoin(teamId: string, caller: JwtUser, dto: CreateJoinRequestDto, auth?: string) {
-    return this.send(teamId, caller, RequestType.JOIN, caller.sub, dto.message, auth);
+  async requestToJoin(teamId: string, caller: JwtUser, dto: CreateJoinRequestDto) {
+    return this.send(teamId, caller, RequestType.JOIN, caller.sub, dto.message);
   }
 
-  private async send(teamId: string, caller: JwtUser, type: RequestType, userId: string, message?: string, auth?: string) {
+  private async send(teamId: string, caller: JwtUser, type: RequestType, userId: string, message?: string) {
     const invite = type === RequestType.INVITE;
     const check = async (m: EntityManager, t: Tournament, team: Team) => {
       if (invite) this.teamsService.assertLeader(team, caller, false);
@@ -65,7 +65,7 @@ export class RequestsService {
     // first pass without the lock, so user-service is only called for a request that can work
     const team = await this.teamsService.getTeam(teamId);
     await check(this.dataSource.manager, await this.tournaments.getVisible(team.tournamentId, caller), team);
-    if (!(await this.users.playerExists(userId, auth))) {
+    if (!(await this.users.playerExists(userId))) {
       throw invite
         ? notFound('player_not_found', 'No player with this id (they need a player profile).', { userId })
         : unprocessable('player_profile_required', 'Create your player profile first (POST /api/users/players/me).');

@@ -13,30 +13,21 @@ export class UsersClient {
   private readonly baseUrl = (process.env.USER_SERVICE_URL ?? 'http://user-service:3002').replace(/\/+$/, '');
   private readonly prefix = process.env.USER_SERVICE_PREFIX ?? '/api/users';
 
-  /**
-   * These use user-service's public routes with the caller's own token.
-   * TODO: playerExists moves to GET /internal/players/:userId once user-service has it
-   * (platform contracts: no tokens between services).
-   */
-
   /** does this user have an active player profile? */
-  playerExists(userId: string, authorization?: string): Promise<boolean> {
-    return this.exists(`/players/${encodeURIComponent(userId)}`, authorization);
+  playerExists(userId: string): Promise<boolean> {
+    return this.exists(`/internal/players/${encodeURIComponent(userId)}`);
   }
 
-  /** does this user have an active profile (player or not)? */
-  userExists(userId: string, authorization?: string): Promise<boolean> {
-    return this.exists(`/${encodeURIComponent(userId)}`, authorization);
+  /** does this user have an active profile (player or not)? A public route: guests may read profiles. */
+  userExists(userId: string): Promise<boolean> {
+    return this.exists(`${this.prefix}/${encodeURIComponent(userId)}`);
   }
 
-  private async exists(path: string, authorization?: string): Promise<boolean> {
-    const url = `${this.baseUrl}${this.prefix}${path}`;
+  private async exists(path: string): Promise<boolean> {
+    const url = `${this.baseUrl}${path}`;
     let res: Response;
     try {
-      res = await fetch(url, {
-        headers: authorization ? { Authorization: authorization } : {},
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
       throw this.unavailable(url, (err as Error).message);
     }

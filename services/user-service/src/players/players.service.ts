@@ -1,41 +1,38 @@
-import {
-    ConflictException,
-    Injectable,
-    InternalServerErrorException,
-    Logger,
-    NotFoundException,
-} from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { DataSource, QueryFailedError, Repository } from 'typeorm'
+import { EntityManager, Repository } from 'typeorm'
 import { PlayerProfile } from './entities/player-profile.entity.js'
-import { PlayerStats } from './entities/player-stats.entity.js'
 import { User } from '../users/entities/users.entity.js'
 import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
+import { PlayerQueryDto, PlayerSort } from './dto/player-query.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
-import { UpdatePlayerStatsDto } from './dto/update-player-stats.dto.js'
-import { PaginationDto } from '../common/dto/pagination.dto.js'
+import { applyChanges } from '../common/apply-changes.js'
+import { SortOrder } from '../common/dto/sort.dto.js'
+import { conflict, duplicateColumn, notFound } from '../common/errors.js'
+import { nameSearch } from '../common/name-search.js'
+import { EventsService } from '../messaging/events.service.js'
+
+const profileNotFound = (userId: string) =>
+    notFound('player_profile_not_found', 'This user has no player profile.', { userId });
 
 @Injectable()
 export class PlayersService {
-    private readonly logger = new Logger(PlayersService.name);
-
     constructor(
         @InjectRepository(PlayerProfile)
         private readonly profileRepository: Repository<PlayerProfile>,
-        @InjectRepository(PlayerStats)
-        private readonly statsRepository: Repository<PlayerStats>,
-        @InjectRepository(User)
-        private readonly userRepository: Repository<User>,
-        private readonly dataSource: DataSource,
+        private readonly events: EventsService,
     ) {}
 
-    async findAll(query: PaginationDto): Promise<{ items: PlayerProfile[]; total: number }> {
-        const { page, limit } = query;
+    async findAll(query: PlayerQueryDto): Promise<{ items: PlayerProfile[]; total: number }> {
+        const { page, limit, search, position, sort } = query;
+        const order = query.order ?? (sort === PlayerSort.CREATED_AT ? SortOrder.DESC : SortOrder.ASC);
 
         const [items, total] = await this.profileRepository.findAndCount({
-            where: { user: { isActive: true } },   // hide players of soft-deleted users
-            relations: { stats: true },
-            order: { createdAt: 'DESC' },
+            where: nameSearch(search).map((name) => ({
+                ...(position && { position }),
+                user: { isActive: true, ...name },   // hide players of soft-deleted users
+            })),
+            order: { [sort]: order, id: 'ASC' },
             skip: (page - 1) * limit,
             take: limit,
         });
@@ -44,66 +41,70 @@ export class PlayersService {
     }
 
     async findByUserId(userId: string): Promise<PlayerProfile> {
-        const profile = await this.profileRepository.findOne({
-            where: { userId, user: { isActive: true } },
-            relations: { stats: true },
-        });
-        if (!profile) {
-            throw new NotFoundException('Player profile not found.');
-        }
+        const profile = await this.profileRepository.findOneBy({ userId, user: { isActive: true } });
+        if (!profile) throw profileNotFound(userId);
         return profile;
     }
 
     async createProfile(userId: string, dto: CreatePlayerProfileDto): Promise<PlayerProfile> {
-        const userExists = await this.userRepository.existsBy({ id: userId, isActive: true });
-        if (!userExists) {
-            throw new NotFoundException('Create your user first (POST /users/me).');
-        }
-
         try {
-            return await this.dataSource.transaction(async (manager) => {
-                const profile = await manager.save(
-                    manager.create(PlayerProfile, { ...dto, userId }),
-                );
-                await manager.save(manager.create(PlayerStats, { playerId: profile.id }));
+            return await this.events.transaction(async (m, emit) => {
+                if (!(await m.existsBy(User, { id: userId, isActive: true }))) {
+                    throw notFound('profile_required', 'Create your profile first (POST /api/users/me).');
+                }
+                const profile = await m.save(m.create(PlayerProfile, { ...dto, userId }));
+                emit('user.player_profile_created', this.event(profile, userId));
                 return profile;
             });
         } catch (error) {
-            throw this.mapDbError(error);
-        }
-    }
-
-    async updateProfile(userId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
-        const profile = await this.findByUserId(userId);
-        Object.assign(profile, dto);
-        return this.profileRepository.save(profile);
-    }
-
-    async updateStats(userId: string, dto: UpdatePlayerStatsDto): Promise<PlayerStats> {
-        const profile = await this.findByUserId(userId);
-        if (!profile.stats) {
-            throw new NotFoundException('Player stats not found.');
-        }
-        Object.assign(profile.stats, dto);
-        return this.statsRepository.save(profile.stats);
-    }
-
-    async deleteProfile(userId: string): Promise<void> {
-        const profile = await this.findByUserId(userId);
-        await this.profileRepository.remove(profile);   // stats are deleted by onDelete: 'CASCADE'
-    }
-
-    private mapDbError(error: unknown): Error {
-        if (error instanceof QueryFailedError) {
-            const code = error.driverError?.code;
-            if (code === '23505') {
-                return new ConflictException('This user already has a player profile.');
+            if (duplicateColumn(error)) {
+                throw conflict('player_profile_exists', 'You already have a player profile.');
             }
-            if (code === '23503') {
-                return new NotFoundException('Create your user first (POST /users/me).');
-            }
+            throw error;
         }
-        this.logger.error(error);   // shows the real error in the terminal
-        return new InternalServerErrorException();
+    }
+
+    async updateProfile(userId: string, actorId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
+        return this.events.transaction(async (m, emit) => {
+            const profile = await this.lock(m, userId);
+            if (applyChanges(profile, dto).length === 0) return profile;
+            await m.save(profile);
+            emit('user.player_profile_updated', this.event(profile, actorId));
+            return profile;
+        });
+    }
+
+    async deleteProfile(userId: string, actorId: string): Promise<void> {
+        await this.events.transaction(async (m, emit) => {
+            const profile = await this.lock(m, userId);
+            await m.delete(PlayerProfile, profile.id);
+            emit('user.player_profile_deleted', this.event(profile, actorId));
+        });
+    }
+
+    // for other services (/internal): who is this player, or null without an active player profile
+    async findInternal(userId: string) {
+        const profile = await this.profileRepository.findOne({
+            where: { userId, user: { isActive: true } },
+            relations: { user: true },
+        });
+        return profile && {
+            userId,
+            username: profile.user.username,
+            position: profile.position,
+            jerseyNumber: profile.jerseyNumber,
+        };
+    }
+
+    // ---------- HELPERS ----------
+
+    private async lock(m: EntityManager, userId: string): Promise<PlayerProfile> {
+        const profile = await m.findOne(PlayerProfile, { where: { userId }, lock: { mode: 'pessimistic_write' } });
+        if (!profile || !(await m.existsBy(User, { id: userId, isActive: true }))) throw profileNotFound(userId);
+        return profile;
+    }
+
+    private event({ userId, position, jerseyNumber }: PlayerProfile, actorId: string) {
+        return { actorId, notify: [userId], data: { userId, position, jerseyNumber } };
     }
 }
