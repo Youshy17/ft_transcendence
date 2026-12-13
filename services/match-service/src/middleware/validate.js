@@ -70,3 +70,68 @@ function validateMatchQuery(req, _res, next) {
 }
 
 module.exports = { validateMatchId, validateMatchQuery };
+
+// Phase 2–4: shared validation for UUIDs, event envelopes and request bodies.
+function isUUID(value) { return typeof value === 'string' && UUID.test(value); }
+function uuid(value, field) {
+  if (!isUUID(value)) throw invalidInput({ [field]: 'Expected a UUID' });
+  return value.toLowerCase();
+}
+function validateParams(...names) {
+  return (req, _res, next) => {
+    try { for (const name of names) req.params[name] = uuid(req.params[name], name); }
+    catch (error) { return next(error); }
+    return next();
+  };
+}
+
+function integer(value, field, min, max = 2147483647) {
+  if (!Number.isInteger(value) || value < min || value > max) throw invalidInput({ [field]: `Expected integer ${min}–${max}` });
+  return value;
+}
+function uuidArray(value, field, min = 0) {
+  if (!Array.isArray(value) || value.length < min) throw invalidInput({ [field]: 'Expected a UUID array' });
+  const result = value.map(v => uuid(v, field));
+  if (new Set(result).size !== result.length) throw invalidInput({ [field]: 'Duplicate IDs' });
+  return result;
+}
+function object(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidInput({ body: 'Expected a JSON object' });
+  return value;
+}
+function validateBody(kind) {
+  return (req, _res, next) => {
+    try {
+      const b = object(req.body === undefined && ['start','finish'].includes(kind) ? {} : req.body);
+      const allowed = { lineup:['starters','bench'], start:[], goal:['teamId','playerId','assistPlayerId','minute','ownGoal'], card:['teamId','playerId','card','minute'], substitution:['teamId','playerOutId','playerInId','minute'], finish:['decidedBy','penaltiesHome','penaltiesAway'] }[kind];
+      for (const k of Object.keys(b)) if (!allowed.includes(k)) throw invalidInput({ [k]: 'Unknown field' });
+      let result = {};
+      if (kind === 'lineup') {
+        result = { starters: uuidArray(b.starters,'starters',1), bench: uuidArray(b.bench,'bench') };
+        if (result.starters.some(id => result.bench.includes(id))) throw invalidInput({ bench: 'A player cannot be starter and bench' });
+      } else if (['goal','card','substitution'].includes(kind)) {
+        result = { teamId:uuid(b.teamId,'teamId'), minute:integer(b.minute,'minute',0,130) };
+        if (kind === 'substitution') {
+          result.playerOutId = uuid(b.playerOutId,'playerOutId'); result.playerInId = uuid(b.playerInId,'playerInId');
+          if (result.playerOutId === result.playerInId) throw invalidInput({playerInId:'Must differ from playerOutId'});
+        } else result.playerId = uuid(b.playerId,'playerId');
+        if (kind === 'goal') {
+          if (b.ownGoal !== undefined && typeof b.ownGoal !== 'boolean') throw invalidInput({ownGoal:'Expected boolean'});
+          result.ownGoal = b.ownGoal ?? false;
+          result.assistPlayerId = b.assistPlayerId == null ? null : uuid(b.assistPlayerId,'assistPlayerId');
+        }
+        if (kind === 'card') {
+          if (!['yellow','red'].includes(b.card)) throw invalidInput({card:'Expected yellow or red'});
+          result.card = b.card;
+        }
+      } else if (kind === 'finish') {
+        result.decidedBy = b.decidedBy === undefined ? 'regular' : b.decidedBy;
+        if (!['regular','extra_time','penalties'].includes(result.decidedBy)) throw invalidInput({decidedBy:'Invalid decision'});
+        for (const k of ['penaltiesHome','penaltiesAway']) if (b[k] !== undefined) result[k] = integer(b[k],k,0);
+      }
+      req.validated = result;
+    } catch (error) { return next(error); }
+    return next();
+  };
+}
+Object.assign(module.exports, { isUUID, uuid, parseDate, integer, uuidArray, object, validateParams, validateBody });

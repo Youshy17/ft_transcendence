@@ -83,4 +83,4 @@ function createMatchesService({ Match, MatchEvent, Lineup }) {
   return { listMatches, getMatch, getEvents, getLineups };
 }
 
-module.exports = { createMatchesService };
+module.exports = { createMatchesService, MATCH_FIELDS, EVENT_FIELDS, pick };
