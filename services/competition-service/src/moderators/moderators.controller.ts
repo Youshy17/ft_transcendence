@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -24,9 +24,8 @@ export class ModeratorsController {
     @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
     @CurrentUser() admin: JwtUser,
     @Body() dto: AddModeratorDto,
-    @Headers('authorization') auth?: string,
   ) {
-    return this.moderators.add(tournamentId, dto.userId, admin, auth);
+    return this.moderators.add(tournamentId, dto.userId, admin);
   }
 
   @Delete(':userId')

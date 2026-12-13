@@ -1,4 +1,5 @@
-import { Expose } from 'class-transformer';
+import { Expose, Transform } from 'class-transformer';
+import { avatarUrl } from '../../avatars/avatar-image.js';
 
 export class PublicUserResponseDto {
     @Expose() id: string;
@@ -6,6 +7,6 @@ export class PublicUserResponseDto {
     @Expose() firstName: string;
     @Expose() lastName: string;
     @Expose() nationality: string;
-    @Expose() avatar?: string;
+    @Expose() @Transform(({ obj }) => avatarUrl(obj.avatarFile)) avatarUrl: string;
     @Expose() bio?: string;
 }

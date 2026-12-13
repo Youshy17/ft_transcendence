@@ -34,7 +34,7 @@ export class TeamsService {
   // ================= create =================
 
   /** the caller becomes leader (and first member); inviteUserIds get an invite each */
-  async create(tournamentId: string, caller: JwtUser, dto: CreateTeamDto, auth?: string) {
+  async create(tournamentId: string, caller: JwtUser, dto: CreateTeamDto) {
     const invitees = (dto.inviteUserIds ?? []).filter((id) => id !== caller.sub);
     const check = async (m: EntityManager, t: Tournament) => {
       assertRegistrationOpen(t);
@@ -51,10 +51,10 @@ export class TeamsService {
 
     // first pass without the lock, so user-service is only called for a request that can work
     await check(this.dataSource.manager, await this.tournaments.getVisible(tournamentId, caller));
-    if (!(await this.users.playerExists(caller.sub, auth))) {
+    if (!(await this.users.playerExists(caller.sub))) {
       throw unprocessable('player_profile_required', 'Create your player profile first (POST /api/users/players/me).');
     }
-    await this.assertPlayersExist(invitees, auth);
+    await this.assertPlayersExist(invitees);
 
     const teamId = await this.tournaments
       .locked(tournamentId, async (m, t, emit) => {
@@ -468,8 +468,8 @@ export class TeamsService {
     });
   }
 
-  private async assertPlayersExist(userIds: string[], auth?: string) {
-    const exists = await Promise.all(userIds.map((id) => this.users.playerExists(id, auth)));
+  private async assertPlayersExist(userIds: string[]) {
+    const exists = await Promise.all(userIds.map((id) => this.users.playerExists(id)));
     const unknown = userIds.filter((_, i) => !exists[i]);
     if (unknown.length) {
       throw unprocessable('unknown_players', 'These players do not exist (no player profile).', { userIds: unknown });

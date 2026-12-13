@@ -1,55 +1,278 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>user-service</title></head>
+<head>
+<meta charset="utf-8"><title>user-service</title>
+<style>
+  main { display: flex; gap: 24px; align-items: flex-start; }
+  #forms { flex: 1; min-width: 0; }
+  #side { flex: 1; min-width: 0; position: sticky; top: 8px; }
+  #output { max-height: 85vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
 <body>
 <div id="nav"></div>
 <h2>user-service</h2>
-
+<p>Typical flow: create my profile → create my player profile → upload a picture → find someone → send a friend request →
+the other person accepts it with their own token.</p>
+<p>Every id is a UUID: copy it from an answer. An id typed in one form is filled in the others. Empty fields are not sent.
+Test tokens: <code>node services/user-service/scripts/fake-token.cjs player</code> (or <code>admin</code>).</p>
+<main>
+<div id="forms">
 <form class="api" data-method="GET" data-path="/api/users/ping">
-  <h3>Ping — GET /api/users/ping</h3>
+  <h4>Ping — GET /ping</h4>
+  <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/health">
+  <h4>Health — GET /health</h4>
   <button>Send</button>
 </form>
 <hr>
-<form class="api" data-method="GET" data-path="/api/users">
-  <h3>Search users — GET /api/users?search=...</h3>
-  Search: <input name="search" value="ali"><br>
+<h3>1. My profile</h3>
+<form class="api" data-method="POST" data-path="/api/users/me">
+  <h4>Create (onboarding) — POST /me</h4>
+  First name: <input name="firstName" size="30" value="Ana"><br>
+  Last name: <input name="lastName" size="30" value="Lopez"><br>
+  Username: <input name="username" size="30" value="ana_10"> (3 to 50: letters, numbers, _)<br>
+  Birth date: <input name="dateOfBirth" size="12" value="2000-01-31"> (YYYY-MM-DD)<br>
+  Nationality: <input name="nationality" size="20" value="MA"><br>
+  Bio: <input name="bio" size="50" value=""><br>
+  <button>Create</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/me">
+  <h4>Read — GET /me</h4>
+  <button>Send</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/me">
+  <h4>Edit — PATCH /me</h4>
+  First name: <input name="firstName" size="30" value=""><br>
+  Last name: <input name="lastName" size="30" value=""><br>
+  Username: <input name="username" size="30" value=""> (3 to 50: letters, numbers, _)<br>
+  Birth date: <input name="dateOfBirth" size="12" value=""> (YYYY-MM-DD)<br>
+  Nationality: <input name="nationality" size="20" value=""><br>
+  Bio: <input name="bio" size="50" value=""><br>
+  <button>Save</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/me">
+  <h4>Delete (POST /me brings it back) — DELETE /me</h4>
+  <button>Delete</button>
+</form>
+<hr>
+<h3>2. My picture</h3>
+<form id="avatarForm">
+  <h4>Upload — PUT /me/avatar</h4>
+  Picture: <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp"> (png, jpeg or webp, at most 2 MB)<br>
+  <button>Upload</button>
+</form>
+<p><img id="avatar" src="/api/users/avatars/default.png" width="96" height="96" alt="My picture"></p>
+<form class="api" data-method="DELETE" data-path="/api/users/me/avatar">
+  <h4>Back to the default picture — DELETE /me/avatar</h4>
+  <button>Remove</button>
+</form>
+<hr>
+<h3>3. Other people (no token needed)</h3>
+<form class="api" data-method="GET" data-path="/api/users/">
+  <h4>Search — GET /</h4>
+  Search: <input name="search" size="30" value=""> (username, first or last name)<br>
+  Ids: <input name="ids" size="50" value=""> (up to 50, separated by commas)<br>
+  Nationality: <input name="nationality" size="20" value=""><br>
+  Sort: <select name="sort"><option value="">(any)</option><option>createdAt</option><option>username</option></select><br>
+  Order: <select name="order"><option value="">(any)</option><option>asc</option><option>desc</option></select><br>
+  Status: <select name="status"><option value="">(any)</option><option>active</option><option>deleted</option></select> (deleted: admins only)<br>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/{userId}">
+  <h4>Read one — GET /{userId}</h4>
+  User id: <input name="userId" size="38"><br>
   <button>Send</button>
 </form>
 <hr>
-<form class="api" data-method="GET" data-path="/api/users/{id}">
-  <h3>Get a profile — GET /api/users/{id}</h3>
-  User id: <input name="id" value="1"><br>
+<h3>4. Player profiles</h3>
+<form class="api" data-method="POST" data-path="/api/users/players/me">
+  <h4>Create mine — POST /players/me</h4>
+  Position: <select name="position"><option>goalkeeper</option><option>defender</option><option>midfielder</option><option>forward</option></select><br>
+  Preferred foot: <select name="preferredFoot"><option>left</option><option>right</option><option>both</option></select><br>
+  Height: <input name="height" type="number" value="180"> (cm)<br>
+  Weight: <input name="weight" type="number" value="75"> (kg)<br>
+  Jersey number: <input name="jerseyNumber" type="number" value="10"> (1 to 99)<br>
+  <button>Create</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/players/me">
+  <h4>Read mine — GET /players/me</h4>
+  <button>Send</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/players/me">
+  <h4>Edit mine — PATCH /players/me</h4>
+  Position: <select name="position"><option value="">(any)</option><option>goalkeeper</option><option>defender</option><option>midfielder</option><option>forward</option></select><br>
+  Preferred foot: <select name="preferredFoot"><option value="">(any)</option><option>left</option><option>right</option><option>both</option></select><br>
+  Height: <input name="height" type="number" value=""> (cm)<br>
+  Weight: <input name="weight" type="number" value=""> (kg)<br>
+  Jersey number: <input name="jerseyNumber" type="number" value=""> (1 to 99)<br>
+  <button>Save</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/players/me">
+  <h4>Delete mine — DELETE /players/me</h4>
+  <button>Delete</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/players">
+  <h4>List (no token needed) — GET /players</h4>
+  Search: <input name="search" size="30" value=""><br>
+  Position: <select name="position"><option value="">(any)</option><option>goalkeeper</option><option>defender</option><option>midfielder</option><option>forward</option></select><br>
+  Sort: <select name="sort"><option value="">(any)</option><option>createdAt</option><option>jerseyNumber</option></select><br>
+  Order: <select name="order"><option value="">(any)</option><option>asc</option><option>desc</option></select><br>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/players/{userId}">
+  <h4>Read one (no token needed) — GET /players/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
   <button>Send</button>
 </form>
 <hr>
-<form class="api" data-method="PATCH" data-path="/api/users/{id}">
-  <h3>Update a profile — PATCH /api/users/{id}</h3>
-  User id: <input name="id" value="1"><br>
-  Display name: <input name="displayName" value="Alice"><br>
-  Bio: <input name="bio" size="50" value="I love football"><br>
+<h3>5. Friends</h3>
+<form class="api" data-method="GET" data-path="/api/users/friends">
+  <h4>My friends, with online status — GET /friends</h4>
+  Search: <input name="search" size="30" value=""><br>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
   <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/friends/relationship/{userId}">
+  <h4>Me and this person — GET /friends/relationship/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="POST" data-path="/api/users/friends/requests">
+  <h4>Send a request — POST /friends/requests</h4>
+  User id: <input name="addresseeId" size="38" data-same="userId"><br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/friends/requests/incoming">
+  <h4>Requests I received — GET /friends/requests/incoming</h4>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/friends/requests/outgoing">
+  <h4>Requests I sent — GET /friends/requests/outgoing</h4>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/friends/requests/{requestId}/accept">
+  <h4>Accept — PATCH /friends/requests/{requestId}/accept</h4>
+  Request id: <input name="requestId" size="38"><br>
+  <button>Accept</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/friends/requests/{requestId}/reject">
+  <h4>Reject (they wait 30 days) — PATCH /friends/requests/{requestId}/reject</h4>
+  Request id: <input name="requestId" size="38"><br>
+  <button>Reject</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/friends/requests/{requestId}/reopen">
+  <h4>End the wait early — PATCH /friends/requests/{requestId}/reopen</h4>
+  Request id: <input name="requestId" size="38"><br>
+  <button>Reopen</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/friends/requests/{requestId}">
+  <h4>Cancel my request — DELETE /friends/requests/{requestId}</h4>
+  Request id: <input name="requestId" size="38"><br>
+  <button>Cancel</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/friends/{userId}">
+  <h4>Unfriend — DELETE /friends/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Unfriend</button>
+</form>
+<form class="api" data-method="GET" data-path="/api/users/friends/blocks">
+  <h4>People I blocked — GET /friends/blocks</h4>
+  Page: <input name="page" type="number" value=""><br>
+  Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
+  <button>Send</button>
+</form>
+<form class="api" data-method="POST" data-path="/api/users/friends/blocks/{userId}">
+  <h4>Block — POST /friends/blocks/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Block</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/friends/blocks/{userId}">
+  <h4>Unblock — DELETE /friends/blocks/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Unblock</button>
 </form>
 <hr>
-<form class="api" data-method="POST" data-path="/api/users/{id}/friend-requests">
-  <h3>Send friend request — POST /api/users/{id}/friend-requests</h3>
-  Send to user id: <input name="id" value="2"><br>
-  <button>Send</button>
+<h3>6. Admin</h3>
+<form class="api" data-method="PATCH" data-path="/api/users/{userId}">
+  <h4>Edit a profile — PATCH /{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  First name: <input name="firstName" size="30" value=""><br>
+  Last name: <input name="lastName" size="30" value=""><br>
+  Username: <input name="username" size="30" value=""> (3 to 50: letters, numbers, _)<br>
+  Birth date: <input name="dateOfBirth" size="12" value=""> (YYYY-MM-DD)<br>
+  Nationality: <input name="nationality" size="20" value=""><br>
+  Bio: <input name="bio" size="50" value=""><br>
+  <button>Save</button>
 </form>
-<hr>
-<form class="api" data-method="POST" data-path="/api/users/friend-requests/{requestId}/accept">
-  <h3>Accept friend request — POST /api/users/friend-requests/{requestId}/accept</h3>
-  Request id: <input name="requestId" value="1"><br>
-  <button>Send</button>
+<form class="api" data-method="DELETE" data-path="/api/users/{userId}">
+  <h4>Delete a user — DELETE /{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Delete</button>
 </form>
-<hr>
-<form class="api" data-method="GET" data-path="/api/users/{id}/status">
-  <h3>Online status — GET /api/users/{id}/status</h3>
-  User id: <input name="id" value="1"><br>
-  <button>Send</button>
+<form class="api" data-method="PATCH" data-path="/api/users/{userId}/restore">
+  <h4>Restore a user — PATCH /{userId}/restore</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Restore</button>
 </form>
-
-<h3>Response</h3>
-<pre id="output">(nothing sent yet)</pre>
+<form class="api" data-method="PATCH" data-path="/api/users/players/{userId}">
+  <h4>Edit a player profile — PATCH /players/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  Position: <select name="position"><option value="">(any)</option><option>goalkeeper</option><option>defender</option><option>midfielder</option><option>forward</option></select><br>
+  Preferred foot: <select name="preferredFoot"><option value="">(any)</option><option>left</option><option>right</option><option>both</option></select><br>
+  Height: <input name="height" type="number" value=""> (cm)<br>
+  Weight: <input name="weight" type="number" value=""> (kg)<br>
+  Jersey number: <input name="jerseyNumber" type="number" value=""> (1 to 99)<br>
+  <button>Save</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/players/{userId}">
+  <h4>Delete a player profile — DELETE /players/{userId}</h4>
+  User id: <input name="userId" size="38"><br>
+  <button>Delete</button>
+</form>
+</div>
+<div id="side">
+  <h3>Response</h3>
+  <pre id="output">(nothing sent yet)</pre>
+</div>
+</main>
 <script src="common.js"></script>
+<script>
+// an id typed once is copied to every form that needs the same id
+document.addEventListener('input', function (ev) {
+  var name = ev.target.dataset.same || ev.target.name;
+  if (name !== 'userId' && name !== 'requestId') return;
+  document.querySelectorAll('input[name="' + name + '"], input[data-same="' + name + '"]').forEach(function (el) { el.value = ev.target.value; });
+});
+
+// a file can't be sent as JSON, so this form does not use common.js
+document.getElementById('avatarForm').addEventListener('submit', async function (ev) {
+  ev.preventDefault();
+  var form = new FormData();
+  var file = document.getElementById('avatarFile').files[0];
+  if (file) form.append('file', file);
+  var started = Date.now();
+  try {
+    var res = await fetch('/api/users/me/avatar', { method: 'PUT', headers: { Authorization: 'Bearer ' + FT.getToken() }, body: form });
+    var text = await res.text();
+    var json = null;
+    try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
+    FT.show(FT.format('PUT', '/api/users/me/avatar', { status: res.status, ms: Date.now() - started, text: text, json: json }));
+    if (json && json.avatarUrl) document.getElementById('avatar').src = json.avatarUrl;
+  } catch (e) {
+    FT.show('Network error: ' + e.message);
+  }
+});
+</script>
 </body>
 </html>

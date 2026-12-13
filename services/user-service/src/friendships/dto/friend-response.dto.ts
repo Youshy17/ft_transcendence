@@ -8,4 +8,7 @@ export class FriendResponseDto {
 
     // when the friendship started (the moment the request was accepted)
     @Expose() since: Date | null;
+
+    // null when chat-service does not answer
+    @Expose() online: boolean | null;
 }

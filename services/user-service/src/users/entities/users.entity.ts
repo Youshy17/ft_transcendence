@@ -30,8 +30,9 @@ export class User {
     @Column({ type: 'varchar', length: 100 })
     nationality: string;
 
-    @Column({ type: 'varchar', length: 500, nullable: true })
-    avatar?: string | null;
+    // a file name in AVATAR_DIR; null = the default picture. Responses show avatarUrl instead
+    @Column({ name: 'avatar_file', type: 'varchar', length: 60, nullable: true })
+    avatarFile: string | null;
 
     @Column({ type: 'text', nullable: true })
     bio?: string | null;

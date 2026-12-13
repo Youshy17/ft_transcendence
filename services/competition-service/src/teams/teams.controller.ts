@@ -3,7 +3,7 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
+ 
   HttpCode,
   HttpStatus,
   Param,
@@ -40,9 +40,8 @@ export class TeamsController {
     @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
     @CurrentUser() user: JwtUser,
     @Body() dto: CreateTeamDto,
-    @Headers('authorization') auth?: string,
   ) {
-    return this.teamsService.create(tournamentId, user, dto, auth);
+    return this.teamsService.create(tournamentId, user, dto);
   }
 
   // ?status=forming|pending|approved|rejected  ?hasSpace=true  ?search=  ?page= ?limit=

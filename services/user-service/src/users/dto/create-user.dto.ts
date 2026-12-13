@@ -1,15 +1,17 @@
-import {
-  IsString, MaxLength, Matches,
-  IsDateString, IsOptional, IsUrl, IsNotEmpty,
-} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsString, MaxLength, Matches, IsOptional, IsNotEmpty } from 'class-validator';
+import { IsBirthDate } from '../../common/decorators/is-birth-date.decorator.js';
+import { cleanText } from '../../common/transforms.js';
 
 export class CreateUserDto {
   
+  @Transform(cleanText)
   @IsNotEmpty()
   @IsString()
   @MaxLength(100)
   firstName: string;
  
+  @Transform(cleanText)
   @IsNotEmpty()
   @IsString()
   @MaxLength(100)
@@ -21,20 +23,17 @@ export class CreateUserDto {
   })
   username: string;
   
-  @IsDateString()
+  @IsBirthDate()
   dateOfBirth: string;
   
+  @Transform(cleanText)
   @IsNotEmpty()
   @IsString()
   @MaxLength(100)
   nationality: string;
 
   @IsOptional()
-  @IsUrl()
-  @MaxLength(500)
-  avatar?: string;
-
-  @IsOptional()
   @IsString()
-  bio?: string;
+  @MaxLength(500)
+  bio?: string | null;
 }
