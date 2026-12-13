@@ -1,7 +1,4 @@
-import {
-  IsEnum, IsNumber, IsInt, Min, Max, IsArray,
-  IsUUID, ArrayUnique, IsOptional,
-} from 'class-validator';
+import { IsEnum, IsInt, Max, Min } from 'class-validator';
 import { PlayerPosition } from '../../common/enums/player-position.enum.js';
 import { PreferredFoot } from '../../common/enums/preferred-foot.enum.js';
 
@@ -26,10 +23,4 @@ export class CreatePlayerProfileDto {
   @Min(1)
   @Max(99)
   jerseyNumber: number;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayUnique()
-  @IsUUID('all', { each: true })
-  teamIds?: string[];
 }

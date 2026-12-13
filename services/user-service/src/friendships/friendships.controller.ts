@@ -17,7 +17,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js'
 const toRequestResponse = (friendship: Friendship) =>
     plainToInstance(FriendRequestResponseDto, friendship, { excludeExtraneousValues: true });
 
-const toFriendResponse = (item: { friend: User; since: Date | null }) =>
+const toFriendResponse = (item: { friend: User; since: Date | null; online: boolean | null }) =>
     plainToInstance(FriendResponseDto, item, { excludeExtraneousValues: true });
 
 const toBlockedResponse = (item: { blockedUser: User; blockedAt: Date | null }) =>
@@ -42,6 +42,14 @@ export class FriendshipsController {
             page: query.page,
             limit: query.limit,
         };
+    }
+
+    @Get('relationship/:userId')
+    relationship(
+        @CurrentUser('sub') userId: string,
+        @Param('userId', ParseUUIDPipe) otherId: string,
+    ) {
+        return this.friendshipsService.relationship(userId, otherId);
     }
 
     // ---------- REQUESTS ----------

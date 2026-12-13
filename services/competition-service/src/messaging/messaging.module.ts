@@ -1,10 +1,14 @@
 import { Global, Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ProcessedEvent } from './entities/processed-event.entity.js';
+import { EventsService } from './events.service.js';
 import { RabbitService } from './rabbit.service.js';
 
-// Global: any feature module can inject RabbitService to publish events.
+// Global: any feature module can publish events and register a consumer.
 @Global()
 @Module({
-  providers: [RabbitService],
-  exports: [RabbitService],
+  imports: [TypeOrmModule.forFeature([ProcessedEvent])],
+  providers: [RabbitService, EventsService],
+  exports: [RabbitService, EventsService],
 })
 export class MessagingModule {}

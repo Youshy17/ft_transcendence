@@ -1,4 +1,5 @@
-import { Expose } from 'class-transformer';
+import { Expose, Transform } from 'class-transformer';
+import { avatarUrl } from '../../avatars/avatar-image.js';
 import { UserRole } from '../../common/enums/user-role.enum.js';
 
 export class UserResponseDto 
@@ -10,7 +11,7 @@ export class UserResponseDto
   @Expose() username: string;
   @Expose() dateOfBirth: string;
   @Expose() nationality: string;
-  @Expose() avatar?: string | null;
+  @Expose() @Transform(({ obj }) => avatarUrl(obj.avatarFile)) avatarUrl: string;
   @Expose() bio?: string | null;
   @Expose() role: UserRole[];
   @Expose() isVerified: boolean;
