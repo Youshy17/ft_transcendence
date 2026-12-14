@@ -276,11 +276,13 @@ One exchange for everybody: `ft.events`. Routing key = `<domain>.<event>`.
 
 | Routing key | Published by | Consumed by |
 |---|---|---|
-| `competition.tournament_approved` | competition | stats |
-| `competition.team_registered` | competition | stats |
+| `competition.tournament_approved`, `_updated`, `_started`, `_completed`, `_cancelled` | competition | stats |
+| `competition.team_registered`, `_updated`, `_withdrawn`, `_deleted` | competition | stats |
 | `match.started`, `match.finished` | match | stats, competition |
-| `match.goal_scored` | match | stats |
-| `match.substitution` | match | stats |
+| `match.goal_scored`, `match.card_given`, `match.substitution` | match | stats |
+| `match.event_deleted`, `match.cancelled` | match | stats |
+
+The fields stats-service needs in each event are in `services/stats-service/README.md`.
 
 **Express** (helpers in `lib/rabbit.js`):
 ```js
