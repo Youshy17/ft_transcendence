@@ -1,22 +1,25 @@
 import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { organizeTarget } from '../homeNavigation';
+import { joinTarget, organizeTarget } from '../homeNavigation';
 import type { ActionTarget, HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
 
-export type SiteOutlet = { organize: ActionTarget; destinations: HomeDestinations; onUnavailable: ShowNotice };
+export type SiteOutlet = { organize: ActionTarget; join: ActionTarget; destinations: HomeDestinations; onUnavailable: ShowNotice };
 
-export function SiteLayout({ viewer, destinations }: { viewer: Viewer; destinations: HomeDestinations }) {
+type SiteLayoutProps = { viewer: Viewer; destinations: HomeDestinations; onLogout?: () => void };
+
+export function SiteLayout({ viewer, destinations, onLogout }: SiteLayoutProps) {
   const [notice, setNotice] = useState('');
   const onHome = useLocation().pathname === '/';
   const organize = organizeTarget(viewer, destinations);
-  const outlet: SiteOutlet = { organize, destinations, onUnavailable: setNotice };
+  const join = joinTarget(viewer, destinations);
+  const outlet: SiteOutlet = { organize, join, destinations, onUnavailable: setNotice };
 
   return (
     <>
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <Navbar viewer={viewer} destinations={destinations} onUnavailable={setNotice} onHome={onHome} />
+      <Navbar viewer={viewer} destinations={destinations} onUnavailable={setNotice} onHome={onHome} onLogout={onLogout} />
       <main id="main-content" tabIndex={-1}>
         <Outlet context={outlet} />
       </main>

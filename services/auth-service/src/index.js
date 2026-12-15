@@ -16,6 +16,9 @@ const PREFIX = process.env.ROUTE_PREFIX || '/api/unnamed';
 const logger = pino({ base: { service: SERVICE } });
 const app = express();
 app.disable('x-powered-by');
+// nginx (on the private Docker network) terminates HTTPS: trust its X-Forwarded-Proto
+// so req.secure is right and the refresh cookie gets the Secure flag.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.use(express.json());
 
 // ---- structured request logs (JSON on stdout -> Filebeat -> Logstash -> Elasticsearch)

@@ -1,15 +1,21 @@
 import type { ActionTarget, ShowNotice } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
 
-export function CallToAction({ organize, onUnavailable }: { organize: ActionTarget; onUnavailable: ShowNotice }) {
+type CallToActionProps = { join: ActionTarget; organize: ActionTarget; onUnavailable: ShowNotice };
+
+export function CallToAction({ join, organize, onUnavailable }: CallToActionProps) {
   return (
     <section className="call-to-action" aria-labelledby="create-title">
       <div className="wrap">
-        <h2 id="create-title"><span>Your tournament.</span><span>Your rules.</span></h2>
-        <p>Every great competition starts with an idea. Bring your football community together and make it happen.</p>
-        <HomeAction action={organize} onUnavailable={onUnavailable} className="button button--lime button--raised">
-          Create a tournament <span className="button-arrow" aria-hidden="true">→</span>
+        <h2 id="create-title"><span>Your team.</span><span>Your game.</span></h2>
+        <p>Join a tournament with your team, or build a new team and invite your friends to play.</p>
+        <HomeAction action={join} onUnavailable={onUnavailable} className="button button--lime button--raised">
+          Find a tournament <span className="button-arrow" aria-hidden="true">→</span>
         </HomeAction>
+        <p className="call-to-action-note">
+          Want to run your own tournament?{' '}
+          <HomeAction action={organize} onUnavailable={onUnavailable} className="call-to-action-link">Talk to an administrator</HomeAction>
+        </p>
       </div>
     </section>
   );

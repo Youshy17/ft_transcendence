@@ -391,7 +391,9 @@ Only auth-service has the private key, so no other service can create a token.
 - The container gets the **paths** as environment variables (`JWT_PUBLIC_KEY_PATH`, and `JWT_PRIVATE_KEY_PATH` in auth-service). Read the files at startup.
 - Check what a container has: `docker compose exec auth-service ls /run/keys` (both files) and `docker compose exec user-service ls /run/keys` (public only).
 
-**Token content (agreed convention):** `{ "sub": <userId>, "role": "user" | "moderator" | "admin", "iat": ..., "exp": ... }`. Lifetime: `JWT_EXPIRES_IN` (15 minutes). The payload is readable by anyone, so **never put secrets in it**. Permissions that depend on a tournament (moderator of tournament 5) are checked with competition-service, not stored in the token.
+**Token content (agreed convention):** `{ "sub": <userId>, "email": ..., "role": ["admin" | "player" | "organizer"], "roles": [same], "iss": "auth-service", "aud": "transcendence-api", "iat": ..., "exp": ... }`. There are three roles: every account starts as `player`, and an admin can make it `organizer` or `admin`. `role` and `roles` hold the same one-item list: user-service and competition-service read `role`, the frontend reads `roles`. Lifetime: `JWT_EXPIRES_IN` (15 minutes). The browser keeps the session through an HttpOnly `ft_refresh` cookie (7 days, path `/api/auth`): `POST /api/auth/refresh` answers a new `{ accessToken, user }` and replaces the cookie; `POST /api/auth/logout` revokes it. The payload is readable by anyone, so **never put secrets in it**. Permissions that depend on a tournament (moderator of tournament 5) are checked with competition-service, not stored in the token. `organizer` can be given by an admin (`POST /api/auth/users/:userId/role`), but competition-service does not use it yet: only admins create and run tournaments.
+
+> **Known mismatch: `organizer` vs `manager`.** auth-service and the frontend name the middle role `organizer`, but user-service and competition-service still call it `manager` (their `UserRole` enum, and user-service's `users.users_role_enum` column type). They do not recognise `organizer`: when an admin makes someone an organizer, user-service receives `auth.user_role_changed` but stores `player` instead. auth-service itself is correct, and the user's next token carries `organizer`. Fix: rename `manager` to `organizer` in user-service and competition-service, including a migration of the Postgres enum.
 
 **Express** (`npm install jsonwebtoken` in the service). Create `src/lib/jwt.js`:
 ```js
@@ -415,7 +417,7 @@ function signToken(payload) {
   });
 }
 
-// middleware: 401 unless a valid token is sent. Puts { sub, role, iat, exp } in req.user
+// middleware: 401 unless a valid token is sent. Puts { sub, email, roles, iat, exp } in req.user
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -428,10 +430,10 @@ function requireAuth(req, res, next) {
   }
 }
 
-// middleware: 403 unless the token's role is one of the given roles (use after requireAuth)
+// middleware: 403 unless the token has one of the given roles (use after requireAuth)
 function requireRole(...roles) {
   return (req, res, next) =>
-    roles.includes(req.user.role) ? next() : res.status(403).json({ error: 'forbidden' });
+    (req.user.roles || []).some((r) => roles.includes(r)) ? next() : res.status(403).json({ error: 'forbidden' });
 }
 
 module.exports = { signToken, requireAuth, requireRole };
@@ -442,7 +444,7 @@ const { signToken, requireAuth, requireRole } = require('../lib/jwt');
 
 router.post('/login', async (req, res) => {
   // ...check email + password in the database, then:
-  return res.json({ token: signToken({ sub: user.id, role: user.role }) });   // auth-service only
+  return res.json({ token: signToken({ sub: user.id, email: user.email, roles: [user.role] }) });   // auth-service only
 });
 
 router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
@@ -471,7 +473,7 @@ me(@Req() req: any) { return { user: req.user }; }
 ```ts
 // auth-service only: sign after a successful login
 constructor(private readonly jwt: JwtService) {}
-const token = await this.jwt.signAsync({ sub: user.id, role: user.role });
+const token = await this.jwt.signAsync({ sub: user.id, email: user.email, roles: [user.role] });
 ```
 Without the module import, `JwtService` is not available; without `JWT_PUBLIC_KEY_PATH` the service stops at startup with a file error.
 
@@ -913,7 +915,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from '@nestjs/jwt';
 
 // Use on a route or controller:  @UseGuards(AuthGuard)
-// The verified token content is available as req.user  ({ sub, role, iat, exp })
+// The verified token content is available as req.user  ({ sub, email, roles, iat, exp })
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private readonly jwt: JwtService) {}

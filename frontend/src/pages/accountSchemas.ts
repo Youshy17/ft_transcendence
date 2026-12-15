@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CreateUser } from '../api/userTypes';
+import type { CreateUser, UpdateUser } from '../api/userTypes';
 
 export const loginSchema = z.object({
   email: z.string().trim().min(1, 'Enter your email address.'),
@@ -15,20 +15,42 @@ export const registrationSchema = z.object({
   message: 'Passwords do not match.',
 }).transform(({ email, password }) => ({ email, password }));
 
-const imageUrl = z.url({ protocol: /^https?$/ });
-
-export const profileSchema = z.object({
+const profileFields = z.object({
   firstName: z.string().trim().min(1, 'Enter your first name.').max(100, 'Use 100 characters or fewer.'),
   lastName: z.string().trim().min(1, 'Enter your last name.').max(100, 'Use 100 characters or fewer.'),
   username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,50}$/, 'Use 3–50 letters, numbers or underscores.'),
   dateOfBirth: z.iso.date({ error: 'Enter a valid date of birth.' }),
   nationality: z.string().trim().min(1, 'Enter your nationality.').max(100, 'Use 100 characters or fewer.'),
-  avatar: z.string().trim().max(500, 'Use a URL with 500 characters or fewer.')
-    .refine((value) => !value || (/^https?:\/\/\S+$/i.test(value) && imageUrl.safeParse(value).success),
-      'Enter a valid HTTP or HTTPS image URL.'),
   bio: z.string().trim(),
-}).transform(({ avatar, bio, ...required }): CreateUser => ({
+});
+
+export type ProfileFormValues = z.input<typeof profileFields>;
+
+// The profile picture is uploaded separately (Settings), after the profile exists.
+export const profileSchema = profileFields.transform(({ bio, ...required }): CreateUser => ({
   ...required,
-  ...(avatar ? { avatar } : {}),
   ...(bio ? { bio } : {}),
 }));
+
+// Settings: an emptied bio is cleared on the server.
+export const profileUpdateSchema = profileFields.transform(({ bio, ...required }): UpdateUser => ({
+  ...required,
+  bio: bio || null,
+}));
+
+const wholeNumber = (label: string, min: number, max: number) => z.coerce.number<string>({ error: `Enter ${label}.` })
+  .int(`Enter ${label} as a whole number.`)
+  .min(min, `${label[0].toUpperCase()}${label.slice(1)} must be at least ${min}.`)
+  .max(max, `${label[0].toUpperCase()}${label.slice(1)} must be at most ${max}.`);
+
+// user-service CreatePlayerProfileDto
+export const playerProfileSchema = z.object({
+  // Selects start empty, so the input is a string and the output the service's enum.
+  position: z.string().pipe(z.enum(['goalkeeper', 'defender', 'midfielder', 'forward'], { error: 'Choose a position.' })),
+  preferredFoot: z.string().pipe(z.enum(['left', 'right', 'both'], { error: 'Choose your preferred foot.' })),
+  height: wholeNumber('a height in cm', 100, 250),
+  weight: wholeNumber('a weight in kg', 30, 200),
+  jerseyNumber: wholeNumber('a jersey number', 1, 99),
+});
+
+export type PlayerProfileFormValues = z.input<typeof playerProfileSchema>;

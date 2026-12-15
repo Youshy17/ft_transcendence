@@ -3,25 +3,25 @@ export type PlayerPosition = 'goalkeeper' | 'defender' | 'midfielder' | 'forward
 export type PreferredFoot = 'left' | 'right' | 'both';
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
 
-export type PaginationQuery = { page?: number; limit?: number; search?: string };
 export type Paginated<T> = { items: T[]; total: number; page: number; limit: number };
 
 // Wire types for the user-service DTOs. Dates arrive as strings in JSON.
+// The profile picture is not a field: it is uploaded with PUT /api/users/me/avatar.
 export type CreateUser = {
   firstName: string;
   lastName: string;
   username: string;
   dateOfBirth: string;
   nationality: string;
-  avatar?: string;
   bio?: string;
 };
-export type UpdateUser = Partial<CreateUser>;
-export type AdminUpdateUser = UpdateUser & { role?: UserRole[] };
+// null clears the bio.
+export type UpdateUser = Partial<Omit<CreateUser, 'bio'>> & { bio?: string | null };
 
 export type PublicUser = Pick<CreateUser, 'firstName' | 'lastName' | 'username' | 'nationality'> & {
   id: string;
-  avatar?: string | null;
+  // always set: the default picture when the user has not uploaded one
+  avatarUrl: string;
   bio?: string | null;
 };
 export type UserProfile = PublicUser & {
@@ -38,23 +38,11 @@ export type CreatePlayerProfile = {
   height: number;
   weight: number;
   jerseyNumber: number;
-  teamIds?: string[];
 };
 export type UpdatePlayerProfile = Partial<CreatePlayerProfile>;
-
-export type PlayerStats = {
-  matchesPlayed: number;
-  starts: number;
-  goals: number;
-  assists: number;
-  yellowCards: number;
-  redCards: number;
-};
-export type UpdatePlayerStats = Partial<PlayerStats>;
-export type PublicPlayer = Omit<CreatePlayerProfile, 'weight'> & { userId: string; stats?: PlayerStats };
+export type PublicPlayer = Omit<CreatePlayerProfile, 'weight'> & { userId: string };
 export type PlayerProfile = PublicPlayer & { id: string; weight: number; createdAt: string; updatedAt: string };
 
-export type SendFriendRequest = { addresseeId: string };
 export type FriendRequest = {
   id: string;
   requesterId: string;
@@ -66,5 +54,12 @@ export type FriendRequest = {
   requester?: PublicUser;
   addressee?: PublicUser;
 };
-export type Friend = { friend: PublicUser; since: string | null };
+// online is null when chat-service does not answer
+export type Friend = { friend: PublicUser; since: string | null; online: boolean | null };
 export type BlockedUser = { blockedUser: PublicUser; blockedAt: string | null };
+
+// GET /friends/relationship/:userId: which buttons a profile shows
+export type Relationship =
+  | { status: 'none'; cooldownUntil?: string; requestId?: string }
+  | { status: 'pending_outgoing' | 'pending_incoming'; requestId: string }
+  | { status: 'friends' | 'blocked_by_me' };

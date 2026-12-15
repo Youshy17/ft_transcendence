@@ -1,6 +1,7 @@
 'use strict';
 
 const { DataTypes, UniqueConstraintError } = require('sequelize');
+const { ROLES, DEFAULT_ROLE } = require('./roles');
 const { sequelize } = require('./db');
 
 // An ORM model describes the table once. Sequelize uses this description to
@@ -24,8 +25,9 @@ const User = sequelize.define('User', {
   role: {
     type: DataTypes.STRING(32),
     allowNull: false,
-    defaultValue: 'user',
-    validate: { isIn: [['user', 'admin', 'moderator']] },
+    defaultValue: DEFAULT_ROLE,
+    // admin | player | organizer. Every account starts as a player; an admin gives the others.
+    validate: { isIn: [ROLES] },
   },
   createdAt: {
     type: DataTypes.DATE,
@@ -54,6 +56,10 @@ async function findById(id) {
   return User.findByPk(id);
 }
 
+async function findByIds(ids) {
+  return ids.length ? User.findAll({ where: { id: ids } }) : [];
+}
+
 async function createUser({ email, passwordHash }) {
   const normalizedEmail = normalizeEmail(email);
 
@@ -61,7 +67,7 @@ async function createUser({ email, passwordHash }) {
     return await User.create({
       email: normalizedEmail,
       passwordHash,
-      role: 'user',
+      role: DEFAULT_ROLE,
     });
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
@@ -86,6 +92,7 @@ module.exports = {
   createUser,
   findByEmail,
   findById,
+  findByIds,
   normalizeEmail,
   setRole,
   User,

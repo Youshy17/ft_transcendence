@@ -1,21 +1,44 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { AccountInput } from '../components/account/AccountField';
 import { AccountForm } from '../components/account/AccountForm';
 import { AuthSplit } from '../components/account/AuthSplit';
+import { apiErrorCode, apiStatus, describeApiError } from '../api/errors';
+import { useSession } from '../session/sessionContext';
 import { registrationSchema } from './accountSchemas';
 
 export default function RegisterPage() {
+  const session = useSession();
+  // keeps "where to go after registering" when switching to the login page
+  const location = useLocation();
   const { register, handleSubmit, resetField, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registrationSchema),
     defaultValues: { email: '', password: '', confirmPassword: '' },
   });
 
-  const submit = handleSubmit(() => {
-    resetField('password');
-    resetField('confirmPassword');
-    setError('root', { message: 'Registration is currently unavailable. Please try again later.' });
+  const submit = handleSubmit(async (values) => {
+    try {
+      await session.register(values);
+    } catch (error) {
+      resetField('password');
+      resetField('confirmPassword');
+      const code = apiErrorCode(error);
+      if (apiStatus(error) === 409) setError('email', { message: 'An account with this email address already exists.' });
+      else if (code === 'invalid_email') setError('email', { message: 'Enter a valid email address.' });
+      else if (code === 'password_too_short') setError('password', { message: 'Use at least 8 characters.' });
+      else setError('root', { message: describeApiError(error, 'Registration failed. Please try again.') });
+      return;
+    }
+
+    // The account exists now; sign in so onboarding can continue. Success redirects to the account.
+    try {
+      await session.login(values);
+    } catch {
+      resetField('password');
+      resetField('confirmPassword');
+      setError('root', { message: 'Your account was created, but signing in failed. Please log in to continue.' });
+    }
   });
 
   return (
@@ -39,7 +62,7 @@ export default function RegisterPage() {
           placeholder="Repeat your password" autoComplete="new-password" error={errors.confirmPassword?.message}
         />
       </AccountForm>
-      <p className="account-alternate">Already have an account? <Link to="/login">Log in</Link></p>
+      <p className="account-alternate">Already have an account? <Link to="/login" state={location.state}>Log in</Link></p>
     </AuthSplit>
   );
 }

@@ -4,6 +4,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import type { AuthState } from '../../auth';
 import { PageStatus } from '../PageStatus';
 import { PitchLogo } from '../PitchLogo';
+import { returnPath } from '../returnPath';
 import './account.css';
 
 export function AccountLayout() {
@@ -36,9 +37,10 @@ export function AccountLayout() {
 }
 
 export function GuestAccountRoutes({ auth, accountPath }: { auth: AuthState; accountPath: string }) {
+  const location = useLocation();
   if (auth.status === 'loading') {
     return <PageStatus title="Checking access" message="Checking your account status…" loading />;
   }
-  if (auth.status === 'authenticated') return <Navigate to={accountPath} replace />;
+  if (auth.status === 'authenticated') return <Navigate to={returnPath(location.state) ?? accountPath} replace />;
   return <Outlet />;
 }

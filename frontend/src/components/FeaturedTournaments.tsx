@@ -16,11 +16,12 @@ const filters: readonly { value: Filter; label: string }[] = [
 
 type FeaturedTournamentsProps = {
   tournaments: readonly FeaturedTournament[];
+  state: 'loading' | 'error' | 'ready';
   destinations: HomeDestinations;
   onUnavailable: ShowNotice;
 };
 
-export function FeaturedTournaments({ tournaments, destinations, onUnavailable }: FeaturedTournamentsProps) {
+export function FeaturedTournaments({ tournaments, state, destinations, onUnavailable }: FeaturedTournamentsProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const visibleTournaments = filter === 'all' ? tournaments : tournaments.filter(({ status }) => status === filter);
 
@@ -34,7 +35,7 @@ export function FeaturedTournaments({ tournaments, destinations, onUnavailable }
           </div>
           <HomeAction
             className="text-link"
-            action={target(destinations.tournamentDirectory, 'The tournament directory is not connected yet. You can browse the featured tournaments here.')}
+            action={target(destinations.tournamentDirectory, 'The tournament directory is not connected yet. You can browse the latest tournaments here.')}
             onUnavailable={onUnavailable}
           >
             View all tournaments <span aria-hidden="true">↗</span>
@@ -46,10 +47,16 @@ export function FeaturedTournaments({ tournaments, destinations, onUnavailable }
           ))}
         </div>
         <p className="visually-hidden" aria-live="polite">
-          {visibleTournaments.length} sample {visibleTournaments.length === 1 ? 'tournament' : 'tournaments'} available.
+          {state === 'ready' && `${visibleTournaments.length} ${visibleTournaments.length === 1 ? 'tournament' : 'tournaments'} available.`}
         </p>
-        {visibleTournaments.length > 0 ? (
-          <ul className="tournament-grid" role="list" aria-label="Sample tournaments">
+        {state === 'loading' ? (
+          <p className="tournament-empty" role="status">Loading tournaments…</p>
+        ) : state === 'error' ? (
+          <p className="tournament-empty">Tournaments could not be loaded right now. Please try again later.</p>
+        ) : tournaments.length === 0 ? (
+          <p className="tournament-empty">No tournaments have been published yet. Check back soon.</p>
+        ) : visibleTournaments.length > 0 ? (
+          <ul className="tournament-grid" role="list" aria-label="Tournaments">
             {visibleTournaments.map((tournament) => (
               <li key={tournament.id}>
                 <TournamentCard

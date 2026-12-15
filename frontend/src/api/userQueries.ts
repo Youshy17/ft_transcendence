@@ -1,0 +1,283 @@
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../session/sessionContext';
+import { profileKey } from './accountQueries';
+import type { ProfileResult } from './accountQueries';
+import { dataOf, queryString, useAccountId } from './queryHelpers';
+import { ApiError } from './request';
+import type {
+  BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerProfile, PublicUser, Relationship,
+  UpdatePlayerProfile, UpdateUser, UserProfile,
+} from './userTypes';
+
+const playerKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users', 'players', 'me'] as const;
+const usersKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users'] as const;
+const friendsKey = (accountId: string | null) => [...usersKey(accountId), 'friends'] as const;
+
+export type PlayerResult = { status: 'ready'; player: PlayerProfile } | { status: 'missing' };
+
+export function usePlayerProfile() {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: playerKey(accountId),
+    enabled: accountId !== null,
+    queryFn: async ({ signal }): Promise<PlayerResult> => {
+      try {
+        return { status: 'ready', player: dataOf(await request<PlayerProfile>('/api/users/players/me', { signal })) };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return { status: 'missing' };
+        throw error;
+      }
+    },
+  });
+}
+
+// Creates the player profile, or updates it when one exists.
+export function useSavePlayerProfile(exists: boolean) {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async (body: CreatePlayerProfile | UpdatePlayerProfile) => dataOf(await request<PlayerProfile, typeof body>(
+      '/api/users/players/me', { method: exists ? 'PATCH' : 'POST', body },
+    )),
+    onSuccess: (player) => queryClient.setQueryData(playerKey(accountId), (): PlayerResult => ({ status: 'ready', player })),
+  });
+}
+
+export function useDeletePlayerProfile() {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: () => request('/api/users/players/me', { method: 'DELETE' }),
+    onSuccess: () => queryClient.setQueryData(playerKey(accountId), (): PlayerResult => ({ status: 'missing' })),
+  });
+}
+
+export function useUpdateMe() {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: UpdateUser) => dataOf(await request<UserProfile, UpdateUser>('/api/users/me', { method: 'PATCH', body })),
+    onSuccess: (profile) => queryClient.setQueryData(profileKey(profile.id), (): ProfileResult => ({ status: 'ready', profile })),
+  });
+}
+
+// Soft-deletes the profile. The same account can create it again through onboarding.
+export function useDeleteMe() {
+  const { request } = useSession();
+  return useMutation({ mutationFn: () => request('/api/users/me', { method: 'DELETE' }) });
+}
+
+// ---------- profile picture ----------
+
+export const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+// Without an upload, avatarUrl is user-service's default picture: show initials instead.
+export function customAvatar(url: string | null | undefined): string | undefined {
+  return url && !/\/avatars\/default\.[a-z]+$/i.test(url) ? url : undefined;
+}
+
+function useAvatarChange<TArg>(send: (arg: TArg) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: send,
+    // the profile answer carries the new avatarUrl; public copies of my profile are read again too
+    onSuccess: () => Promise.all([
+      accountId && queryClient.invalidateQueries({ queryKey: profileKey(accountId) }),
+      queryClient.invalidateQueries({ queryKey: [...usersKey(accountId), 'public'] }),
+    ]),
+  });
+}
+
+// png, jpeg or webp, at most 2 MB; the service reads the type from the bytes
+export function useUploadAvatar() {
+  const { request } = useSession();
+  return useAvatarChange(async (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{ avatarUrl: string }, FormData>('/api/users/me/avatar', { method: 'PUT', body });
+  });
+}
+
+export function useRemoveAvatar() {
+  const { request } = useSession();
+  return useAvatarChange(() => request('/api/users/me/avatar', { method: 'DELETE' }));
+}
+
+// ---------- other people ----------
+
+const MAX_IDS = 50;
+
+// Public profiles by id (team members, request senders), 50 per request.
+// Missing or deleted users resolve to null; undefined while loading.
+export function usePublicUsers(ids: readonly string[]) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  const unique = [...new Set(ids)].sort();
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += MAX_IDS) chunks.push(unique.slice(i, i + MAX_IDS));
+
+  return useQueries({
+    queries: chunks.map((chunk) => ({
+      queryKey: [...usersKey(accountId), 'public', chunk.join(',')],
+      enabled: accountId !== null,
+      staleTime: 5 * 60_000,
+      // nginx forwards /api/users/ (with the slash) to user-service; /api/users alone is not routed.
+      queryFn: async ({ signal }: { signal: AbortSignal }) => dataOf(await request<Paginated<PublicUser>>(
+        `/api/users/${queryString({ ids: chunk.join(','), limit: MAX_IDS })}`,
+        { signal },
+      )).items,
+    })),
+    combine: (results) => {
+      const byId = new Map<string, PublicUser | null | undefined>();
+      chunks.forEach((chunk, index) => {
+        const found = results[index]?.data;
+        for (const id of chunk) byId.set(id, found ? found.find((user) => user.id === id) ?? null : undefined);
+      });
+      return byId;
+    },
+  });
+}
+
+export function useUserSearch(term: string) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  const search = term.trim();
+  return useQuery({
+    queryKey: [...usersKey(accountId), 'search', search],
+    enabled: accountId !== null && search.length >= 2,
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => dataOf(await request<Paginated<PublicUser>>(
+      `/api/users/${queryString({ search, limit: 8 })}`,
+      { signal },
+    )),
+  });
+}
+
+export function publicName(user: PublicUser | null | undefined, fallback = 'Unknown player'): string {
+  if (!user) return fallback;
+  return `${user.firstName} ${user.lastName}`.trim() || user.username;
+}
+
+// ---------- friends and blocks ----------
+
+function usePaged<T>(path: '/api/users/friends' | '/api/users/friends/requests/incoming' | '/api/users/friends/requests/outgoing' | '/api/users/friends/blocks', part: string) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: [...friendsKey(accountId), part],
+    enabled: accountId !== null,
+    queryFn: async ({ signal }) => dataOf(await request<Paginated<T>>(`${path}${queryString({ limit: 50 })}`, { signal })),
+  });
+}
+
+export const useFriends = () => usePaged<Friend>('/api/users/friends', 'list');
+export const useIncomingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/incoming', 'incoming');
+export const useOutgoingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/outgoing', 'outgoing');
+export const useBlockedUsers = () => usePaged<BlockedUser>('/api/users/friends/blocks', 'blocks');
+
+export function useRelationship(userId: string) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: [...friendsKey(accountId), 'relationship', userId],
+    enabled: accountId !== null && userId !== accountId,
+    queryFn: async ({ signal }) => dataOf(await request<Relationship>(`/api/users/friends/relationship/${userId}`, { signal })),
+  });
+}
+
+export type FriendAction =
+  | { kind: 'send'; userId: string }
+  | { kind: 'accept' | 'reject' | 'reopen' | 'cancel'; requestId: string }
+  | { kind: 'unfriend' | 'block' | 'unblock'; userId: string };
+
+export function useFriendAction() {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: (action: FriendAction) => {
+      switch (action.kind) {
+        case 'send':
+          return request<FriendRequest, { addresseeId: string }>('/api/users/friends/requests', { method: 'POST', body: { addresseeId: action.userId } });
+        case 'accept':
+        case 'reject':
+        case 'reopen':
+          return request(`/api/users/friends/requests/${action.requestId}/${action.kind}`, { method: 'PATCH' });
+        case 'cancel':
+          return request(`/api/users/friends/requests/${action.requestId}`, { method: 'DELETE' });
+        case 'unfriend':
+          return request(`/api/users/friends/${action.userId}`, { method: 'DELETE' });
+        case 'block':
+          return request(`/api/users/friends/blocks/${action.userId}`, { method: 'POST' });
+        case 'unblock':
+          return request(`/api/users/friends/blocks/${action.userId}`, { method: 'DELETE' });
+      }
+    },
+    // every list and relationship can change: read them again
+    onSettled: () => queryClient.invalidateQueries({ queryKey: friendsKey(accountId) }),
+  });
+}
+
+// ---------- administration ----------
+
+export type UserListStatus = 'active' | 'deleted';
+export type AdminUserFilters = { search?: string; status: UserListStatus; page: number };
+// auth-service's view of an account
+export type AuthAccount = { id: string; email: string; role: 'admin' | 'player' | 'organizer'; createdAt: string };
+
+export function useAdminUsers(filters: AdminUserFilters) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: [...usersKey(accountId), 'admin', filters],
+    enabled: accountId !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => dataOf(await request<Paginated<PublicUser>>(
+      `/api/users/${queryString({ ...filters, limit: 20, sort: 'createdAt', order: 'desc' })}`,
+      { signal },
+    )),
+  });
+}
+
+// email and role of the listed accounts (auth-service, admins only)
+export function useAuthAccounts(ids: readonly string[]) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  const list = [...new Set(ids)].sort().slice(0, MAX_IDS);
+  return useQuery({
+    queryKey: [...usersKey(accountId), 'admin', 'accounts', list.join(',')],
+    enabled: accountId !== null && list.length > 0,
+    queryFn: async ({ signal }) => {
+      const { items } = dataOf(await request<{ items: AuthAccount[] }>(`/api/auth/users${queryString({ ids: list.join(',') })}`, { signal }));
+      return new Map(items.map((account) => [account.id, account]));
+    },
+  });
+}
+
+export type AdminUserAction =
+  | { kind: 'disable' | 'restore'; userId: string }
+  | { kind: 'role'; userId: string; role: AuthAccount['role'] };
+
+export function useAdminUserAction() {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: (action: AdminUserAction) => {
+      switch (action.kind) {
+        case 'disable':
+          return request(`/api/users/${action.userId}`, { method: 'DELETE' });
+        case 'restore':
+          return request(`/api/users/${action.userId}/restore`, { method: 'PATCH' });
+        case 'role':
+          return request<unknown, { role: AuthAccount['role'] }>(`/api/auth/users/${action.userId}/role`, { method: 'POST', body: { role: action.role } });
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [...usersKey(accountId), 'admin'] }),
+  });
+}

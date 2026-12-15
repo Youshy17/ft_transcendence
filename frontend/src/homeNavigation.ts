@@ -2,7 +2,7 @@
 export type Viewer =
   | { kind: 'guest' }
   | { kind: 'loading' }
-  | { kind: 'registered' | 'admin'; displayName: string };
+  | { kind: 'registered' | 'admin'; displayName: string; canOrganize: boolean };
 
 // The homepage accepts destinations once the team confirms their routes.
 export type HomeDestinations = {
@@ -26,14 +26,18 @@ export function target(href: string | undefined, message: string): ActionTarget 
   return href ? { href } : { message };
 }
 
+export const ORGANIZER_INVITE = 'PITCH administrators run the tournaments: contact one if you want to organize. '
+  + 'Meanwhile, join a tournament with your team or build your own.';
+
+// Only admins create tournaments.
 export function organizeTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
   if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
-  if (viewer.kind === 'guest') {
-    return target(
-      destinations.signUp ?? destinations.login,
-      'Log in or sign up to organize a tournament. Account pages are not connected yet.',
-    );
-  }
-
+  if (viewer.kind === 'guest' || !viewer.canOrganize) return { message: ORGANIZER_INVITE };
   return target(destinations.createTournament, 'Tournament creation is not connected yet.');
+}
+
+// Joining with a team or building one happens on a tournament's page. Guests log in first, then come back.
+export function joinTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
+  if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
+  return target(destinations.tournamentDirectory ?? destinations.login, 'Tournaments are not connected yet.');
 }

@@ -1,20 +1,46 @@
-import { lazy } from 'react';
-import { Route, Routes } from 'react-router';
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
 import { viewerFor } from './auth';
 import type { AuthState } from './auth';
 import { AccountLayout, GuestAccountRoutes } from './components/account/AccountLayout';
 import { PageStatus } from './components/PageStatus';
 import { RequireAccess } from './components/RequireAccess';
+import { RequireProfile } from './components/RequireProfile';
+import { CREATE_TOURNAMENT_PATH } from './components/returnPath';
 import { SiteLayout } from './components/SiteLayout';
 import { HomePage } from './pages/HomePage';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ProfileOnboardingPage = lazy(() => import('./pages/ProfileOnboardingPage'));
+const WorkspaceLayout = lazy(() => import('./pages/workspace/WorkspaceLayout'));
+const AccountDashboardPage = lazy(() => import('./pages/AccountDashboardPage'));
+const TournamentsPage = lazy(() => import('./pages/workspace/TournamentsPage'));
+const TournamentDetailPage = lazy(() => import('./pages/workspace/TournamentDetailPage'));
+const CreateTournamentPage = lazy(() => import('./pages/workspace/CreateTournamentPage'));
+const OrganizerPage = lazy(() => import('./pages/workspace/OrganizerPage'));
+const MyTeamsPage = lazy(() => import('./pages/workspace/MyTeamsPage'));
+const TeamPage = lazy(() => import('./pages/workspace/TeamPage'));
+const PlayerProfilePage = lazy(() => import('./pages/workspace/PlayerProfilePage'));
+const SettingsPage = lazy(() => import('./pages/workspace/SettingsPage'));
+const FriendsPage = lazy(() => import('./pages/workspace/FriendsPage'));
+const AdminUsersPage = lazy(() => import('./pages/workspace/AdminUsersPage'));
 
-const destinations = { login: '/login', signUp: '/register', account: '/account', adminDashboard: '/admin' };
+const destinations = {
+  login: '/login',
+  signUp: '/register',
+  account: '/account',
+  adminDashboard: '/account/admin/users',
+  myTournaments: '/account/teams',
+  tournamentDirectory: '/account/tournaments',
+  tournamentDetails: (id: string) => `/account/tournaments/${id}`,
+  createTournament: CREATE_TOURNAMENT_PATH,
+};
+const onboardingPath = '/account/onboarding';
 
-export default function App({ auth = { status: 'guest' } }: { auth?: AuthState }) {
+type AppProps = { auth?: AuthState; onLogout?: () => void };
+
+export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) {
   return (
     <Routes>
       <Route element={<AccountLayout />}>
@@ -23,16 +49,41 @@ export default function App({ auth = { status: 'guest' } }: { auth?: AuthState }
           <Route path={destinations.signUp} element={<RegisterPage />} />
         </Route>
         <Route element={<RequireAccess auth={auth} signInPath={destinations.login} />}>
-          <Route path="/account/onboarding" element={<ProfileOnboardingPage />} />
+          <Route element={<RequireProfile expect="missing" redirectTo={destinations.account} />}>
+            <Route path={onboardingPath} element={<ProfileOnboardingPage />} />
+          </Route>
         </Route>
       </Route>
-      <Route element={<SiteLayout viewer={viewerFor(auth)} destinations={destinations} />}>
-        <Route index element={<HomePage />} />
-        <Route element={<RequireAccess auth={auth} signInPath={destinations.login} />}>
-          <Route path={destinations.account} element={<PageStatus title="My account" message="Account pages will be available in a later milestone." />} />
-          <Route element={<RequireAccess auth={auth} signInPath={destinations.login} adminOnly />}>
-            <Route path={destinations.adminDashboard} element={<PageStatus title="Admin dashboard" message="Administrator tools will be available in a later milestone." />} />
+      <Route element={<RequireAccess auth={auth} signInPath={destinations.login} />}>
+        <Route element={<RequireProfile expect="ready" redirectTo={onboardingPath} />}>
+          <Route
+            path={destinations.account}
+            element={(
+              <Suspense fallback={<PageStatus title="Loading" message="Loading your dashboard…" loading />}>
+                <WorkspaceLayout />
+              </Suspense>
+            )}
+          >
+            <Route index element={<AccountDashboardPage />} />
+            <Route path="tournaments" element={<TournamentsPage />} />
+            <Route path="tournaments/new" element={<CreateTournamentPage />} />
+            <Route path="tournaments/:tournamentId" element={<TournamentDetailPage />} />
+            <Route path="organizing" element={<OrganizerPage />} />
+            <Route path="teams" element={<MyTeamsPage />} />
+            <Route path="teams/:teamId" element={<TeamPage />} />
+            <Route path="player" element={<PlayerProfilePage />} />
+            <Route path="friends" element={<FriendsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="admin/users" element={<AdminUsersPage />} />
+            <Route path="*" element={<PageStatus title="Page not found" message="This page is unavailable." />} />
           </Route>
+        </Route>
+      </Route>
+      <Route element={<SiteLayout viewer={viewerFor(auth)} destinations={destinations} onLogout={onLogout} />}>
+        <Route index element={<HomePage />} />
+        <Route element={<RequireAccess auth={auth} signInPath={destinations.login} adminOnly />}>
+          {/* older links: the admin tools live in the dashboard */}
+          <Route path="/admin" element={<Navigate to={destinations.adminDashboard} replace />} />
         </Route>
         <Route path="*" element={<PageStatus title="Page not found" message="This page is unavailable." />} />
       </Route>

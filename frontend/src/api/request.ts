@@ -1,4 +1,4 @@
-type ApiPath = `/api/${string}`;
+export type ApiPath = `/api/${string}`;
 type ApiErrorKind = 'network' | 'unauthorized' | 'http' | 'invalid-response';
 
 export class ApiError extends Error {
@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-type RequestOptions<TBody> = {
+export type RequestOptions<TBody> = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: TBody;
   accessToken?: string;
@@ -44,14 +44,16 @@ export async function requestJson<T = unknown, TBody = never>(
 
   const headers = new Headers({ Accept: 'application/json' });
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
-  const jsonBody = body === undefined ? undefined : JSON.stringify(body);
+  // FormData (file uploads) sets its own multipart Content-Type with the boundary.
+  const form = body instanceof FormData ? body : undefined;
+  if (body !== undefined && !form) headers.set('Content-Type', 'application/json');
+  const sentBody = form ?? (body === undefined ? undefined : JSON.stringify(body));
 
   let response: Response;
   let text: string;
   try {
     // The gateway can generate redirects without the correct public port. Use canonical API paths.
-    response = await fetch(url.pathname + url.search, { method, headers, body: jsonBody, signal, redirect: 'error' });
+    response = await fetch(url.pathname + url.search, { method, headers, body: sentBody, signal, redirect: 'error' });
     text = await response.text();
   } catch (error) {
     if (signal?.aborted) throw error;

@@ -1,0 +1,36 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { customAvatar, publicName } from '../../api/userQueries';
+import type { PublicUser } from '../../api/userTypes';
+import { initialsFor } from './dashboardModel';
+
+export function PersonAvatar({ user }: { user: PublicUser | null | undefined }) {
+  const [failed, setFailed] = useState(false);
+  const picture = customAvatar(user?.avatarUrl);
+  return (
+    <span className="workspace-profile-avatar" aria-hidden="true">
+      {picture && !failed ? <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} /> : initialsFor(publicName(user, '?'))}
+    </span>
+  );
+}
+
+// One person in a list: picture, name, @username and a line of details, with actions on the right.
+export function PersonRow({ user, fallback = 'Unknown player', details, actions }: {
+  user: PublicUser | null | undefined;
+  fallback?: string;
+  details?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <li className="workspace-list-row workspace-list-row--wrap">
+      <div className="workspace-person">
+        <PersonAvatar user={user} />
+        <div className="workspace-list-copy">
+          <strong>{publicName(user, fallback)}</strong>
+          <span>{user ? `@${user.username}` : 'Profile unavailable'}{details ? <> · {details}</> : null}</span>
+        </div>
+      </div>
+      {actions && <div className="workspace-row-actions">{actions}</div>}
+    </li>
+  );
+}

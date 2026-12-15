@@ -3,16 +3,38 @@ import { ArrowRight, Check, UserRound } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { AccountField, AccountInput } from '../components/account/AccountField';
 import { AccountForm } from '../components/account/AccountForm';
+import { useCreateProfile, useRefreshProfile } from '../api/accountQueries';
+import { apiErrorMessages, apiStatus, describeApiError } from '../api/errors';
 import { profileSchema } from './accountSchemas';
 
 export default function ProfileOnboardingPage() {
+  const createProfile = useCreateProfile();
+  const refreshProfile = useRefreshProfile();
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(profileSchema),
-    defaultValues: { avatar: '', firstName: '', lastName: '', username: '', dateOfBirth: '', nationality: '', bio: '' },
+    defaultValues: { firstName: '', lastName: '', username: '', dateOfBirth: '', nationality: '', bio: '' },
   });
 
-  const submit = handleSubmit(() => {
-    setError('root', { message: 'Profile setup is currently unavailable. Please try again later.' });
+  // On success the profile is cached and the onboarding guard opens the dashboard.
+  const submit = handleSubmit(async (values) => {
+    try {
+      await createProfile.mutateAsync(values);
+    } catch (error) {
+      const status = apiStatus(error);
+      const messages = apiErrorMessages(error);
+      if (status === 409 && messages.some((message) => /username/i.test(message))) {
+        setError('username', { message: 'This username is already taken. Choose another one.' });
+      } else if (status === 409) {
+        // The profile already exists (for example, created in another tab): reload it.
+        await refreshProfile();
+      } else if (status === 403) {
+        setError('root', { message: 'Your account was disabled by an administrator.' });
+      } else if (status === 400) {
+        setError('root', { message: messages.length ? `Check your details: ${messages.join(' ')}` : 'Check your details and try again.' });
+      } else {
+        setError('root', { message: describeApiError(error, 'Your profile could not be saved. Please try again.') });
+      }
+    }
   });
 
   return (
@@ -30,10 +52,7 @@ export default function ProfileOnboardingPage() {
         <AccountForm actionLabel="Complete profile" pending={isSubmitting} error={errors.root?.message} onSubmit={submit}>
           <div className="account-avatar-row">
             <span className="account-avatar"><UserRound size={30} aria-hidden="true" /></span>
-            <AccountInput
-              {...register('avatar')} id="profile-avatar" label="Profile picture URL" type="url" optional
-              placeholder="https://…" autoComplete="url" error={errors.avatar?.message}
-            />
+            <p className="account-avatar-note">You can add a profile picture in Settings once your profile is ready.</p>
           </div>
           <div className="account-pair">
             <AccountInput

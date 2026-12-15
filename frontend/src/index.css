@@ -441,6 +441,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .call-to-action h2 span { display: block; }
 .call-to-action p { max-width: 450px; margin: 16px auto 24px; color: #e5eee1; line-height: 1.7; }
+.call-to-action .call-to-action-note { margin: 22px auto 0; font-size: 0.875rem; }
+.call-to-action-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lime);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.call-to-action-link:hover { color: var(--lime-hover); }
 .button--raised { box-shadow: 0 3px 0 #122d1d; }
 .button--raised:hover { box-shadow: 0 5px 0 #122d1d; }
 .button--raised:active { transform: translateY(2px); box-shadow: 0 1px 0 #122d1d; }

@@ -8,7 +8,7 @@ type AudiencePanel = { title: string; description: string; photo: string; label:
 
 const organizers: AudiencePanel = {
   title: 'For organizers.',
-  description: 'Bring teams together. Build competitions and take control of every matchday.',
+  description: 'Run competitions on PITCH. Tournaments are set up by PITCH administrators: get in touch to organize one.',
   photo: organizersPhoto,
   label: 'Organize an event',
 };

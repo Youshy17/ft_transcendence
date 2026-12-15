@@ -9,9 +9,10 @@ type NavbarProps = {
   destinations: HomeDestinations;
   onUnavailable: ShowNotice;
   onHome: boolean;
+  onLogout?: () => void;
 };
 
-export function Navbar({ viewer, destinations, onUnavailable, onHome }: NavbarProps) {
+export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const firstMenuLink = useRef<HTMLAnchorElement>(null);
@@ -80,17 +81,23 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome }: NavbarPr
               </HomeAction>
             </>
           ) : (
-            <HomeAction
-              action={target(destinations.account, 'The account page is not connected yet.')}
-              className="nav-profile"
-              label="My account"
-              onUnavailable={onUnavailable}
-              onActivate={closeMenu}
-            >
-              <span className="nav-avatar" aria-hidden="true">{viewer.displayName.charAt(0).toUpperCase()}</span>
-              <span className="nav-profile-label">My account</span>
-              <span aria-hidden="true">⌄</span>
-            </HomeAction>
+            <>
+              <HomeAction
+                action={target(destinations.account, 'The account page is not connected yet.')}
+                className="nav-profile"
+                label="My account"
+                onUnavailable={onUnavailable}
+                onActivate={closeMenu}
+              >
+                <span className="nav-avatar" aria-hidden="true">{viewer.displayName.charAt(0).toUpperCase()}</span>
+                <span className="nav-profile-label">My account</span>
+              </HomeAction>
+              {onLogout && (
+                <button type="button" className="nav-login" onClick={() => { closeMenu(); onLogout(); }}>
+                  Log out
+                </button>
+              )}
+            </>
           )}
           <button
             type="button"

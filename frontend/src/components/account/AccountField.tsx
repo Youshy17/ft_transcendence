@@ -48,13 +48,21 @@ function PasswordInput(props: InputProps) {
   );
 }
 
-export function AccountInput({ id, label, optional, hint, error, revealPassword, ...props }:
-  InputProps & FieldDetails & { revealPassword?: boolean }) {
+// `unit` shows a short suffix such as "cm" inside the field; say the unit in the hint too for screen readers.
+export function AccountInput({ id, label, optional, hint, error, revealPassword, unit, ...props }:
+  InputProps & FieldDetails & { revealPassword?: boolean; unit?: string }) {
   return (
     <AccountField id={id} label={label} optional={optional} hint={hint} error={error}>
-      {(attributes) => revealPassword
-        ? <PasswordInput {...props} {...attributes} />
-        : <input {...props} {...attributes} />}
+      {(attributes) => {
+        if (revealPassword) return <PasswordInput {...props} {...attributes} />;
+        if (!unit) return <input {...props} {...attributes} />;
+        return (
+          <div className="account-unit">
+            <input {...props} {...attributes} />
+            <span aria-hidden="true">{unit}</span>
+          </div>
+        );
+      }}
     </AccountField>
   );
 }

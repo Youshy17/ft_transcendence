@@ -16,6 +16,11 @@ async function initialize() {
   // Development bootstrap: create/update the model tables at startup.
   // In production, replace this with explicit Sequelize migrations.
   await sequelize.sync();
+
+  // Accounts made before the roles became admin | player | organizer had 'user' or 'moderator':
+  // they become players. sync() does not change an existing column default, so set it here too.
+  await sequelize.query(`ALTER TABLE auth.users ALTER COLUMN role SET DEFAULT 'player'`);
+  await sequelize.query(`UPDATE auth.users SET role = 'player' WHERE role NOT IN ('admin', 'player', 'organizer')`);
 }
 
 async function check() {

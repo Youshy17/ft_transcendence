@@ -24,8 +24,10 @@ function generateAccessToken(user) {
     throw new TypeError('user id, email, and role are required to generate an access token');
   }
 
+  // `role` is what user-service and competition-service read; `roles` is what the frontend reads.
+  // Both carry the same one-item list.
   return jwt.sign(
-    { email: user.email, roles: [user.role] },
+    { email: user.email, role: [user.role], roles: [user.role] },
     privateKey,
     {
       algorithm: 'RS256',
