@@ -1,0 +1,52 @@
+# Operations: status page + scheduled database backups.
+# Merged into the main stack by `make up-all` / `make up-ops` (same network: ft-net).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  status-page:
+    build: ./infra/status-page
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      SERVICES: >-
+        nginx=http://nginx/healthz,
+        frontend=tcp://frontend:4200,
+        auth-service=http://auth-service:3001/health,
+        user-service=http://user-service:3002/health,
+        competition-service=http://competition-service:3003/health,
+        match-service=http://match-service:3004/health,
+        stats-service=http://stats-service:3005/health,
+        chat-service=http://chat-service:3006/health
+    ports:
+      - "127.0.0.1:8081:8080"
+    networks: [ft-net]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backup-cron:
+    build: ./infra/backup
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD}
+      BACKUP_CRON_SCHEDULE: ${BACKUP_CRON_SCHEDULE:-0 3 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - ./backups:/backups
+    networks: [ft-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep crond >/dev/null"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
