@@ -8,12 +8,13 @@ const db = require('./lib/db');
 const redis = require('./lib/redis');
 const rabbit = require('./lib/rabbit');
 const routes = require('./routes');
+const { errorBody, errorHandler } = require('./lib/errors');
 
 const SERVICE = process.env.SERVICE_NAME || 'unnamed-service';
 const PORT = Number(process.env.PORT || 3000);
 const PREFIX = process.env.ROUTE_PREFIX || '/api/unnamed';
 
-const logger = pino({ base: { service: SERVICE } });
+const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'] });
 const app = express();
 app.disable('x-powered-by');
 // nginx (on the private Docker network) terminates HTTPS: trust its X-Forwarded-Proto
@@ -70,12 +71,8 @@ app.get(`${PREFIX}/health`, health);
 app.use(PREFIX, routes);
 
 // ---- 404 + error handlers
-app.use((req, res) => res.status(404).json({ error: 'not_found', path: req.originalUrl }));
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, _next) => {
-  req.log.error({ err }, 'unhandled error');
-  res.status(500).json({ error: 'internal_error' });
-});
+app.use((req, res) => res.status(404).json(errorBody(404, 'not_found', 'Route not found.')));
+app.use(errorHandler);
 
 // ---- Start / stop
 let server;
@@ -102,6 +99,6 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 start().catch((err) => {
-  logger.error({ err }, 'failed to start service');
+  logger.error({ name: err.name, message: err.message }, 'failed to start service');
   process.exit(1);
 });

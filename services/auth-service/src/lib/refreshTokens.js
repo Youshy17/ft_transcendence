@@ -1,39 +1,108 @@
 'use strict';
-
-const crypto = require('crypto');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const redis = require('./redis');
-
-// A refresh token is a random secret kept by the browser in an HttpOnly cookie.
-// Redis only stores its SHA-256 hash, so a Redis dump cannot be replayed.
-const TTL_SECONDS = Number(process.env.REFRESH_TOKEN_TTL_SECONDS) || 7 * 24 * 60 * 60;
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
-
-function keyFor(token) {
-  return `auth:refresh:${crypto.createHash('sha256').update(token).digest('hex')}`;
+const { AppError, dependency } = require('./errors');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ttlRaw = process.env.REFRESH_TOKEN_TTL || (process.env.REFRESH_TOKEN_TTL_SECONDS ? `${process.env.REFRESH_TOKEN_TTL_SECONDS}s` : '7d');
+const m = /^(\d+)([smhd]?)$/.exec(ttlRaw);
+const TTL_SECONDS = m ? Number(m[1])*({'':1,s:1,m:60,h:3600,d:86400}[m[2]]) : 0;
+if (!Number.isSafeInteger(TTL_SECONDS)||TTL_SECONDS<=0) throw Error('Invalid REFRESH_TOKEN_TTL');
+const GRACE = 10000;
+// Deterministic successor: the same previous cookie produces the same next secret,
+// so concurrent responses cannot overwrite each other with different cookies.
+// Separate optional key; otherwise domain-separated HMAC key derived from RSA private PEM.
+function keyForPurpose(purpose) {
+  const key = process.env.AUTH_STATE_SECRET || fs.readFileSync(process.env.JWT_PRIVATE_KEY_PATH);
+  return crypto.createHmac('sha256',key).update(`ft-auth:${purpose}:v1`).digest();
 }
-
-function requireStore() {
-  if (!redis.enabled) throw new Error('REDIS_URL is not set: refresh tokens need Redis');
-}
-
-async function issue(userId) {
-  requireStore();
-  const token = crypto.randomBytes(32).toString('base64url');
-  await redis.client.set(keyFor(token), userId, 'EX', TTL_SECONDS);
+const hash=token=>crypto.createHash('sha256').update(token).digest('hex');
+function parse(token) { if(typeof token!=='string')return null; const [id,secret,...rest]=token.split('.');return !rest.length&&UUID.test(id||'')&&/^[A-Za-z0-9_-]{43}$/.test(secret||'') ? {id:id.toLowerCase(),token} : null; }
+const session=(u,s)=>`auth:session:${u}:${s}`;
+const index=u=>`auth:sessions:${u}`;
+const lookup=s=>`auth:session-owner:${s}`;
+function invalidRefresh(){return new AppError(401,'invalid_refresh_token','Invalid refresh token.');}
+async function call(fn) { if(!redis.client) throw dependency('redis');try{return await fn(redis.client);}catch(e){if(e instanceof AppError)throw e;throw dependency('redis');} }
+const CREATE=`
+redis.call('HSET',KEYS[1],'refreshTokenHash',ARGV[1],'previousHash','','rotatedAt','0','userAgent',ARGV[2],'ip',ARGV[3],'createdAt',ARGV[4])
+redis.call('EXPIRE',KEYS[1],ARGV[5]); redis.call('SET',KEYS[2],ARGV[6],'EX',ARGV[5]);
+local ids=redis.call('SMEMBERS',KEYS[3]); for _,id in ipairs(ids) do if redis.call('EXISTS','auth:session:'..ARGV[6]..':'..id)==0 then redis.call('SREM',KEYS[3],id) end end
+redis.call('SADD',KEYS[3],ARGV[7]); redis.call('EXPIRE',KEYS[3],ARGV[5]); return 1`;
+const ROTATE=`
+local owner=redis.call('GET',KEYS[2]); if owner~=ARGV[5] then return 'invalid' end
+local current=redis.call('HGET',KEYS[1],'refreshTokenHash'); if not current then return 'invalid' end
+local time=redis.call('TIME'); local now=tonumber(time[1])*1000+math.floor(tonumber(time[2])/1000)
+local previous=redis.call('HGET',KEYS[1],'previousHash'); local rotated=tonumber(redis.call('HGET',KEYS[1],'rotatedAt') or '0')
+if current==ARGV[1] then
+  redis.call('HSET',KEYS[1],'used:'..current,'1','previousHash',current,'refreshTokenHash',ARGV[2],'rotatedAt',now)
+elseif previous==ARGV[1] and now-rotated<=tonumber(ARGV[3]) and current==ARGV[2] then
+  -- Retry returns the exact same successor, rather than rotating it again.
+else
+  if redis.call('HEXISTS',KEYS[1],'used:'..ARGV[1])==1 then
+    for _,id in ipairs(redis.call('SMEMBERS',KEYS[3])) do redis.call('DEL','auth:session:'..owner..':'..id,'auth:session-owner:'..id) end
+    redis.call('DEL',KEYS[3]); return 'replay'
+  end
+  return 'invalid'
+end
+redis.call('EXPIRE',KEYS[1],ARGV[4]); redis.call('EXPIRE',KEYS[2],ARGV[4]); redis.call('EXPIRE',KEYS[3],ARGV[4]); return 'ok'`;
+const REVOKE=`
+local owner=redis.call('GET',KEYS[2]); if owner~=ARGV[1] then return 0 end
+local current=redis.call('HGET',KEYS[1],'refreshTokenHash'); local previous=redis.call('HGET',KEYS[1],'previousHash');
+local time=redis.call('TIME');local now=tonumber(time[1])*1000+math.floor(tonumber(time[2])/1000)
+if current~=ARGV[2] and not (previous==ARGV[2] and now-tonumber(redis.call('HGET',KEYS[1],'rotatedAt') or '0')<=10000) then return 0 end
+redis.call('DEL',KEYS[1],KEYS[2]);redis.call('SREM',KEYS[3],ARGV[3]);return 1`;
+const REVOKE_ALL=`
+local keep=''; if ARGV[2]~='' then
+local k='auth:session:'..ARGV[1]..':'..ARGV[2];local current=redis.call('HGET',k,'refreshTokenHash');local prev=redis.call('HGET',k,'previousHash');local t=redis.call('TIME');local now=tonumber(t[1])*1000+math.floor(tonumber(t[2])/1000)
+if current==ARGV[3] or (prev==ARGV[3] and now-tonumber(redis.call('HGET',k,'rotatedAt') or '0')<=10000) then keep=ARGV[2] end end
+for _,id in ipairs(redis.call('SMEMBERS',KEYS[1])) do if id~=keep then redis.call('DEL','auth:session:'..ARGV[1]..':'..id,'auth:session-owner:'..id);redis.call('SREM',KEYS[1],id) end end
+if keep=='' then redis.call('DEL',KEYS[1]) end;return 1`;
+async function issue(userId, meta = {}) {
+  const id = crypto.randomUUID();
+  const token = `${id}.${crypto.randomBytes(32).toString('base64url')}`;
+  await call((client) => client.eval(CREATE, 3, session(userId, id), lookup(id), index(userId),
+    hash(token), String(meta.userAgent || '').slice(0, 512), String(meta.ip || '').slice(0, 128),
+    new Date().toISOString(), TTL_SECONDS, userId, id));
   return token;
 }
 
-// One use only: the token is deleted as it is read (rotation).
-async function consume(token) {
-  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null;
-  requireStore();
-  return redis.client.getdel(keyFor(token));
+async function ownerOf(token) {
+  const parsed = parse(token);
+  if (!parsed) throw invalidRefresh();
+  const userId = await call((client) => client.get(lookup(parsed.id)));
+  if (!userId) throw invalidRefresh();
+  return userId;
+}
+
+async function refreshSession(userId, token) {
+  const parsed = parse(token);
+  if (!parsed) throw invalidRefresh();
+  const secret = crypto.createHmac('sha256', keyForPurpose('rotation')).update(token).digest('base64url');
+  const next = `${parsed.id}.${secret}`;
+  const result = await call((client) => client.eval(ROTATE, 3, session(userId, parsed.id), lookup(parsed.id),
+    index(userId), hash(token), hash(next), GRACE, TTL_SECONDS, userId));
+  if (result !== 'ok') throw invalidRefresh();
+  return next;
 }
 
 async function revoke(token) {
-  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return;
-  requireStore();
-  await redis.client.del(keyFor(token));
+  const parsed = parse(token);
+  if (!parsed) return;
+  const userId = await call((client) => client.get(lookup(parsed.id)));
+  if (userId) {
+    await call((client) => client.eval(REVOKE, 3, session(userId, parsed.id), lookup(parsed.id),
+      index(userId), userId, hash(token), parsed.id));
+  }
 }
 
-module.exports = { TTL_SECONDS, issue, consume, revoke };
+async function revokeOtherSessions(userId, token) {
+  const parsed = parse(token);
+  await call((client) => client.eval(REVOKE_ALL, 1, index(userId), userId,
+    parsed?.id || '', parsed ? hash(token) : ''));
+}
+
+async function revokeAllSessions(userId) {
+  return revokeOtherSessions(userId);
+}
+
+module.exports = { TTL_SECONDS, issue, ownerOf, refreshSession, revoke, revokeOtherSessions, revokeAllSessions, keyForPurpose, invalidRefresh, call };

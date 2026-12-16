@@ -1,8 +1,9 @@
 'use strict';
 
 const { DataTypes, UniqueConstraintError } = require('sequelize');
-const { ROLES, DEFAULT_ROLE } = require('./roles');
+const { DEFAULT_ROLE, validRoles } = require('./roles');
 const { sequelize } = require('./db');
+const { AppError } = require('./errors');
 
 // An ORM model describes the table once. Sequelize uses this description to
 // generate SQL for create/find/update operations and validates values in JS.
@@ -16,19 +17,39 @@ const User = sequelize.define('User', {
     type: DataTypes.STRING(255),
     allowNull: false,
     unique: true,
+    set(value) { this.setDataValue('email', normalizeEmail(value)); },
   },
   passwordHash: {
     type: DataTypes.STRING(255),
-    allowNull: false,
+    allowNull: true,
     field: 'password_hash',
   },
   role: {
-    type: DataTypes.STRING(32),
+    type: DataTypes.ARRAY(DataTypes.TEXT),
     allowNull: false,
     defaultValue: DEFAULT_ROLE,
-    // admin | player | organizer. Every account starts as a player; an admin gives the others.
-    validate: { isIn: [ROLES] },
+    // admin | manager | player. Every account starts as a player.
+    validate: {
+      valid(value) {
+        if (!validRoles(value)) throw new Error('Invalid roles');
+      },
+    },
   },
+  googleId: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    unique: true,
+    field: 'google_id',
+  },
+  twoFactorEnabled: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+    field: 'two_factor_enabled',
+  },
+  disabledAt: { type: DataTypes.DATE, allowNull: true, field: 'disabled_at' },
+  lastLoginAt: { type: DataTypes.DATE, allowNull: true, field: 'last_login_at' },
+  updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: 'updated_at' },
   createdAt: {
     type: DataTypes.DATE,
     allowNull: false,
@@ -38,9 +59,14 @@ const User = sequelize.define('User', {
 }, {
   tableName: 'users',
   schema: 'auth',
-  timestamps: false,
+  timestamps: true,
   freezeTableName: true,
 });
+
+const ProcessedEvent = sequelize.define('ProcessedEvent', {
+  eventId: { type: DataTypes.UUID, primaryKey: true, field: 'event_id' },
+  processedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: 'processed_at' },
+}, { tableName: 'processed_events', schema: 'auth', timestamps: false });
 
 function normalizeEmail(email) {
   return email.trim().toLowerCase();
@@ -79,13 +105,36 @@ async function createUser({ email, passwordHash }) {
   }
 }
 
-async function setRole(id, role) {
-  const user = await findById(id);
-  if (!user) return null;
+async function setRole(id, role, actorId) {
+  if (id === actorId && !role.includes('admin')) {
+    throw new AppError(409, 'cannot_remove_own_admin', 'Cannot remove your own admin role.');
+  }
+  return sequelize.transaction(async (transaction) => {
+    const users = await User.findAll({
+      where: { id: [...new Set([id, actorId])] },
+      order: [['id', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const actor = users.find((user) => user.id === actorId);
+    if (!actor || actor.disabledAt || !actor.role.includes('admin')) {
+      throw new AppError(403, 'forbidden', 'Admin permission required.');
+    }
+    const user = users.find((user) => user.id === id);
+    if (!user) return null;
+    user.role = role;
+    await user.save({ transaction });
+    return user;
+  });
+}
 
-  user.role = role;
-  await user.save();
-  return user;
+async function withAccount(id, operation) {
+  return sequelize.transaction(async (transaction) => {
+    const user = await User.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!user) throw new AppError(404, 'user_not_found', 'Account not found.');
+    if (user.disabledAt) throw new AppError(403, 'account_disabled', 'Account is disabled.');
+    return operation(user, transaction);
+  });
 }
 
 module.exports = {
@@ -96,4 +145,6 @@ module.exports = {
   normalizeEmail,
   setRole,
   User,
+  ProcessedEvent,
+  withAccount,
 };

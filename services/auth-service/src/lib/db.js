@@ -1,6 +1,8 @@
 'use strict';
 
 const { Sequelize } = require('sequelize');
+const fs = require('fs');
+const path = require('path');
 
 // Sequelize is the ORM: it turns model operations into SQL and turns returned
 // database rows into JavaScript objects.
@@ -13,14 +15,18 @@ const sequelize = new Sequelize(process.env.DATABASE_URL, {
 async function initialize() {
   await sequelize.authenticate();
 
-  // Development bootstrap: create/update the model tables at startup.
-  // In production, replace this with explicit Sequelize migrations.
-  await sequelize.sync();
-
-  // Accounts made before the roles became admin | player | organizer had 'user' or 'moderator':
-  // they become players. sync() does not change an existing column default, so set it here too.
-  await sequelize.query(`ALTER TABLE auth.users ALTER COLUMN role SET DEFAULT 'player'`);
-  await sequelize.query(`UPDATE auth.users SET role = 'player' WHERE role NOT IN ('admin', 'player', 'organizer')`);
+  // Apply the migration once; never rewrite roles on each startup.
+  await sequelize.transaction(async (transaction) => {
+    const options = { transaction };
+    await sequelize.query('SELECT pg_advisory_xact_lock(1764603001)', options);
+    await sequelize.query('CREATE TABLE IF NOT EXISTS auth.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())', options);
+    const [rows] = await sequelize.query("SELECT version FROM auth.schema_migrations WHERE version='001-accounts'", options);
+    if (!rows.length) {
+      const sql = fs.readFileSync(path.join(__dirname, '../../migrations/001-accounts.sql'), 'utf8');
+      await sequelize.query(sql, options);
+      await sequelize.query("INSERT INTO auth.schema_migrations(version) VALUES ('001-accounts')", options);
+    }
+  });
 }
 
 async function check() {

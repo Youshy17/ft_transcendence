@@ -25,9 +25,9 @@ function generateAccessToken(user) {
   }
 
   // `role` is what user-service and competition-service read; `roles` is what the frontend reads.
-  // Both carry the same one-item list.
+  // Both carry the same role array.
   return jwt.sign(
-    { email: user.email, role: [user.role], roles: [user.role] },
+    { email: user.email, role: user.role, roles: user.role },
     privateKey,
     {
       algorithm: 'RS256',

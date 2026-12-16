@@ -2,7 +2,7 @@
 
 // Minimal Cookie header parser (Express does not parse cookies on its own).
 function parseCookies(header) {
-  const cookies = {};
+  const cookies = Object.create(null);
   if (typeof header !== 'string') return cookies;
 
   for (const part of header.split(';')) {
