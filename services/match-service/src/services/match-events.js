@@ -6,8 +6,9 @@ const { finishResult }=require('./finish');
 const { groupLineups,allPlayers }=require('./lineups');
 const { makeEvent }=require('./integration-events');
 const { MATCH_FIELDS,EVENT_FIELDS,pick }=require('./matches');
+const { matchUpdated,matchRoomEvent }=require('../realtime/broadcast');
 function fail(status,code,message,details) { throw new ApiError(status,code,message,details); }
-function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,assertCanModerate,publishAll}) {
+function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,assertCanModerate,publishAll,broadcastAll=()=>{}}) {
   async function readMatch(id) {
     const match=await Match.findByPk(id);
     if (!match) fail(404,'match_not_found','Match not found.');
@@ -25,6 +26,7 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       if(match.status!==status) fail(409,status==='live'?'match_not_live':'match_not_scheduled',`Match must be ${status}.`);
       return operation(match,transaction,prepared);
     });
+    broadcastAll(result.realtime);
     await publishAll(result.events);
     return result.data;
   }
@@ -43,7 +45,7 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       if(overlap.length) fail(422,'player_not_in_team','Players already belong to the other lineup.',{playerIds:overlap});
       await Lineup.destroy({where:{matchId:id,teamId},transaction});
       await Lineup.bulkCreate([...b.starters.map(userId=>({matchId:id,teamId,userId,role:'starter'})),...b.bench.map(userId=>({matchId:id,teamId,userId,role:'bench'}))],{transaction,validate:true});
-      return {data:{teamId,...b},events:[event('match.lineup_set',actor,ids,match,{teamId,...b})]};
+      return {data:{teamId,...b},realtime:[matchRoomEvent('match:lineup_updated',id,{matchId:id,teamId,...b})],events:[event('match.lineup_set',actor,ids,match,{teamId,...b})]};
     },async match=>{assertTeam(match,teamId);return competition.getRoster(teamId,match.tournamentId);});
   }
   async function start(id,actor) {
@@ -52,7 +54,7 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       const missing=[grouped.home,grouped.away].filter(t=>!t.starters.length).map(t=>t.teamId);
       if(missing.length) fail(409,'lineup_missing','Both teams need starters.',{teamIds:missing});
       await match.update({status:'live',startedAt:new Date(),startedById:actor.sub},{transaction});
-      return {data:pick(match,MATCH_FIELDS),events:[event('match.started',actor,allPlayers(rows),match,{homeTeamId:match.homeTeamId,awayTeamId:match.awayTeamId,startedAt:match.startedAt,lineups:grouped,homeScore:match.homeScore,awayScore:match.awayScore,winnerTeamId:match.winnerTeamId,decidedBy:match.decidedBy})]};
+      return {data:pick(match,MATCH_FIELDS),realtime:[matchUpdated(pick(match,MATCH_FIELDS))],events:[event('match.started',actor,allPlayers(rows),match,{homeTeamId:match.homeTeamId,awayTeamId:match.awayTeamId,startedAt:match.startedAt,lineups:grouped,homeScore:match.homeScore,awayScore:match.awayScore,winnerTeamId:match.winnerTeamId,decidedBy:match.decidedBy})]};
     });
   }
   async function addEvent(id,kind,b,actor) {
@@ -67,7 +69,9 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       const key={goal:'match.goal_scored',card:'match.card_given',substitution:'match.substitution'}[kind];
       const common={matchEventId:saved.id,teamId:b.teamId,minute:b.minute};
       const specific=kind==='goal'?{playerId:b.playerId,assistPlayerId:data.assistPlayerId,ownGoal:data.ownGoal}:kind==='card'?{playerId:b.playerId,card:b.card}:{playerOutId:b.playerOutId,playerInId:b.playerInId};
-      return {data:pick(saved,EVENT_FIELDS),events:[event(key,actor,eventPlayers(data),match,{...common,...specific})]};
+      const realtime=[matchRoomEvent('match:event_added',id,{matchId:id,event:pick(saved,EVENT_FIELDS)})];
+      if(kind==='goal') realtime.push(matchUpdated(pick(match,MATCH_FIELDS)));
+      return {data:pick(saved,EVENT_FIELDS),realtime,events:[event(key,actor,eventPlayers(data),match,{...common,...specific})]};
     });
   }
   async function undo(id,eventId,actor) {
@@ -80,7 +84,7 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       catch (error) { if(error instanceof ApiError) fail(409,'event_has_dependents','Undo dependent later events first.',{eventId,cause:error.code}); throw error; }
       await target.update({deletedAt:new Date(),deletedById:actor.sub},{transaction});
       await match.update(score(match,remaining),{transaction});
-      return {data:{matchEventId:eventId,match:pick(match,MATCH_FIELDS)},events:[event('match.event_deleted',actor,eventPlayers(target),match,{matchEventId:eventId,type:target.type})]};
+      return {data:{matchEventId:eventId,match:pick(match,MATCH_FIELDS)},realtime:[matchRoomEvent('match:event_removed',id,{matchId:id,eventId}),matchUpdated(pick(match,MATCH_FIELDS))],events:[event('match.event_deleted',actor,eventPlayers(target),match,{matchEventId:eventId,type:target.type})]};
     });
   }
   async function finish(id,b,actor) {
@@ -89,7 +93,7 @@ function createModerationService({sequelize,Match,Lineup,MatchEvent,competition,
       const scores=score(match,history);
       const decision=finishResult({...pick(match,MATCH_FIELDS),...scores},b);
       await match.update({...scores,...decision,status:'finished',finishedAt:new Date(),finishedById:actor.sub},{transaction});
-      return {data:pick(match,MATCH_FIELDS),events:[event('match.finished',actor,allPlayers(rows),match,{homeTeamId:match.homeTeamId,awayTeamId:match.awayTeamId,...scores,...decision,finishedAt:match.finishedAt})]};
+      return {data:pick(match,MATCH_FIELDS),realtime:[matchUpdated(pick(match,MATCH_FIELDS))],events:[event('match.finished',actor,allPlayers(rows),match,{homeTeamId:match.homeTeamId,awayTeamId:match.awayTeamId,...scores,...decision,finishedAt:match.finishedAt})]};
     });
   }
   return {setLineup,start,addEvent,undo,finish};
