@@ -20,7 +20,7 @@
 8. [RabbitMQ in practice](#part-8--rabbitmq-in-practice)
 9. [Complete example: a moderator records a goal](#part-9--complete-example-a-moderator-records-a-goal)
 10. [The front-end / back-end contract](#part-10--the-front-end--back-end-contract)
-11. [Cheat sheets and common mistakes](#part-11--cheat-sheets-and-common-mistakes)
+11. [Cheat sheets and common mistakes](#part-11--cheat-sheetPOST /api/auth/logis-and-common-mistakes)
 12. [Practice exercises](#part-12--practice-exercises)
 
 ---
@@ -53,7 +53,76 @@
 
 **HTTP** (HyperText Transfer Protocol) is the language of the web. It works in pairs: **one request, one response**. The client sends a request; the server sends back a response; the conversation is over. (To ask again, send a new request.)
 
+**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development we make our own ("self-signed"), which is why the browiners) connected so they can send data to each other.
+
+**IP address.** The "street address" of a machine on a network, e.g. `172.18.0.7`. `localhost` (or `127.0.0.1`) is a special address that always means "this same machine".
+
+**Port.** A numbered "door" on a machine. One machine can run many servers at once; the port says which one you want. `localhost:8443` = *this machine, door 8443*. Web servers conventionally use 80 (HTTP) and 443 (HTTPS). Inside the project: nginx 80/443, auth-service 3001, PostgreSQL 5432, Redis 6379, RabbitMQ 5672.
+
+**DNS (name resolution).** A "phone book" that turns a name into an IP address. On the internet it turns `google.com` into an IP. **Inside Docker**, a built-in phone book turns a container's name, like `postgres` or `auth-service`, into its IP. That's why your code can say `postgres:5432` instead of an IP.
+
+**Protocol.** The agreed rules for how two programs talk. Like human languages: both sides must speak the same one. Our project uses several:
+
+| Protocol | Used between | Think of it as |
+|---|---|---|
+| HTTP / HTTPS | browser ↔ nginx ↔ services | asking questions and getting answers |
+| WebSocket | browser ↔ chat/match services | an open phone line, both can talk any time |
+| PostgreSQL protocol (SQL) | services ↔ postgres | talking to the database |
+| Redis protocol (RESP) | services ↔ redis | commands to the fast memory |
+| AMQP | services ↔ rabbitmq | handing letters to the post office |
+
+## 1.2 HTTP in detail
+
+**HTTP** (HyperText Transfer Protocol) is the language of the web. It works in pairs: **one request, one response**. The client sends a request; the server sends back a response; the conversation is over. (To ask again, send a new request.)
+
 **HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development we make our own ("self-signed"), which is why the browser warns you.
+
+**Anatomy of a request.** A request is plain text, in this shape:
+
+```
+POST /api/auth/login HTTP/1.1                 ← request line: METHOD  PATH  VERSION
+Host: localhost:8443                          ← headers: labels about the request
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOi...
+                                              ← empty line = "headers finished"
+{"email":"alice@example.com","password":"Passw0rd!"}   ← body: the data
+```
+
+| Part | Meaning |
+|---|---|
+| **Method** | The verb: what you want to do (see below) |
+| **URL** | The full address: `https://localhost:8443/api/competitions/tournaments?status=open` |
+| **Path** | The part after the host: `/api/competitions/tournaments` |
+| **Query string** | Optional filters after `?`, as `name=value` pairs joined by `&`: `?status=open&limit=10` |
+| **Path parameter** | A variable inside the path: in `/api/matches/12/goals`, `12` is the match id |
+| **Headers** | Small labels (`Content-Type`, `Authorization`...). Like writing on an envelope |
+| **Body** | The data you send (only for POST/PUT/PATCH) |
+
+**Methods** (the verbs):
+
+| Method | Meaning | Has a body? | Example |
+|---|---|---|---|
+| `GET` | **Read** something. Must not change anything | no | `GET /api/matches/12` |
+| `POST` | **Create** something, or trigger an action | yes | `POST /api/matches/12/goals` |
+| `PUT` | **Replace** something entirely | yes | `PUT /api/teams/3` |
+| `PATCH` | **Change part** of something | yes | `PATCH /api/matches/12/score` |
+| `DELETE` | **Remove** something | usually no | `DELETE /api/chat/messages/55` |
+
+**Anatomy of a response:**
+
+```
+HTTP/1.1 201 Created                          ← status line: VERSION  CODE  TEXT
+Content-Type: application/json                ← headers
+                                              ← empty line
+{"id":7,"matchId":12,"playerId":10,"minute":23}   ← body
+```
+
+**Status codes** — the first thing to look at in a response:
+
+| Range | Meaning | Common codes |
+|---|---|---|
+| `2xx` | Success | `200 OK`, `201 Created`, `204 No Content` (success, nothing to send back) |
+| `4xx` | **The client** made a mistake | `400 Bad Request` (invalid data), `401 Unauthorized` (not logged in / bad token), `403 Forbidden` (logged in but not allowed), `404 Not Found`, ser warns you.
 
 **Anatomy of a request.** A request is plain text, in this shape:
 

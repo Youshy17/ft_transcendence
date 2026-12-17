@@ -105,4 +105,23 @@ async function revokeAllSessions(userId) {
   return revokeOtherSessions(userId);
 }
 
-module.exports = { TTL_SECONDS, issue, ownerOf, refreshSession, revoke, revokeOtherSessions, revokeAllSessions, keyForPurpose, invalidRefresh, call };
+// Proof of an existing session for explicitly linking a Google identity.
+// A session UUID alone is not authentication: verify the actual secret hash.
+const CHECK_PROOF = `
+if redis.call('GET',KEYS[2])~=ARGV[1] then return 0 end
+if redis.call('HGET',KEYS[1],'refreshTokenHash')~=ARGV[2] then return 0 end
+return 1`;
+async function validSessionProof(proof) {
+  if (!proof || !UUID.test(proof.userId || '') || !UUID.test(proof.sessionId || '') || !/^[0-9a-f]{64}$/.test(proof.tokenHash || '')) return false;
+  return Number(await call(client => client.eval(CHECK_PROOF, 2, session(proof.userId, proof.sessionId), lookup(proof.sessionId), proof.userId, proof.tokenHash))) === 1;
+}
+
+async function sessionProof(token) {
+  const parsed = parse(token);
+  if (!parsed) throw invalidRefresh();
+  const proof = { userId: await ownerOf(token), sessionId: parsed.id, tokenHash: hash(token) };
+  if (!await validSessionProof(proof)) throw invalidRefresh();
+  return proof;
+}
+
+module.exports = { sessionProof, validSessionProof, TTL_SECONDS, issue, ownerOf, refreshSession, revoke, revokeOtherSessions, revokeAllSessions, keyForPurpose, invalidRefresh, call };

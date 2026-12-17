@@ -11,6 +11,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateRegister, validateLogin, validateRole, validateIds, validateUserId, validatePassword, validateChallenge, validateResend, loginRateLimit } = require('../middleware/validate');
 const { AppError } = require('../lib/errors');
 const twoFactor = require('../lib/twoFactor');
+const google = require('../lib/google');
 
 const router = Router();
 
@@ -134,6 +135,73 @@ router.post('/login', loginRateLimit, validateLogin, async (req, res, next) => {
   }
 });
 
+// Google OAuth uses the same account, session and 2FA logic as password login.
+// The temporary browser cookie must be Lax (Google redirects from another site).
+function oauthCookieOptions(req) {
+  return { ...cookieOptions(req), sameSite: 'lax', path: `${REFRESH_COOKIE_PATH}/oauth/google` };
+}
+
+function oauthHeaders(res) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+}
+
+router.get('/oauth/google', async (req, res, next) => {
+  oauthHeaders(res);
+  try {
+    let linkProof = null;
+    // Linking is explicit and requires an already authenticated browser session.
+    if (req.query.link === '1') {
+      const token = parseCookies(req.get('cookie'))[REFRESH_COOKIE];
+      linkProof = await refreshTokens.sessionProof(token);
+      await authStore.withAccount(linkProof.userId, async () => {});
+    }
+    const flow = await google.start(req.query.returnTo, linkProof);
+    res.cookie(google.COOKIE, flow.browser, { ...oauthCookieOptions(req), maxAge: google.TTL * 1000 });
+    return res.redirect(302, flow.url);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/oauth/google/callback', async (req, res) => {
+  oauthHeaders(res);
+  const browser = parseCookies(req.get('cookie'))[google.COOKIE];
+  res.clearCookie(google.COOKIE, oauthCookieOptions(req));
+  try {
+    const flow = await google.consume(req.query.state, browser);
+    if (req.query.error !== undefined) throw google.failed();
+    const profile = await google.identity(req.query.code, flow.codeVerifier);
+    const account = await authStore.findOrCreateGoogle(profile, flow.linkProof, refreshTokens.validSessionProof);
+    if (account.created) {
+      publishAuthEvent(req, 'auth.user_registered', account.user, account.user.id, { email: account.user.email, provider: 'google' });
+    }
+    const result = await authStore.withAccount(account.user.id, async (current, transaction) => {
+      if (current.googleId !== profile.googleId) throw google.failed();
+      if (current.twoFactorEnabled) {
+        const challenge = await twoFactor.createChallenge(current, 'login', sessionMeta(req));
+        return { challenge };
+      }
+      const token = await refreshTokens.issue(current.id, sessionMeta(req));
+      await current.update({ lastLoginAt: new Date() }, { transaction });
+      return { token };
+    });
+    const returnTo = google.safeReturnTo(flow.returnTo);
+    if (result.challenge) {
+      // The existing POST /login/2fa endpoint completes this login.
+      return res.redirect(302, `/login/2fa?${new URLSearchParams({ challengeId: result.challenge.challengeId, returnTo })}`);
+    }
+    res.cookie(REFRESH_COOKIE, result.token, { ...cookieOptions(req), maxAge: refreshTokens.TTL_SECONDS * 1000 });
+    // Frontend callback calls POST /api/auth/refresh to obtain the platform JWT.
+    return res.redirect(302, `/auth/callback?${new URLSearchParams({ returnTo })}`);
+  } catch (error) {
+    const codes = ['oauth_email_unverified', 'oauth_link_required', 'account_disabled', 'dependency_unavailable'];
+    const code = codes.includes(error.code) ? error.code : 'oauth_failed';
+    req.log?.warn({ code }, 'Google sign-in not completed');
+    return res.redirect(302, `/login?${new URLSearchParams({ error: code })}`);
+  }
+});
+
 // POST <ROUTE_PREFIX>/refresh
 // Uses the HttpOnly cookie; rotation preserves the session UUID.
 router.post('/refresh', async (req, res, next) => {
@@ -248,7 +316,7 @@ async function changeRole(req, res, next) {
 router.put('/users/:userId/role', requireAuth, requireRole('admin'), validateUserId, validateRole, changeRole);
 router.post('/users/:userId/role', requireAuth, requireRole('admin'), validateUserId, validateRole, changeRole);
 
-// Finish a password login only after the one-time email challenge is verified.
+// Finish a password or Google login only after the one-time email challenge is verified.
 router.post('/login/2fa', validateChallenge, async (req, res, next) => {
   try {
     const { challengeId, code } = req.validated;

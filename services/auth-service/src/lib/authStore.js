@@ -47,9 +47,18 @@ const User = sequelize.define('User', {
     defaultValue: false,
     field: 'two_factor_enabled',
   },
-  disabledAt: { type: DataTypes.DATE, allowNull: true, field: 'disabled_at' },
-  lastLoginAt: { type: DataTypes.DATE, allowNull: true, field: 'last_login_at' },
-  updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: 'updated_at' },
+  disabledAt: { type: DataTypes.DATE, 
+    allowNull: true, 
+    field: 'disabled_at',
+ },
+  lastLoginAt: { type: DataTypes.DATE, 
+    allowNull: true, 
+    field: 'last_login_at' ,
+},
+  updatedAt: { type: DataTypes.DATE,
+     allowNull: false, 
+     defaultValue: DataTypes.NOW, 
+     field: 'updated_at' },
   createdAt: {
     type: DataTypes.DATE,
     allowNull: false,
@@ -137,7 +146,44 @@ async function withAccount(id, operation) {
   });
 }
 
+// The stable Google subject is the identity, not a mutable email address.
+// Existing local accounts require explicit proof of an authenticated session.
+async function findOrCreateGoogle(profile, linkProof, verifyProof) {
+  const email = normalizeEmail(profile.email);
+  try {
+    return await sequelize.transaction(async (transaction) => {
+      const options = { transaction, lock: transaction.LOCK.UPDATE };
+      let user = await User.findOne({ where: { googleId: profile.googleId }, ...options });
+      if (user) {
+        if (user.disabledAt) throw new AppError(403, 'account_disabled', 'Account is disabled.');
+        if (linkProof && (user.id !== linkProof.userId || !await verifyProof(linkProof))) {
+          throw new AppError(400, 'oauth_failed', 'Cannot link this Google account.');
+        }
+        return { user, created: false };
+      }
+      user = await User.findOne({ where: { email }, ...options });
+      if (user) {
+        if (user.disabledAt) throw new AppError(403, 'account_disabled', 'Account is disabled.');
+        if (user.googleId || !linkProof || linkProof.userId !== user.id || !await verifyProof(linkProof)) {
+          throw new AppError(409, 'oauth_link_required', 'Sign in to the existing account and link Google explicitly.');
+        }
+        await user.update({ googleId: profile.googleId }, { transaction });
+        return { user, created: false };
+      }
+      if (linkProof) throw new AppError(400, 'oauth_failed', 'Google email must match your account.');
+      user = await User.create({ email, googleId: profile.googleId, passwordHash: null, role: DEFAULT_ROLE }, { transaction });
+      return { user, created: true };
+    });
+  } catch (error) {
+    // A concurrent registration/link may win the unique constraint race.
+    // Do not guess the account or overwrite a different Google identity.
+    if (error instanceof UniqueConstraintError) throw new AppError(409, 'oauth_link_required', 'Account already exists. Retry or link explicitly.');
+    throw error;
+  }
+}
+
 module.exports = {
+  findOrCreateGoogle,
   createUser,
   findByEmail,
   findById,

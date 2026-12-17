@@ -14,7 +14,7 @@ const SERVICE = process.env.SERVICE_NAME || 'unnamed-service';
 const PORT = Number(process.env.PORT || 3000);
 const PREFIX = process.env.ROUTE_PREFIX || '/api/unnamed';
 
-const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'] });
+const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]', 'res.headers.location'] });
 const app = express();
 app.disable('x-powered-by');
 // nginx (on the private Docker network) terminates HTTPS: trust its X-Forwarded-Proto
@@ -24,7 +24,15 @@ app.use(express.json());
 
 // ---- structured request logs (JSON on stdout -> Filebeat -> Logstash -> Elasticsearch)
 const quiet = new Set(['/health', '/metrics', `${PREFIX}/health`]);
-app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => quiet.has(req.url) } }));
+app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => quiet.has(req.url) }, serializers: {
+  req(req) {
+    // OAuth callback query strings contain authorization codes and state.
+    if (typeof req.url === 'string' && req.url.split('?')[0].includes('/oauth/google')) {
+      return { id: req.id, method: req.method, url: req.url.split('?')[0] };
+    }
+    return req;
+  },
+} }));
 
 // ---- Prometheus metrics
 client.collectDefaultMetrics();
