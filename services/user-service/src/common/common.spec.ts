@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { isBirthDate } from './decorators/is-birth-date.decorator.js';
-import { knownRoles, rolesToStore } from './roles.js';
+import { knownRoles, savedRoles } from './roles.js';
 
 describe('roles', () => {
   it('keeps known roles, once each', () => {
-    expect(knownRoles(['admin', 'user', 'admin', 'player'])).toEqual(['admin', 'player']);
+    expect(knownRoles(['admin', 'user', 'admin', 'organizer', 'moderator', 'player'])).toEqual(['admin', 'organizer', 'player']);
   });
-  it('ignores anything that is not an array', () => {
+  it('ignores anything that is not an array, and the old manager', () => {
     for (const bad of [undefined, null, 'admin', {}, 3]) expect(knownRoles(bad)).toEqual([]);
+    expect(knownRoles(['manager'])).toEqual([]);
   });
-  it('saves player when the token has no known role', () => {
-    expect(rolesToStore(['user'])).toEqual(['player']);
-    expect(rolesToStore(undefined)).toEqual(['player']);
-    expect(rolesToStore(['manager'])).toEqual(['manager']);
+  it('a request runs with the roles of an active profile only', () => {
+    expect(savedRoles({ isActive: true, roles: ['player', 'organizer'] })).toEqual(['player', 'organizer']);
+    expect(savedRoles({ isActive: false, roles: ['admin'] })).toEqual([]);
+    expect(savedRoles(null)).toEqual([]);
   });
 });
 

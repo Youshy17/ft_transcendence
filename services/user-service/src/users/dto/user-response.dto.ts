@@ -13,7 +13,7 @@ export class UserResponseDto
   @Expose() nationality: string;
   @Expose() @Transform(({ obj }) => avatarUrl(obj.avatarFile)) avatarUrl: string;
   @Expose() bio?: string | null;
-  @Expose() role: UserRole[];
+  @Expose() roles: UserRole[];
   @Expose() isVerified: boolean;
   @Expose() createdAt: Date;
 }

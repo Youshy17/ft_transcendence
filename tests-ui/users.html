@@ -15,7 +15,9 @@
 <p>Typical flow: create my profile → create my player profile → upload a picture → find someone → send a friend request →
 the other person accepts it with their own token.</p>
 <p>Every id is a UUID: copy it from an answer. An id typed in one form is filled in the others. Empty fields are not sent.
-Test tokens: <code>node services/user-service/scripts/fake-token.cjs player</code> (or <code>admin</code>).</p>
+Test tokens: <code>node services/user-service/scripts/fake-token.cjs player</code>.
+user-service ignores the roles in the token: an admin here needs a profile that has <code>admin</code>. For the first one:
+<code>docker compose exec user-service node scripts/set-roles.mjs &lt;email&gt; player,admin</code>.</p>
 <main>
 <div id="forms">
 <form class="api" data-method="GET" data-path="/api/users/ping">
@@ -214,6 +216,12 @@ Test tokens: <code>node services/user-service/scripts/fake-token.cjs player</cod
   Nationality: <input name="nationality" size="20" value=""><br>
   Bio: <input name="bio" size="50" value=""><br>
   <button>Save</button>
+</form>
+<form class="api" data-method="PATCH" data-path="/api/users/{userId}/roles">
+  <h4>Set the roles — PATCH /{userId}/roles</h4>
+  User id: <input name="userId" size="38"><br>
+  Roles: <input name="roles" data-type="json" size="40" value='["player", "organizer"]'> (the full new list: admin, player, organizer)<br>
+  <button>Save the roles</button>
 </form>
 <form class="api" data-method="DELETE" data-path="/api/users/{userId}">
   <h4>Delete a user — DELETE /{userId}</h4>

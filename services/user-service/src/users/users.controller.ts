@@ -6,6 +6,7 @@ import { plainToInstance } from 'class-transformer'
 import { UsersService } from './users.service.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
+import { SetRolesDto } from './dto/set-roles.dto.js'
 import { UserResponseDto } from './dto/user-response.dto.js'
 import { PublicUserResponseDto } from './dto/public-user-response.dto.js'
 import { MAX_IDS, UserQueryDto, UserStatus } from './dto/user-query.dto.js'
@@ -66,7 +67,7 @@ export class UsersController {
     @Get()
     @OptionalAuth()
     async findAll(@Query() query: UserQueryDto, @CurrentUser() caller?: JwtUser) {
-        if (query.status === UserStatus.DELETED && !caller?.role.includes(UserRole.ADMIN)) {
+        if (query.status === UserStatus.DELETED && !caller?.roles.includes(UserRole.ADMIN)) {
             throw forbidden('forbidden', 'Only admins can list deleted users.', { required: [UserRole.ADMIN] });
         }
         query.limit ??= query.ids ? MAX_IDS : 20;
@@ -85,7 +86,7 @@ export class UsersController {
         return toPublic(await this.usersService.findOne(id));
     }
 
-    // ---------- ADMIN only (roles change in auth-service, not here) ----------
+    // ---------- ADMIN only ----------
 
     @Patch(':id')
     @Roles(UserRole.ADMIN)
@@ -95,6 +96,17 @@ export class UsersController {
         @Body() dto: UpdateUserDto,
     ) {
         return toResponse(await this.usersService.update(id, adminId, dto));
+    }
+
+    // user-service owns the roles: this is the only place they change
+    @Patch(':id/roles')
+    @Roles(UserRole.ADMIN)
+    async setRoles(
+        @CurrentUser() admin: JwtUser,
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() dto: SetRolesDto,
+    ) {
+        return toResponse(await this.usersService.setRoles(id, admin, dto.roles));
     }
 
     @Delete(':id')

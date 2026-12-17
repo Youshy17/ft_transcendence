@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { api, check, finish, internal, is, makeAdmin, makePlayers, show, sql, token, U } from './e2e-lib.mjs';
 
 const F = `${U}/friends`;
-const admin = makeAdmin();
+const admin = await makeAdmin();
 const [ana, bob, cam] = await makePlayers('fr', 3);
 const send = (from, to) => api('POST', `${F}/requests`, from.tok, { addresseeId: to.id });
 const act = (who, id, action) => api('PATCH', `${F}/requests/${id}/${action}`, who.tok);

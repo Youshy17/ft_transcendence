@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { knownRoles } from '../common/roles.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -16,8 +17,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  // a token without the contract's role array simply has no global role
-  validate(payload: JwtUser): JwtUser {
-    return { ...payload, role: Array.isArray(payload.role) ? payload.role : [] };
+  /** the global roles are in "roles" (an array). Unknown ones are dropped, the old "role" claim is not read. */
+  validate({ role: _old, ...payload }: Record<string, unknown>): JwtUser {
+    return { ...payload, roles: knownRoles(payload.roles) } as JwtUser;
   }
 }

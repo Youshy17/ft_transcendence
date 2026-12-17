@@ -1,9 +1,9 @@
-// The 14 user.* events, and auth.user_role_changed. Publishes fake auth events.
+// The 15 user.* events. Also checks that auth.user_role_changed is ignored: user-service owns the roles.
 // Run: node services/user-service/scripts/e2e-events.mjs
 import { randomUUID } from 'node:crypto';
 import { api, check, finish, makeAdmin, makePlayer, me, rabbitTap, sleep, token, U } from './e2e-lib.mjs';
 
-const admin = makeAdmin();
+const admin = await makeAdmin();
 const tap = await rabbitTap();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -80,28 +80,17 @@ await expectEvent('only the blocker is told', () => api('POST', `${F}/blocks/${m
 await expectNone('a refused request', () => api('POST', `${F}/requests`, max.tok, { addresseeId: eva.id }));
 await expectEvent('only the blocker is told', () => api('DELETE', `${F}/blocks/${max.id}`, eva.tok), 'user.user_unblocked', ...block);
 
-console.log('\n# auth.user_role_changed (simulated)');
-const roles = async (who) => (await api('GET', `${U}/me`, who.tok)).body.role?.join();
-const changed = (userId, role, eventId = randomUUID()) => ({ eventId, v: 1, occurredAt: new Date().toISOString(), actorId: admin.id, notify: [userId], userId, role, changedById: admin.id });
-const change = async (event) => { tap.publish('auth.user_role_changed', event); await sleep(500); };
-const toManager = changed(max.id, ['player', 'manager']);
-await change(toManager);
-check('the roles are copied', (await roles(max)) === 'player,manager', await roles(max));
-await change(changed(max.id, ['player']));
-check('and changed again', (await roles(max)) === 'player');
-await change(toManager);
-check('the same event twice changes nothing', (await roles(max)) === 'player', await roles(max));
-const later = { id: randomUUID() };
-later.tok = token('manager', later.id);
-await change(changed(later.id, ['admin']));
-await api('POST', `${U}/me`, later.tok, me('later'));
-check('no profile yet: the roles come from the token later', (await roles(later)) === 'manager');
-tap.publishRaw('auth.user_role_changed', 'not json');
-tap.publish('auth.user_role_changed', { eventId: randomUUID(), userId: max.id, role: 'admin' });
-await change(changed(max.id, ['manager']));
-check('bad messages are dropped, the next one is applied', (await roles(max)) === 'manager', await roles(max));
-r = await api('PATCH', `${U}/${max.id}`, admin.tok, { role: ['admin'], bio: 'x' });
-check('PATCH /:id cannot change roles', r.status === 200 && r.body.role.join() === 'manager', JSON.stringify(r.body));
+console.log('\n# roles');
+const roles = async (who) => (await api('GET', `${U}/me`, who.tok)).body.roles?.join();
+await expectEvent('an admin changes roles', () => api('PATCH', `${U}/${max.id}/roles`, admin.tok, { roles: ['organizer', 'player'] }),
+  'user.roles_changed', admin.id, [max.id], { userId: max.id, roles: ['player', 'organizer'], previousRoles: ['player'] });
+await expectNone('the same roles again', () => api('PATCH', `${U}/${max.id}/roles`, admin.tok, { roles: ['player', 'organizer'] }));
+await expectNone('a refused change', () => api('PATCH', `${U}/${max.id}/roles`, max.tok, { roles: ['admin'] }));
+tap.publish('auth.user_role_changed', { eventId: randomUUID(), v: 1, occurredAt: new Date().toISOString(), userId: max.id, role: ['admin'] });
+await sleep(500);
+check('auth.user_role_changed changes nothing any more', (await roles(max)) === 'player,organizer', await roles(max));
+r = await api('PATCH', `${U}/${max.id}`, admin.tok, { roles: ['admin'], role: ['admin'], bio: 'x' });
+check('PATCH /:id cannot change roles', r.status === 200 && r.body.roles.join() === 'player,organizer', JSON.stringify(r.body));
 
 tap.close();
 finish();

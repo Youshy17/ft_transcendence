@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { api, check, finish, internal, is, makeAdmin, makePlayer, show, tag, U } from './e2e-lib.mjs';
 
-const admin = makeAdmin();
+const admin = await makeAdmin();
 const pia = await makePlayer('pia');
 const noProfile = await makePlayer('nop', { profile: false });
 const asked = (id) => internal('competition-service', `http://user-service:3002/internal/players/${id}`);

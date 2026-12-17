@@ -12,21 +12,35 @@ A team belongs to **one** tournament. The player who creates it is its **leader*
 | Public API documentation | http://localhost:8080/api/competitions/public/docs |
 | Health | http://localhost:8080/api/competitions/health |
 
-Test tokens, until real logins carry the `role` field:
+Test tokens (any roles, separated by commas):
 
 ```bash
 node services/user-service/scripts/fake-token.cjs admin
+node services/user-service/scripts/fake-token.cjs player,organizer
 ```
+
+## Who does what
+
+The global roles come from the token's `roles` array: `admin`, `player`, `organizer`. Other values, and the old `role` claim, are ignored. user-service owns the roles; the token carries a copy.
+
+| | Can |
+|---|---|
+| player | Create teams, invite, join, submit, withdraw |
+| organizer | Create tournaments, and run **the ones they created**: edit, delete a draft, open, close registration, cancel, approve or reject teams, seeds, start, results, moderators. They also schedule its matches, like a moderator |
+| admin | All of that, on every tournament. Also API keys and the overrides on teams |
+| moderator (per tournament, not a role in the token) | Schedule and run the matches of one tournament |
+
+An organizer on someone else's tournament gets 403 `not_tournament_organizer`. Drafts are seen only by admins and by the organizer who created them. An organizer whose role was removed can no longer run their tournaments.
 
 ## From draft to champion
 
-1. An admin creates a tournament (`draft`) and opens it (`registration_open`).
+1. An admin or an organizer creates a tournament (`draft`) and opens it (`registration_open`). Below, "the admin" is either of them.
 2. Players create teams, invite others or ask to join. The leader submits the team; the roster is then locked.
 3. The admin approves or rejects each team, then closes registration (`registration_closed`; it can be opened again).
 4. The admin starts it (`in_progress`). This needs no `pending` team and at least `minTeams` approved. The bracket is generated once.
 5. Results arrive from match-service. The last one completes the tournament (`completed`) and sets `winnerTeamId`.
 
-An admin can cancel at any point before the end. Results are final.
+The admin or the organizer can cancel at any point before the end. Results are final.
 
 ## Code
 
@@ -63,7 +77,7 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 |---|---|
 | `GET /internal/teams/:id` | id, name, tournamentId, leaderId, status, isActive |
 | `GET /internal/teams/:id/members` | teamId, tournamentId, playerIds (leader first) |
-| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }` |
+| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }`: a moderator, or the person who created the tournament. Admins are checked by the caller, from the token |
 | `GET /internal/fixtures/:id` | teams, round, date, status, knockout |
 
 **Events published:** 22 `competition.*` events on `ft.events`, each with `eventId`, `v`, `occurredAt`, `actorId` and `notify` (who to tell). The names are listed in `src/messaging/events.service.ts`. The one match-service needs is `competition.fixture_ready`: create the match with **id = `fixtureId`**.
@@ -104,7 +118,7 @@ Unit tests (generators, standings, result rules):
 docker compose exec -T competition-service npx vitest run
 ```
 
-End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `brackets`, `events`, `public-api`.
+End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `public-api`.
 
 ```bash
 node services/competition-service/scripts/e2e-teams.mjs

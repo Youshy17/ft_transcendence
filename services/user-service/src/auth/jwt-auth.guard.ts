@@ -23,8 +23,10 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(ctx);
   }
 
+  // err is a failure while reading the caller's roles (the database): it is not the token's fault
   handleRequest(err: unknown, user: any) {
-    if (err || !user) throw unauthorized('invalid_token', 'The access token is invalid or has expired.');
+    if (err) throw err;
+    if (!user) throw unauthorized('invalid_token', 'The access token is invalid or has expired.');
     return user;
   }
 }

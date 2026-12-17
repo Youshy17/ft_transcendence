@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { api, check, finish, is, makeAdmin, makePlayer, show, tag, U } from './e2e-lib.mjs';
 
-const admin = makeAdmin();
+const admin = await makeAdmin();
 const country = `Land ${tag}`;
 // created one after the other, so "newest first" is known: cleo, bea_x, axel
 const people = {};

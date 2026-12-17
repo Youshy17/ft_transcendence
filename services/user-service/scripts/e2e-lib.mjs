@@ -3,7 +3,7 @@
 import crypto, { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { ROOT, tag } from '../../competition-service/scripts/e2e-lib.mjs';
+import { api, ROOT, show, tag, token } from '../../competition-service/scripts/e2e-lib.mjs';
 
 export * from '../../competition-service/scripts/e2e-lib.mjs';
 
@@ -13,6 +13,21 @@ export const U = '/api/users';
 export const me = (name, data = {}) => ({
   firstName: 'Test', lastName: 'User', username: `${name}_${tag}`, dateOfBirth: '2000-01-01', nationality: 'MA', ...data,
 });
+
+/**
+ * An admin of user-service. user-service checks the roles saved in the profile, not the token's, so
+ * the admin gets a profile and scripts/set-roles.mjs gives it admin, the way the very first admin is made.
+ * (This replaces competition-service's makeAdmin, which only signs a token.)
+ */
+export async function makeAdmin() {
+  const id = randomUUID();
+  const tok = token('admin', id);
+  const r = await api('POST', `${U}/me`, tok, me(`admin${id.slice(0, 6)}`));
+  if (r.status !== 201) throw new Error(`admin profile not created: ${show(r)}`);
+  execFileSync('docker', ['compose', 'exec', '-T', 'user-service', 'node', 'scripts/set-roles.mjs', id, 'player,admin'],
+    { cwd: ROOT, stdio: 'ignore' });
+  return { id, tok };
+}
 
 /** signs any payload with the development key, for tokens that fake-token.cjs cannot make */
 export function signed(claims = {}) {

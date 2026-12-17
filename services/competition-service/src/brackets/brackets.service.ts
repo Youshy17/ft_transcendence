@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { conflict, notFound, unprocessable } from '../common/errors.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { assertCanManage } from '../common/roles.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
 import { cancelPendingRequests } from '../teams/pending-requests.js';
 import { membersByTeam } from '../teams/team-members.js';
@@ -36,6 +37,7 @@ export class BracketsService {
 
   async setSeeds(tournamentId: string, dto: SetSeedsDto, admin: JwtUser) {
     return this.tournaments.locked(tournamentId, async (m, t, emit) => {
+      assertCanManage(t, admin);
       if (!notStarted(t)) {
         throw conflict('tournament_started', 'Seeds can only change before the tournament starts.', { status: t.status });
       }
@@ -65,6 +67,7 @@ export class BracketsService {
   /** registration_closed -> in_progress: the bracket is generated once, with the approved teams */
   async start(tournamentId: string, admin: JwtUser) {
     await this.tournaments.locked(tournamentId, async (m, t, emit) => {
+      assertCanManage(t, admin);
       assertTransition(t, TournamentStatus.IN_PROGRESS);
       const pending = await m.find(Team, { where: { tournamentId: t.id, status: TeamStatus.PENDING } });
       if (pending.length) {
