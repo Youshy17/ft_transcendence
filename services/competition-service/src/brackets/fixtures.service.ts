@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { conflict, forbidden, unprocessable } from '../common/errors.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { assertCanManage } from '../common/roles.js';
 import type { Emit } from '../messaging/events.service.js';
 import { ModeratorsService } from '../moderators/moderators.service.js';
 import { membersByTeam, tournamentPlayerIds } from '../teams/team-members.js';
@@ -27,7 +28,7 @@ export class FixturesService {
 
   async schedule(id: string, scheduledAt: Date, user: JwtUser) {
     await this.lockedFixture(id, async (m, t, f, emit) => {
-      await this.moderators.assertCanModerate(m, t.id, user);
+      await this.moderators.assertCanModerate(m, t, user);
       this.assertInProgress(t);
       if (f.status !== S.WAITING && f.status !== S.SCHEDULED) {
         throw conflict('fixture_locked', `A ${f.status} match cannot be rescheduled.`, { status: f.status });
@@ -52,7 +53,10 @@ export class FixturesService {
     if (process.env.NODE_ENV === 'production') {
       throw forbidden('development_only', 'Results come from match-service. This route only exists in development.');
     }
-    await this.lockedFixture(id, (m, t, f, emit) => this.applyResult(m, t, f, dto, admin.sub, emit));
+    await this.lockedFixture(id, (m, t, f, emit) => {
+      assertCanManage(t, admin);
+      return this.applyResult(m, t, f, dto, admin.sub, emit);
+    });
     return this.brackets.findOne(id);
   }
 

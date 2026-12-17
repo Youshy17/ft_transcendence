@@ -24,16 +24,19 @@ import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
 import { TournamentsService } from './tournaments.service.js';
 
-/** Everyone can browse, guests included (drafts: admins only); only admins create and manage. */
+/**
+ * Everyone can browse, guests included. Admins and organizers create tournaments. A tournament is run by
+ * an admin or by the organizer who created it (checked in the service), and only they see it as a draft.
+ */
 @Controller('tournaments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TournamentsController {
   constructor(private readonly tournamentsService: TournamentsService) {}
 
   @Post()
-  @Roles(UserRole.ADMIN)
-  create(@CurrentUser('sub') adminId: string, @Body() dto: CreateTournamentDto) {
-    return this.tournamentsService.create(adminId, dto);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  create(@CurrentUser('sub') creatorId: string, @Body() dto: CreateTournamentDto) {
+    return this.tournamentsService.create(creatorId, dto);
   }
 
   @Get()
@@ -49,25 +52,25 @@ export class TournamentsController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTournamentDto,
-    @CurrentUser('sub') adminId: string,
+    @CurrentUser() user: JwtUser,
   ) {
-    return this.tournamentsService.update(id, dto, adminId);
+    return this.tournamentsService.update(id, dto, user);
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') adminId: string) {
-    return this.tournamentsService.remove(id, adminId);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    return this.tournamentsService.remove(id, user.sub, user);
   }
 
   // draft -> registration_open
   @Post(':id/open')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   open(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
     return this.tournamentsService.open(id, admin);
@@ -75,14 +78,14 @@ export class TournamentsController {
 
   // registration_open -> registration_closed
   @Post(':id/close-registration')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   closeRegistration(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
     return this.tournamentsService.closeRegistration(id, admin);
   }
 
   @Post(':id/cancel')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
     return this.tournamentsService.cancel(id, admin);

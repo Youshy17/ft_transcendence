@@ -90,15 +90,16 @@ export class TeamsController {
     return this.teamsService.withdraw(id, user);
   }
 
+  // an admin, or the organizer of the team's tournament (checked in the service)
   @Post('teams/:id/approve')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     return this.teamsService.approve(id, user);
   }
 
   @Post('teams/:id/reject')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   reject(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser, @Body() dto: RejectTeamDto) {
     return this.teamsService.reject(id, user, dto.reason);

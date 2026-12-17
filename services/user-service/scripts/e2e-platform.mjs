@@ -3,14 +3,14 @@
 import { randomUUID } from 'node:crypto';
 import { api, check, finish, is, makeAdmin, makePlayer, me, show, signed, tag, token, U } from './e2e-lib.mjs';
 
-const admin = makeAdmin();
+const admin = await makeAdmin();
 const [ana, bob] = [await makePlayer('ana'), await makePlayer('bob')];
 let r;
 
 console.log('\n# guests');
 r = await api('GET', `${U}/${ana.id}`);
 check('guest reads a public profile', r.status === 200 && r.body.username === `ana_${tag}`, show(r));
-check('the public profile has no private field', ['email', 'dateOfBirth', 'role'].every((k) => !(k in r.body)), show(r));
+check('the public profile has no private field', ['email', 'dateOfBirth', 'roles', 'role'].every((k) => !(k in r.body)), show(r));
 r = await api('GET', `${U}/?search=ana_${tag}`);
 check('guest searches profiles', r.status === 200 && r.body.total === 1, show(r));
 r = await api('GET', `${U}/players/${ana.id}`);
@@ -23,20 +23,44 @@ for (const [method, path] of [['GET', '/me'], ['PATCH', '/me'], ['GET', '/player
 }
 r = await api('GET', `${U}/${ana.id}`, 'not.a.token');
 check('bad token on a guest route -> 401 invalid_token', is(r, 401, 'invalid_token'), show(r));
-r = await api('GET', `${U}/me`, signed({ role: ['player'], exp: 1 }).tok);
+r = await api('GET', `${U}/me`, signed({ roles: ['player'], exp: 1 }).tok);
 check('expired token -> 401 invalid_token', is(r, 401, 'invalid_token'), show(r));
 
-console.log('\n# roles in the token');
-const today = signed({ roles: ['user'], aud: 'transcendence-api' });   // what auth-service signs at the moment
-r = await api('DELETE', `${U}/${bob.id}`, today.tok);
-check('token without role on an admin route -> 403, not 500', is(r, 403, 'forbidden'), show(r));
-r = await api('POST', `${U}/me`, today.tok, me('today'));
-check('token without role creates a profile as player', r.status === 201 && r.body.role.join() === 'player', show(r));
-const unknown = signed({ role: ['user', 'manager'] });
-r = await api('POST', `${U}/me`, unknown.tok, me('unknown'));
-check('unknown roles are ignored, known ones kept', r.status === 201 && r.body.role.join() === 'manager', show(r));
+console.log('\n# roles: user-service uses the ones saved in the profile');
+const outsider = signed({ roles: ['admin'], role: ['admin'] });   // admin in the token only
+r = await api('DELETE', `${U}/${bob.id}`, outsider.tok);
+check('admin in the token, no profile -> 403', is(r, 403, 'forbidden'), show(r));
+r = await api('POST', `${U}/me`, outsider.tok, me('outsider'));
+check('a new profile is a player, whatever the token says', r.status === 201 && r.body.roles.join() === 'player' && !('role' in r.body), show(r));
+r = await api('DELETE', `${U}/${bob.id}`, outsider.tok);
+check('admin in the token, player in the profile -> 403', is(r, 403, 'forbidden'), show(r));
 r = await api('DELETE', `${U}/${bob.id}`, ana.tok);
 check('player on an admin route -> 403 forbidden', is(r, 403, 'forbidden'), show(r));
+r = await api('GET', `${U}/me`, signed({ sub: 'not-a-uuid' }).tok);
+check('a token whose sub is not a UUID -> 401 invalid_token', is(r, 401, 'invalid_token'), show(r));
+
+console.log('\n# PATCH /:id/roles (admins only)');
+const setRoles = (who, roles, tok = admin.tok) => api('PATCH', `${U}/${who.id}/roles`, tok, { roles });
+r = await setRoles(ana, ['organizer', 'player']);
+check('an admin gives roles, saved in a fixed order', r.status === 200 && r.body.roles.join() === 'player,organizer', show(r));
+r = await api('GET', `${U}/me`, ana.tok);
+check('the owner sees them in GET /me', r.body.roles?.join() === 'player,organizer', show(r));
+r = await setRoles(bob, ['admin'], ana.tok);
+check('an organizer cannot change roles -> 403', is(r, 403, 'forbidden'), show(r));
+for (const [name, roles] of [['an unknown role', ['moderator']], ['the old manager', ['manager']], ['an empty list', []], ['a role twice', ['player', 'player']], ['not a list', 'admin']]) {
+  r = await setRoles(ana, roles);
+  check(`${name} -> 400 details.fields.roles`, is(r, 400, 'invalid_input') && r.body.details.fields.roles, show(r));
+}
+r = await setRoles({ id: randomUUID() }, ['player']);
+check('unknown user -> 404 user_not_found', is(r, 404, 'user_not_found'), show(r));
+r = await setRoles(admin, ['player']);
+check('an admin cannot remove their own admin -> 409 cannot_remove_own_admin', is(r, 409, 'cannot_remove_own_admin'), show(r));
+r = await setRoles(bob, ['player', 'admin']);
+r = await api('GET', `${U}/?status=deleted`, bob.tok);
+check('a new admin can use admin routes at once, with the same token', r.status === 200, show(r));
+await setRoles(bob, ['player']);
+r = await api('GET', `${U}/?status=deleted`, bob.tok);
+check('a removed role counts at once, with the same token', is(r, 403, 'forbidden'), show(r));
 
 console.log('\n# error format');
 r = await api('GET', `${U}/abc`);
@@ -61,7 +85,7 @@ r = await api('POST', `${U}/friends/requests`, fresh.tok, { addresseeId: ana.id 
 check('friend request before onboarding -> 404 profile_required', is(r, 404, 'profile_required'), show(r));
 r = await api('POST', `${U}/me`, fresh.tok, me('ana'));
 check('username in use -> 409 username_taken', is(r, 409, 'username_taken'), show(r));
-const sameMail = signed({ role: ['player'], email: (await api('GET', `${U}/me`, ana.tok)).body.email });
+const sameMail = signed({ roles: ['player'], email: (await api('GET', `${U}/me`, ana.tok)).body.email });
 r = await api('POST', `${U}/me`, sameMail.tok, me('mail'));
 check('email in use -> 409 email_taken', is(r, 409, 'email_taken'), show(r));
 r = await api('POST', `${U}/me`, ana.tok, me('again'));

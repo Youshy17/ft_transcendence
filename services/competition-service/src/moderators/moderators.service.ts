@@ -3,11 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { conflict, forbidden, notFound } from '../common/errors.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
-import { isAdmin } from '../common/roles.js';
+import { assertCanManage, canManage } from '../common/roles.js';
 import { UsersClient } from '../integrations/users-client.service.js';
 import { TeamMember } from '../teams/entities/team-member.entity.js';
 import { cancelPendingRequests } from '../teams/pending-requests.js';
-import { TournamentStatus } from '../tournaments/entities/tournament.entity.js';
+import { Tournament, TournamentStatus } from '../tournaments/entities/tournament.entity.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { TournamentModerator } from './entities/tournament-moderator.entity.js';
 
@@ -19,19 +19,21 @@ export class ModeratorsService {
     private readonly users: UsersClient,
   ) {}
 
+  /** an admin, or the organizer who created the tournament */
   async list(tournamentId: string, admin: JwtUser) {
-    await this.tournaments.getVisible(tournamentId, admin);
+    assertCanManage(await this.tournaments.getVisible(tournamentId, admin), admin);
     const rows = await this.moderators.find({ where: { tournamentId }, order: { createdAt: 'ASC' } });
     return rows.map((r) => this.toResponse(r));
   }
 
   /** a moderator records the goals, so they can't play in the same tournament */
   async add(tournamentId: string, userId: string, admin: JwtUser) {
-    await this.tournaments.getVisible(tournamentId, admin);
+    assertCanManage(await this.tournaments.getVisible(tournamentId, admin), admin);
     if (!(await this.users.userExists(userId))) {
       throw notFound('user_not_found', 'No user with this id.', { userId });
     }
     return this.tournaments.locked(tournamentId, async (m, t, emit) => {
+      assertCanManage(t, admin);
       if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
         throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
       }
@@ -54,7 +56,8 @@ export class ModeratorsService {
   }
 
   async remove(tournamentId: string, userId: string, admin: JwtUser): Promise<void> {
-    await this.tournaments.locked(tournamentId, async (m, _t, emit) => {
+    await this.tournaments.locked(tournamentId, async (m, t, emit) => {
+      assertCanManage(t, admin);
       const res = await m.delete(TournamentModerator, { tournamentId, userId });
       if (!res.affected) {
         throw notFound('moderator_not_found', 'This user is not a moderator of this tournament.', { userId });
@@ -63,15 +66,22 @@ export class ModeratorsService {
     });
   }
 
-  isModerator(tournamentId: string, userId: string): Promise<boolean> {
-    return this.moderators.exists({ where: { tournamentId, userId } });
+  /**
+   * For match-service (/internal): a moderator of the tournament, or the person who created it.
+   * This route has no token, so it can't see roles: match-service checks "admin" in the token itself.
+   */
+  async isModerator(tournamentId: string, userId: string): Promise<boolean> {
+    if (await this.moderators.exists({ where: { tournamentId, userId } })) return true;
+    return this.tournaments.isCreator(tournamentId, userId);
   }
 
-  /** admins, and the moderators of this tournament */
-  async assertCanModerate(m: EntityManager, tournamentId: string, user: JwtUser): Promise<void> {
-    if (isAdmin(user)) return;
-    if (await m.exists(TournamentModerator, { where: { tournamentId, userId: user.sub } })) return;
-    throw forbidden('not_moderator', 'Only a moderator of this tournament or an admin can do this.', { tournamentId });
+  /** admins, the organizer of this tournament, and its moderators */
+  async assertCanModerate(m: EntityManager, t: Tournament, user: JwtUser): Promise<void> {
+    if (canManage(t, user)) return;
+    if (await m.exists(TournamentModerator, { where: { tournamentId: t.id, userId: user.sub } })) return;
+    throw forbidden('not_moderator', 'Only a moderator or the organizer of this tournament, or an admin, can do this.', {
+      tournamentId: t.id,
+    });
   }
 
   private toResponse(r: TournamentModerator) {

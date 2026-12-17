@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { toSqlOrder } from '../common/dto/sort.dto.js';
 import { badRequest, conflict, notFound, unprocessable } from '../common/errors.js';
-import { isAdmin } from '../common/roles.js';
+import { assertCanManage, canManage, isAdmin } from '../common/roles.js';
+import { UserRole } from '../common/enums/user-role.enum.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Fixture } from '../brackets/entities/fixture.entity.js';
 import { FixtureStatus } from '../brackets/fixture.types.js';
@@ -46,6 +47,7 @@ export class TournamentsService {
     private readonly events: EventsService,
   ) {}
 
+  /** the creator (an admin or an organizer) is saved in createdById: an organizer runs only their own */
   async create(adminId: string, dto: CreateTournamentDto) {
     const t = this.tournaments.create({ ...this.fromDto(dto), createdById: adminId });
     this.validate(t);
@@ -71,12 +73,16 @@ export class TournamentsService {
     return this.findOneUnchecked(id);
   }
 
-  /** players never see drafts */
+  /** players never see drafts; an organizer sees their own */
   async findAll(query: TournamentQueryDto, caller?: JwtUser) {
     const { page, limit, search, status, format, sort, order } = query;
     const qb = this.tournaments.createQueryBuilder('t');
     if (status) qb.andWhere('t.status = :status', { status });
-    if (!isAdmin(caller)) qb.andWhere('t.status <> :draft', { draft: S.DRAFT });
+    if (caller?.roles.includes(UserRole.ORGANIZER) && !isAdmin(caller)) {
+      qb.andWhere('(t.status <> :draft OR t.createdById = :me)', { draft: S.DRAFT, me: caller.sub });
+    } else if (!isAdmin(caller)) {
+      qb.andWhere('t.status <> :draft', { draft: S.DRAFT });
+    }
     if (format) qb.andWhere('t.format = :format', { format });
     if (search?.trim()) qb.andWhere('t.name ILIKE :search', { search: `%${escapeLike(search.trim())}%` });
     qb.orderBy(`t.${sort}`, toSqlOrder(order)).addOrderBy('t.id', 'ASC').skip((page - 1) * limit).take(limit);
@@ -97,7 +103,8 @@ export class TournamentsService {
     return this.toResponse(t, counts.get(t.id) ?? emptyCounts());
   }
 
-  async update(id: string, dto: UpdateTournamentDto, adminId: string) {
+  async update(id: string, dto: UpdateTournamentDto, caller: JwtUser) {
+    const adminId = caller.sub;
     const changed = Object.keys(dto).filter((k) => (dto as any)[k] !== undefined);
     const nulls = changed.filter((k) => (dto as any)[k] === null && !NULLABLE.has(k));
     if (nulls.length) {
@@ -107,6 +114,7 @@ export class TournamentsService {
     }
 
     await this.locked(id, async (m, t, emit) => {
+      assertCanManage(t, caller);
       if (t.status !== S.DRAFT) {
         if (t.status !== S.REGISTRATION_OPEN && t.status !== S.REGISTRATION_CLOSED) {
           throw conflict('tournament_locked', `A ${t.status} tournament cannot be edited.`, { status: t.status });
@@ -132,9 +140,13 @@ export class TournamentsService {
     return this.findOneUnchecked(id);
   }
 
-  /** only a draft can be deleted (nothing depends on it yet); otherwise cancel it */
-  async remove(id: string, adminId: string): Promise<void> {
+  /**
+   * only a draft can be deleted (nothing depends on it yet); otherwise cancel it.
+   * caller: the logged-in user, who must run this tournament. The public API leaves it out: only admins make keys.
+   */
+  async remove(id: string, adminId: string, caller?: JwtUser): Promise<void> {
     await this.locked(id, async (m, t, emit) => {
+      if (caller) assertCanManage(t, caller);
       if (t.status !== S.DRAFT) {
         throw conflict('tournament_not_draft', 'Only a draft can be deleted. Cancel the tournament instead.', {
           status: t.status,
@@ -147,7 +159,7 @@ export class TournamentsService {
 
   /** from draft, or again from registration_closed */
   open(id: string, admin: JwtUser) {
-    return this.move(id, S.REGISTRATION_OPEN, async (t, _m, emit, from) => {
+    return this.move(id, S.REGISTRATION_OPEN, admin, async (t, _m, emit, from) => {
       if (t.registrationDeadline <= new Date()) {
         throw unprocessable('deadline_passed', 'Move the registration deadline into the future first.', {
           registrationDeadline: t.registrationDeadline,
@@ -168,12 +180,12 @@ export class TournamentsService {
   }
 
   closeRegistration(id: string, admin: JwtUser) {
-    return this.move(id, S.REGISTRATION_CLOSED, async (t, _m, emit) => this.emitStatusChange(emit, t, admin));
+    return this.move(id, S.REGISTRATION_CLOSED, admin, async (t, _m, emit) => this.emitStatusChange(emit, t, admin));
   }
 
   /** also cancels every match that is not finished, and every open invite / join request */
   cancel(id: string, admin: JwtUser) {
-    return this.move(id, S.CANCELLED, async (t, m, emit) => {
+    return this.move(id, S.CANCELLED, admin, async (t, m, emit) => {
       await m.update(
         Fixture,
         { tournamentId: t.id, status: In([FixtureStatus.WAITING, FixtureStatus.SCHEDULED, FixtureStatus.LIVE]) },
@@ -188,13 +200,17 @@ export class TournamentsService {
     });
   }
 
-  // ---- used by the teams module ----
+  // ---- used by the teams and moderators modules ----
 
-  /** 404 for unknown ids and, for non-admins, for drafts */
+  isCreator(id: string, userId: string): Promise<boolean> {
+    return this.tournaments.exists({ where: { id, createdById: userId } });
+  }
+
+  /** 404 for unknown ids and, unless the caller runs it, for drafts */
   async getVisible(id: string, caller?: JwtUser, manager?: EntityManager): Promise<Tournament> {
     const repo = manager ? manager.getRepository(Tournament) : this.tournaments;
     const t = await repo.findOne({ where: { id } });
-    if (!t || (t.status === S.DRAFT && !isAdmin(caller))) throw this.notFound(id);
+    if (!t || (t.status === S.DRAFT && !canManage(t, caller))) throw this.notFound(id);
     return t;
   }
 
@@ -217,9 +233,11 @@ export class TournamentsService {
   private async move(
     id: string,
     to: S,
+    caller: JwtUser,
     also: (t: Tournament, m: EntityManager, emit: Emit, from: S) => Promise<void>,
   ) {
     await this.locked(id, async (m, t, emit) => {
+      assertCanManage(t, caller);
       assertTransition(t, to);
       const from = t.status;
       t.status = to;

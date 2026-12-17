@@ -10,7 +10,7 @@ import { SortOrder } from '../common/dto/sort.dto.js'
 import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors.js'
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js'
 import { escapeLike, nameSearch } from '../common/name-search.js'
-import { rolesToStore } from '../common/roles.js'
+import { UserRole } from '../common/enums/user-role.enum.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 
 const userNotFound = (userId: string) => notFound('user_not_found', 'User not found.', { userId });
@@ -50,13 +50,13 @@ export class UsersService {
         return user;
     }
 
-    // id, email and roles come from the token; a profile I deleted myself comes back
+    // id and email come from the token; a new profile is a player (only an admin adds roles),
+    // and a profile I deleted myself comes back with the roles it had
     async create(caller: JwtUser, dto: CreateUserDto): Promise<User> {
         const id = caller.sub;
-        const fromToken = { email: caller.email, role: rolesToStore(caller.role) };
 
         return this.write(async (m, emit) => {
-            const user = await this.insertOrReactivate(m, id, { ...dto, ...fromToken });
+            const user = await this.insertOrReactivate(m, id, { ...dto, email: caller.email });
             emit('user.profile_created', { actorId: id, notify: [id], data: { userId: id, username: user.username } });
             return user;
         });
@@ -69,6 +69,24 @@ export class UsersService {
             if (fields.length === 0) return user;
             await m.save(user);
             emit('user.profile_updated', { actorId, notify: [id], data: { userId: id, fields } });
+            return user;
+        });
+    }
+
+    /** admins only (PATCH /:id/roles). The roles are saved in a fixed order, so equal lists compare equal. */
+    async setRoles(id: string, admin: JwtUser, wanted: UserRole[]): Promise<User> {
+        const roles = Object.values(UserRole).filter((r) => wanted.includes(r));
+        return this.write(async (m, emit) => {
+            const user = await this.lock(m, id);
+            const previousRoles = user.roles;
+            if (previousRoles.join() === roles.join()) return user;
+            // so there is always an admin left: the last one can't lock everybody out
+            if (id === admin.sub && !roles.includes(UserRole.ADMIN)) {
+                throw conflict('cannot_remove_own_admin', 'You cannot remove your own admin role: ask another admin.');
+            }
+            user.roles = roles;
+            await m.save(user);
+            emit('user.roles_changed', { actorId: admin.sub, notify: [id], data: { userId: id, roles, previousRoles } });
             return user;
         });
     }
@@ -101,11 +119,11 @@ export class UsersService {
 
     // ---------- HELPERS ----------
 
-    private async insertOrReactivate(m: EntityManager, id: string, data: CreateUserDto & Pick<User, 'email' | 'role'>) {
+    private async insertOrReactivate(m: EntityManager, id: string, data: CreateUserDto & Pick<User, 'email'>) {
         const existing = await m.findOne(User, { where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!existing) {
             // insert, not save: two requests at the same moment must not update each other's row
-            await m.insert(User, { ...data, id });
+            await m.insert(User, { ...data, id, roles: [UserRole.PLAYER] });
             return m.findOneByOrFail(User, { id });
         }
         if (existing.isActive) throw conflict('user_exists', 'You already have a profile.');

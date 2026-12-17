@@ -23,14 +23,14 @@ export class BracketsController {
   ) {}
 
   @Patch('tournaments/:id/seeds')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   setSeeds(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetSeedsDto, @CurrentUser() admin: JwtUser) {
     return this.brackets.setSeeds(id, dto, admin);
   }
 
   // registration_closed -> in_progress, and generates the bracket
   @Post('tournaments/:id/start')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   start(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: JwtUser) {
     return this.brackets.start(id, admin);
@@ -68,9 +68,9 @@ export class BracketsController {
     return this.fixtures.schedule(id, dto.scheduledAt, user);
   }
 
-  // development only
+  // development only; an admin, or the organizer of the fixture's tournament
   @Post('fixtures/:id/result')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.OK)
   setResult(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FixtureResultDto, @CurrentUser() admin: JwtUser) {
     return this.fixtures.setResult(id, dto, admin);

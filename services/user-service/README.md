@@ -1,8 +1,8 @@
 # user-service
 
-Profiles, player profiles, avatars, friends and blocks. NestJS 12 + TypeORM, port 3002, prefix `/api/users`.
+Profiles, global roles, player profiles, avatars, friends and blocks. NestJS 12 + TypeORM, port 3002, prefix `/api/users`.
 
-It does not own logins and roles (auth-service), team membership (competition-service), statistics (stats-service) or chat (chat-service).
+It does not own logins and tokens (auth-service), team membership (competition-service), statistics (stats-service) or chat (chat-service).
 
 ## Try it
 
@@ -11,10 +11,16 @@ It does not own logins and roles (auth-service), team membership (competition-se
 | Test page (every route) | http://localhost:8080/test/users.html |
 | Health | http://localhost:8080/api/users/health |
 
-Test tokens, until real logins carry the `role` field:
+Test tokens (`roles` in the token is ignored here, see [Roles](#roles)):
 
 ```bash
 node services/user-service/scripts/fake-token.cjs player
+```
+
+The first admin needs a profile, then:
+
+```bash
+docker compose exec user-service node scripts/set-roles.mjs <email or user id> player,admin
 ```
 
 The list of users is `GET /api/users/?search=…`, **with the slash before the `?`**. Without it, nginx redirects.
@@ -22,11 +28,22 @@ The list of users is `GET /api/users/?search=…`, **with the slash before the `
 ## How a profile lives
 
 1. After the first login there is no profile: `GET /me` answers 404 `user_not_found`. The frontend shows the onboarding form.
-2. `POST /me` creates it. The id, email and roles come from the token. Until then, player and friend routes answer 404 `profile_required`.
+2. `POST /me` creates it, with the roles `["player"]`. The id and email come from the token. Until then, player and friend routes answer 404 `profile_required`.
 3. `DELETE /me` hides the profile everywhere. `POST /me` brings it back.
 4. When an **admin** deletes a user, only an admin can restore them. `POST /me` then answers 403 `account_disabled_by_admin`.
 
 Guests can read public profiles and player profiles. Only the owner and admins see the email, birth date, roles and weight.
+
+## Roles
+
+user-service owns the global roles: `admin`, `player` and `organizer`, saved in the profile as `roles`. A new profile is `["player"]`.
+
+- Only an admin changes them: `PATCH /:id/roles` with `{ "roles": ["player", "organizer"] }`, the full new list. It answers the profile, and publishes `user.roles_changed`.
+- Errors: 400 `invalid_input` (an unknown role, an empty list, a role twice), 404 `user_not_found`, 409 `cannot_remove_own_admin` (so an admin is always left).
+- Every request here runs with the roles **saved in the caller's profile**, not the token's `roles`: the token is a copy made by auth-service at login, which can be old. So a change counts here at once. Without an active profile, a caller has no role.
+- Other services read `roles` from the token. auth-service is to copy them from `user.roles_changed` into the next token.
+- `PATCH /:id` cannot change roles. `auth.user_role_changed` is no longer read.
+- A database from before `roles` is renamed in place at start (`role` → `roles`, `manager` → `organizer`): `src/database/rename-roles.ts`.
 
 ## Friends
 
@@ -91,6 +108,7 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 | `user.profile_updated` | userId, fields[] (only what changed) | the user |
 | `user.user_deleted` | userId, deletedById | the admin; nobody when users delete themselves |
 | `user.user_restored` | userId, restoredById | the user |
+| `user.roles_changed` | userId, roles[], previousRoles[] | the user |
 | `user.player_profile_created`, `_updated`, `_deleted` | userId, position, jerseyNumber | the user |
 | `user.friend_request_sent` | requestId, requesterId, addresseeId | the addressee |
 | `user.friend_request_accepted` | same | the requester |
@@ -99,7 +117,7 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 | `user.friend_removed` | userId, friendId | the one who did it |
 | `user.user_blocked`, `user.user_unblocked` | blockerId, blockedId | the blocker |
 
-**Events consumed:** `auth.user_role_changed` `{eventId, userId, role[]}` on queue `users.auth_events`. It updates the copy of the roles. The same `eventId` is applied once, and a message that can't be valid is logged (`dropped`) and removed.
+**Events consumed:** none. `auth.user_role_changed` is no longer read: user-service owns the roles. A stack started before keeps the old, unread queue; delete it once with `docker compose exec rabbitmq rabbitmqctl delete_queue users.auth_events`.
 
 **Calls made:** `GET /internal/presence?userIds=a,b` on chat-service, for `online` in `GET /friends`.
 
@@ -132,4 +150,4 @@ End to end, with the stack running. One script per area: `platform`, `players`, 
 node services/user-service/scripts/e2e-friends.mjs
 ```
 
-`avatars` restarts user-service once, and `events` publishes fake `auth.*` events. The scripts use the helpers of `services/competition-service/scripts/e2e-lib.mjs`.
+`avatars` restarts user-service once, and `events` publishes a fake `auth.user_role_changed`. Their admins are made with `set-roles.mjs`. The scripts use the helpers of `services/competition-service/scripts/e2e-lib.mjs`.

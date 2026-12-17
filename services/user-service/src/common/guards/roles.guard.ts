@@ -14,7 +14,7 @@ export class RolesGuard implements CanActivate {
     if (!required) return true;
 
     const user: JwtUser | undefined = ctx.switchToHttp().getRequest().user;
-    if (user?.role.some((role) => required.includes(role))) return true;
+    if (user?.roles.some((role) => required.includes(role))) return true;
     throw forbidden('forbidden', `This needs the role: ${required.join(' or ')}.`, { required });
   }
 }

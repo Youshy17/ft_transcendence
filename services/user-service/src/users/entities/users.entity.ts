@@ -55,11 +55,13 @@ export class User {
     @Column({ name: 'deleted_by_id', type: 'uuid', nullable: true })
     deletedById: string | null;
 
+    // the global roles; user-service owns them and only an admin changes them (PATCH /:id/roles)
     @Column({
       type: 'enum',
       enum: UserRole,
+      enumName: 'users_roles_enum',
       array: true,
       default: [UserRole.PLAYER],
     })
-    role: UserRole[];
+    roles: UserRole[];
 }

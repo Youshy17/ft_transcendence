@@ -4,7 +4,7 @@ import { RabbitService } from './rabbit.service.js';
 
 /** every event this service publishes (catalog: platform contracts, "Events and sockets") */
 export type UserEvent = `user.${
-  | 'profile_created' | 'profile_updated' | 'user_deleted' | 'user_restored'
+  | 'profile_created' | 'profile_updated' | 'user_deleted' | 'user_restored' | 'roles_changed'
   | 'player_profile_created' | 'player_profile_updated' | 'player_profile_deleted'
   | 'friend_request_sent' | 'friend_request_accepted' | 'friend_request_rejected' | 'friend_request_cancelled'
   | 'friend_removed' | 'user_blocked' | 'user_unblocked'}`;

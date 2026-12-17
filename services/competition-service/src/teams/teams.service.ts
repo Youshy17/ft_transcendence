@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { conflict, forbidden, isUniqueViolation, notFound, unprocessable } from '../common/errors.js';
-import { isAdmin } from '../common/roles.js';
+import { assertCanManage, canManage, isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { UsersClient } from '../integrations/users-client.service.js';
 import type { Emit } from '../messaging/events.service.js';
@@ -122,7 +122,7 @@ export class TeamsService {
     const counts = await this.memberCounts(items.map((x) => x.id));
     const mine = caller && (await this.members.findOne({ where: { tournamentId: t.id, userId: caller.sub } }));
     return {
-      items: items.map((x) => this.summary(x, t, counts.get(x.id) ?? 0, isAdmin(caller) || mine?.teamId === x.id)),
+      items: items.map((x) => this.summary(x, t, counts.get(x.id) ?? 0, canManage(t, caller) || mine?.teamId === x.id)),
       total,
       page,
       limit,
@@ -151,7 +151,7 @@ export class TeamsService {
     const t = await this.tournaments.getVisible(team.tournamentId, caller);
     const members = await this.members.find({ where: { teamId: id }, order: { joinedAt: 'ASC' } });
     return {
-      ...this.summary(team, t, members.length, isAdmin(caller) || members.some((m) => m.userId === caller?.sub)),
+      ...this.summary(team, t, members.length, canManage(t, caller) || members.some((m) => m.userId === caller?.sub)),
       members: members.map((m) => ({
         userId: m.userId,
         isLeader: m.userId === team.leaderId,
@@ -287,8 +287,10 @@ export class TeamsService {
 
   // ================= admin review =================
 
+  /** an admin, or the organizer who created the tournament */
   async approve(id: string, admin: JwtUser) {
     await this.lockedTeam(id, async (m, t, team, emit) => {
+      assertCanManage(t, admin);
       if (team.status !== TeamStatus.PENDING) {
         throw conflict('team_not_pending', `Only a pending team can be approved (this one is ${team.status}).`, {
           status: team.status,
@@ -316,6 +318,7 @@ export class TeamsService {
   /** pending (or approved, before the start) -> rejected; the leader can fix and resubmit */
   async reject(id: string, admin: JwtUser, reason?: string) {
     await this.lockedTeam(id, async (m, t, team, emit) => {
+      assertCanManage(t, admin);
       if (team.status !== TeamStatus.PENDING && team.status !== TeamStatus.APPROVED) {
         throw conflict('team_not_submitted', `Only a pending or approved team can be rejected (this one is ${team.status}).`, {
           status: team.status,

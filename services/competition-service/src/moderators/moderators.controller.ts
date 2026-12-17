@@ -10,7 +10,7 @@ import { ModeratorsService } from './moderators.service.js';
 
 @Controller('tournaments/:tournamentId/moderators')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Roles(UserRole.ADMIN, UserRole.ORGANIZER)
 export class ModeratorsController {
   constructor(private readonly moderators: ModeratorsService) {}
 
