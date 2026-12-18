@@ -7,6 +7,7 @@ const client = require('prom-client');
 const db = require('./lib/db');
 const redis = require('./lib/redis');
 const rabbit = require('./lib/rabbit');
+const { createUserConsumer } = require('./consumers/user-events');
 const routes = require('./routes');
 const { errorBody, errorHandler } = require('./lib/errors');
 
@@ -90,15 +91,15 @@ async function start() {
   logger.info('postgres orm initialized');
 
   server = app.listen(PORT, () => logger.info({ port: PORT, prefix: PREFIX }, 'service listening'));
-  rabbit.connect(); // no-op when RABBITMQ_URL is not set
+  rabbit.connect(createUserConsumer({ exchange: rabbit.EXCHANGE, logger })); // no-op without RABBITMQ_URL
 }
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   server.close(async () => {
+    await rabbit.close();
     await db.sequelize.close().catch(() => {});
     if (redis.client) redis.client.disconnect();
-    await rabbit.close();
     process.exit(0);
   });
   setTimeout(() => process.exit(1), 10000).unref();

@@ -27,8 +27,8 @@ function requireAuth(req, res, next) {
 
   try {
     const payload = verifyAccessToken(token);
-    if (!UUID.test(payload.sub || '') || !validRoles(payload.role) || !Number.isInteger(payload.exp) ||
-        (payload.roles !== undefined && JSON.stringify(payload.role) !== JSON.stringify(payload.roles))) {
+    if (!UUID.test(payload.sub || '') || !validRoles(payload.roles) || !Number.isInteger(payload.exp) ||
+        (payload.role !== undefined && JSON.stringify(payload.roles) !== JSON.stringify(payload.role))) {
       return next(new AppError(401, 'invalid_token', 'Invalid access token.'));
     }
     Promise.resolve(authStore.findById(payload.sub)).then((user) => {
@@ -50,7 +50,7 @@ function requireRole(...allowedRoles) {
     const user = req.auth && req.auth.user;
     if (!user)
       return next(new AppError(401, 'missing_token', 'Access token required.'));
-    if (!allowedRoles.some((role) => user.role.includes(role) && req.auth.payload.role.includes(role))) {
+    if (!allowedRoles.some((role) => user.role.includes(role) && req.auth.payload.roles.includes(role))) {
       return next(new AppError(403, 'forbidden', 'Insufficient permissions.'));
     }
     return next();
