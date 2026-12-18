@@ -1,0 +1,153 @@
+# ft_transcendence front door: HTTPS, routing to the services, static test pages.
+# Docs: https://caddyserver.com/docs/caddyfile
+#
+# HTTP_PORT / HTTPS_PORT are the ports on YOUR computer (from .env). Inside the
+# container Caddy always listens on 80 and 443; they are only used to build
+# the HTTP -> HTTPS redirect address.
+{
+	# We redirect HTTP ourselves (below) because the public HTTPS port is not 443.
+	auto_https disable_redirects
+	# Self-signed certificate from scripts/gen-certs.sh, also used for clients that send no SNI.
+	default_sni localhost
+	# Nothing outside the container needs Caddy's admin API.
+	admin off
+	# Only TCP is published by Docker, so don't advertise HTTP/3 (UDP).
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Shared by every reverse_proxy below.
+(proxy) {
+	# Caddy already sets X-Forwarded-For / -Proto / -Host and passes WebSocket upgrades.
+	header_up X-Real-IP {remote_host}
+	transport http {
+		dial_timeout 5s
+	}
+}
+
+# Access logs as JSON on stdout -> Filebeat -> Logstash -> Elasticsearch.
+# Caddy already hides Cookie, Set-Cookie and Authorization; we also drop the
+# Google OAuth "code" and "state" from logged URLs.
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete code
+					delete state
+				}
+			}
+		}
+	}
+}
+
+# ---------------------------- HTTP ----------------------------
+http://:80 {
+	# Plain "is the proxy alive?" check, used by the healthcheck and the tests.
+	handle /healthz {
+		respond "ok" 200
+	}
+	# Everything else moves to HTTPS: logins and cookies never travel unencrypted.
+	handle {
+		redir https://{host}:{$HTTPS_PORT:443}{uri} permanent
+	}
+	log_skip /healthz
+	import access_log
+}
+
+# ---------------------------- HTTPS ---------------------------
+https:// {
+	tls /etc/caddy/certs/selfsigned.crt /etc/caddy/certs/selfsigned.key {
+		protocols tls1.2 tls1.3
+	}
+
+	request_body {
+		max_size 5MB # max upload size (e.g. avatars)
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "max-age=31536000"
+		# don't advertise the server software
+		-Server
+		-Via
+	}
+
+	log_skip /healthz
+	import access_log
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# ------------------------- API -------------------------
+	# The path is forwarded unchanged: /api/auth/login reaches auth-service as /api/auth/login.
+	# A service that is down gives "502 Bad Gateway" for its routes only.
+	handle /api/auth/* {
+		reverse_proxy auth-service:3001 {
+			import proxy
+		}
+	}
+	handle /api/users/* {
+		reverse_proxy user-service:3002 {
+			import proxy
+		}
+	}
+	handle /api/competitions/* {
+		reverse_proxy competition-service:3003 {
+			import proxy
+		}
+	}
+	handle /api/matches/* {
+		reverse_proxy match-service:3004 {
+			import proxy
+		}
+	}
+	handle /api/stats/* {
+		reverse_proxy stats-service:3005 {
+			import proxy
+		}
+	}
+	handle /api/chat/* {
+		reverse_proxy chat-service:3006 {
+			import proxy
+		}
+	}
+
+	# --------------------- WebSockets ----------------------
+	# Caddy keeps WebSocket connections open with no read timeout.
+	handle /ws/chat/* {
+		reverse_proxy chat-service:3006 {
+			import proxy
+		}
+	}
+	handle /ws/matches/* {
+		reverse_proxy match-service:3004 {
+			import proxy
+		}
+	}
+
+	# Any other /api/... URL = JSON "not found"
+	handle /api/* {
+		header Content-Type application/json
+		respond `{"error":"unknown_api_route"}` 404
+	}
+
+	# ------------------ Plain HTML test pages ---------------
+	redir /test /test/ permanent
+	handle_path /test/* {
+		root * /srv/test
+		header Cache-Control "no-store" # always show the latest edit
+		file_server
+	}
+
+	# ------------- Everything else: the front-end ------------
+	handle {
+		reverse_proxy frontend:4200 {
+			import proxy
+		}
+	}
+}

@@ -5,8 +5,8 @@
 *.pem
 !.env.example
 
-infra/nginx/certs/*
-!infra/nginx/certs/.gitkeep
+infra/caddy/certs/*
+!infra/caddy/certs/.gitkeep
 backups/*
 !backups/.gitkeep
 

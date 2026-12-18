@@ -41,6 +41,8 @@ networks:
 # Volumes: data that survives restarts
 # ------------------------------------------------------------------
 volumes:
+  caddy_data:
+  caddy_config:
   postgres_data:
   redis_data:
   rabbitmq_data:
@@ -57,17 +59,20 @@ services:
   # ===============================================================
   #  THE FRONT DOOR
   # ===============================================================
-  nginx:
-    image: nginx:1.27-alpine
+  caddy:
+    image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-443}     # used to build the HTTP -> HTTPS redirect address
     volumes:
-      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./infra/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
-      - ./infra/nginx/certs:/etc/nginx/certs:ro
-      - ./tests-ui:/usr/share/nginx/test:ro
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/certs:/etc/caddy/certs:ro
+      - ./tests-ui:/srv/test:ro
+      - caddy_data:/data
+      - caddy_config:/config
     networks: [ft-net]
     logging: *logging
     healthcheck:
@@ -92,7 +97,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 180s       # first npm install + Angular compile can be slow
+      start_period: 180s       # first npm install + Vite start can be slow
 
   # ===============================================================
   #  BACK-END SERVICES (Express.js), one container each

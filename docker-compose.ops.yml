@@ -13,7 +13,7 @@ services:
     environment:
       PORT: "8080"
       SERVICES: >-
-        nginx=http://nginx/healthz,
+        caddy=http://caddy/healthz,
         frontend=tcp://frontend:4200,
         auth-service=http://auth-service:3001/health,
         user-service=http://user-service:3002/health,

@@ -3,7 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DIR=infra/nginx/certs
+DIR=infra/caddy/certs
+OLD=infra/nginx/certs   # before the switch to Caddy
+
+# Reuse a certificate made for nginx (so a browser exception you already accepted keeps working)
+if [ ! -f "$DIR/selfsigned.crt" ] && [ -f "$OLD/selfsigned.crt" ] && [ -f "$OLD/selfsigned.key" ]; then
+  mkdir -p "$DIR"
+  cp "$OLD/selfsigned.crt" "$OLD/selfsigned.key" "$DIR/"
+  echo "[gen-certs] reused the certificate from $OLD"
+fi
 if [ -f "$DIR/selfsigned.crt" ] && [ -f "$DIR/selfsigned.key" ]; then
   echo "[gen-certs] certificates already exist -> leaving them untouched."
   exit 0
@@ -17,5 +25,5 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
 
 chmod 644 "$DIR/selfsigned.crt"
-chmod 644 "$DIR/selfsigned.key"   # nginx container reads it; fine for a dev cert only
+chmod 644 "$DIR/selfsigned.key"   # caddy container reads it; fine for a dev cert only
 echo "[gen-certs] created $DIR/selfsigned.{crt,key}"

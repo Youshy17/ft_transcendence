@@ -37,7 +37,7 @@ HTTPS_PORT=$(env_get HTTPS_PORT); HTTPS_PORT=${HTTPS_PORT:-443}
 DB=$(env_get POSTGRES_DB); ADMIN=$(env_get POSTGRES_USER)
 BASE="https://localhost:${HTTPS_PORT}"
 SERVICES="auth-service user-service competition-service match-service stats-service chat-service"
-ALL="nginx frontend postgres redis rabbitmq $SERVICES"
+ALL="caddy frontend postgres redis rabbitmq $SERVICES"
 
 section "1. All 11 containers are healthy"
 for c in $ALL; do check_retry "container $c is healthy" 60 is_ready "$c"; done
@@ -45,8 +45,9 @@ for c in $ALL; do check_retry "container $c is healthy" 60 is_ready "$c"; done
 section "2. Everything is on the ft-net network"
 for c in $ALL; do check "$c is connected to ft-net" on_ft_net "$c"; done
 
-section "3. nginx: HTTP, HTTPS, front-end, test pages"
+section "3. caddy: HTTP, HTTPS, front-end, test pages"
 expect_code "http  /healthz -> 200" 200 "http://localhost:${HTTP_PORT}/healthz"
+check_out   "http  / redirects to https" "^301 https://localhost:${HTTPS_PORT}/\$" curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://localhost:${HTTP_PORT}/"
 expect_code "https /healthz -> 200" 200 "${BASE}/healthz"
 expect_code "https /  (front-end or placeholder) -> 200" 200 "${BASE}/"
 expect_code "https /test/ (HTML test pages) -> 200" 200 "${BASE}/test/"
@@ -56,7 +57,7 @@ done
 expect_code "test script common.js -> 200" 200 "${BASE}/test/common.js"
 expect_code "unknown /api/ route -> JSON 404" 404 "${BASE}/api/does-not-exist"
 
-section "4. nginx routes each URL to the right service"
+section "4. caddy routes each URL to the right service"
 for r in auth:auth-service users:user-service competitions:competition-service matches:match-service stats:stats-service chat:chat-service; do
   prefix="${r%%:*}"; svc="${r##*:}"
   expect_code "GET /api/${prefix}/health -> 200" 200 "${BASE}/api/${prefix}/health"

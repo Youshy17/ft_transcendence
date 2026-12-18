@@ -55,10 +55,10 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 | File / folder | What it is |
 |---|---|
 | `.env` | Your private settings and random passwords |
-| `infra/nginx/certs/` | HTTPS certificate (`selfsigned.crt`, `selfsigned.key`) |
+| `infra/caddy/certs/` | HTTPS certificate (`selfsigned.crt`, `selfsigned.key`) |
 | `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
-**Containers (11):** `nginx`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only nginx (and a few admin ports on `127.0.0.1`) are reachable from your computer.
+**Containers (11):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
 ## 2. Daily commands
 
@@ -133,14 +133,14 @@ Every service owns one **prefix**. All its routes must live under it:
 | stats-service | `/api/stats` | 3005 | `http://stats-service:3005` |
 | chat-service | `/api/chat` | 3006 | `http://chat-service:3006` |
 
-nginx forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
+Caddy forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
 
 Whatever the framework, a service must provide:
 
 | Requirement | Why |
 |---|---|
-| Listen on `PORT` (env) on `0.0.0.0` | nginx / Docker |
-| Routes under `ROUTE_PREFIX` (env) | nginx routing |
+| Listen on `PORT` (env) on `0.0.0.0` | Caddy / Docker |
+| Routes under `ROUTE_PREFIX` (env) | Caddy routing |
 | `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, `make test`, test pages |
 | `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | `make test` |
 | `GET /metrics` (Prometheus format) | monitoring, later |
@@ -316,7 +316,7 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 
 ### 4.9 WebSockets
 
-Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths nginx forwards). Test with `tests-ui/ws.html`.
+Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths Caddy forwards). Test with `tests-ui/ws.html`.
 
 - Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/chat')`; with Socket.IO use `path: '/ws/chat/socket.io'`.
 - Nest: `@WebSocketGateway({ path: '/ws/chat/' })`.
@@ -498,7 +498,7 @@ docker compose restart auth-service user-service competition-service match-servi
 
 ## 5. Front end (React + Vite)
 
-nginx sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
+Caddy sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
 
 ### 5.1 Create the project (once, one person)
 
@@ -600,8 +600,8 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | `Permission denied` running `./scripts/…` | Missing execute bit | `chmod +x scripts/*.sh infra/*/*.sh`, commit it; the Makefile also calls scripts through `bash` |
 | `make: *** missing separator` | Very old `make` (< 3.82) | Update make (macOS: `brew install make`, use `gmake`) |
 | `variable … is not set` | `.env` lacks a line from `.env.example` | Add the line, or delete `.env` and `make init` |
-| nginx unhealthy | Config error | `docker compose logs nginx`; a `"…" directive is duplicate` error means a directive is set twice (e.g. `proxy_read_timeout` in both `proxy.inc` and a `location`) |
-| nginx: `cannot load certificate` | Certificate missing | `bash scripts/gen-certs.sh && docker compose restart nginx` |
+| caddy unhealthy | Caddyfile error | `docker compose logs caddy` shows the file and line; check it with `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` |
+| caddy: `loading certificates` / `no such file` | Certificate missing | `bash scripts/gen-certs.sh && docker compose restart caddy` |
 | Roles/schemas missing | DB volume already existed when the init script changed | `make reset` |
 | `password authentication failed` | `.env` passwords changed after the DB was created | `make reset` |
 | Services `unhealthy` right after start | Database still booting, `npm install` running, or Nest compiling | Wait (up to ~90 s), `make ps`, `make logs s=<service>` |
@@ -883,7 +883,7 @@ import { Controller, Get } from '@nestjs/common';
 
 @Controller()
 export class AppController {
-  // GET <ROUTE_PREFIX>/ping  -> proves nginx -> service routing works
+  // GET <ROUTE_PREFIX>/ping  -> proves Caddy -> service routing works
   @Get('ping')
   ping() {
     return { pong: true, service: process.env.SERVICE_NAME };
