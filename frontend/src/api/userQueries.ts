@@ -126,7 +126,7 @@ export function usePublicUsers(ids: readonly string[]) {
       queryKey: [...usersKey(accountId), 'public', chunk.join(',')],
       enabled: accountId !== null,
       staleTime: 5 * 60_000,
-      // nginx forwards /api/users/ (with the slash) to user-service; /api/users alone is not routed.
+      // Caddy forwards /api/users/ (with the slash) to user-service; /api/users alone only gets a redirect.
       queryFn: async ({ signal }: { signal: AbortSignal }) => dataOf(await request<Paginated<PublicUser>>(
         `/api/users/${queryString({ ids: chunk.join(','), limit: MAX_IDS })}`,
         { signal },

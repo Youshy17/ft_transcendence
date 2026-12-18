@@ -6,15 +6,14 @@ EXTRA      := $(foreach f,$(sort $(wildcard docker-compose.*.yml)),-f $(f))
 DC         := docker compose $(BASE_FILE)
 DC_ALL     := docker compose $(BASE_FILE) $(EXTRA)
 
-.PHONY: help init up up-all down restart build ps logs test psql redis-cli reset fclean
+.PHONY: help init up up-all down restart build ps logs test ca-cert psql redis-cli reset fclean
 
 help: ## Show this help
 > @echo "ft_transcendence - available commands:"
 > @grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-init: ## First-time setup: .env, HTTPS certificate, JWT keys, service folders
+init: ## First-time setup: .env, JWT keys, service folders
 > @./scripts/gen-env.sh
-> @./scripts/gen-certs.sh
 > @./scripts/gen-keys.sh
 > @./scripts/detect-docker.sh || echo "(Docker not reachable now: run  bash scripts/detect-docker.sh  later)"
 > @./scripts/init-services.sh
@@ -42,6 +41,11 @@ logs: ## Follow logs:  make logs s=auth-service   (without s= : all)
 
 test: ## Run the automatic checks (stack must be running)
 > ./scripts/smoke-test.sh
+
+ca-cert: ## Copy Caddy's root certificate to ./caddy-root-ca.crt (import it in your browser to remove the warning)
+> $(DC) cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root-ca.crt
+> @echo "Saved caddy-root-ca.crt. Windows: double-click it > Install Certificate > Local Machine > Trusted Root Certification Authorities."
+> @echo "Firefox: Settings > Certificates > View Certificates > Authorities > Import."
 
 psql: ## Open a SQL shell in the database (as superuser)
 > $(DC) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

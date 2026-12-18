@@ -21,7 +21,7 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 
 ```bash
 git clone <repo> && cd ft_transcendence
-make init          # creates your private .env (random passwords), the HTTPS certificate and the JWT key pair
+make init          # creates your private .env (random passwords) and the JWT key pair
 make up            # starts everything (first start: several minutes, each service runs npm install once)
 make test          # must end with "0 failed"
 ```
@@ -34,7 +34,7 @@ make test          # must end with "0 failed"
 | http://localhost:15672 | RabbitMQ admin (login in `.env`) |
 | `localhost:5432` | PostgreSQL (DBeaver, psql) |
 
-The browser warns about the certificate the first time: **Advanced → Proceed**.
+The browser warns about the certificate the first time: **Advanced → Proceed**. To remove the warning for good, run `make ca-cert` and import `caddy-root-ca.crt` in your browser as a trusted authority (Chrome: Settings → Privacy and security → Security → Manage certificates → Authorities → Import; Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import). Do it again after `make fclean` or `make reset`, which delete Caddy's authority. Use `https://localhost:8443`, not `127.0.0.1` (the certificate is made for a name, not an IP address).
 
 **Ports:** the defaults are 8080 (HTTP) and 8443 (HTTPS), set in `.env` (`HTTP_PORT`, `HTTPS_PORT`). They work with rootless Docker, which cannot use ports below 1024.
 
@@ -55,10 +55,10 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 | File / folder | What it is |
 |---|---|
 | `.env` | Your private settings and random passwords |
-| `infra/nginx/certs/` | HTTPS certificate (`selfsigned.crt`, `selfsigned.key`) |
+| `caddy_data` volume | HTTPS certificates, made by Caddy's own local authority (`make ca-cert` exports its root) |
 | `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
-**Containers (11):** `nginx`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only nginx (and a few admin ports on `127.0.0.1`) are reachable from your computer.
+**Containers (11):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
 ## 2. Daily commands
 
@@ -133,14 +133,14 @@ Every service owns one **prefix**. All its routes must live under it:
 | stats-service | `/api/stats` | 3005 | `http://stats-service:3005` |
 | chat-service | `/api/chat` | 3006 | `http://chat-service:3006` |
 
-nginx forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
+Caddy forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
 
 Whatever the framework, a service must provide:
 
 | Requirement | Why |
 |---|---|
-| Listen on `PORT` (env) on `0.0.0.0` | nginx / Docker |
-| Routes under `ROUTE_PREFIX` (env) | nginx routing |
+| Listen on `PORT` (env) on `0.0.0.0` | Caddy / Docker |
+| Routes under `ROUTE_PREFIX` (env) | Caddy routing |
 | `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, `make test`, test pages |
 | `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | `make test` |
 | `GET /metrics` (Prometheus format) | monitoring, later |
@@ -316,7 +316,7 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 
 ### 4.9 WebSockets
 
-Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths nginx forwards). Test with `tests-ui/ws.html`.
+Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths Caddy forwards). Test with `tests-ui/ws.html`.
 
 - Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/chat')`; with Socket.IO use `path: '/ws/chat/socket.io'`.
 - Nest: `@WebSocketGateway({ path: '/ws/chat/' })`.
@@ -498,7 +498,7 @@ docker compose restart auth-service user-service competition-service match-servi
 
 ## 5. Front end (React + Vite)
 
-nginx sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
+Caddy sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
 
 ### 5.1 Create the project (once, one person)
 
@@ -600,8 +600,9 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | `Permission denied` running `./scripts/…` | Missing execute bit | `chmod +x scripts/*.sh infra/*/*.sh`, commit it; the Makefile also calls scripts through `bash` |
 | `make: *** missing separator` | Very old `make` (< 3.82) | Update make (macOS: `brew install make`, use `gmake`) |
 | `variable … is not set` | `.env` lacks a line from `.env.example` | Add the line, or delete `.env` and `make init` |
-| nginx unhealthy | Config error | `docker compose logs nginx`; a `"…" directive is duplicate` error means a directive is set twice (e.g. `proxy_read_timeout` in both `proxy.inc` and a `location`) |
-| nginx: `cannot load certificate` | Certificate missing | `bash scripts/gen-certs.sh && docker compose restart nginx` |
+| caddy unhealthy | Caddyfile error | `docker compose logs caddy` shows the file and line; check it with `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` |
+| Browser warns about the certificate | Caddy's local authority is not trusted by your browser | `make ca-cert`, then import `caddy-root-ca.crt` as a trusted authority (or click **Advanced → Proceed**) |
+| caddy: `error mounting ... /etc/caddy` | Container created before a config change | `docker compose up -d --force-recreate caddy` |
 | Roles/schemas missing | DB volume already existed when the init script changed | `make reset` |
 | `password authentication failed` | `.env` passwords changed after the DB was created | `make reset` |
 | Services `unhealthy` right after start | Database still booting, `npm install` running, or Nest compiling | Wait (up to ~90 s), `make ps`, `make logs s=<service>` |
@@ -726,7 +727,7 @@ The Express template's `package.json` must have a `dev` script (`nodemon --legac
 
 **`.env.example`** contains `JWT_ALGORITHM=RS256` and `JWT_EXPIRES_IN=15m` (no secret: the keys are files).
 
-**`scripts/gen-keys.sh`** (`chmod +x`; called by `make init`, which also calls `gen-env.sh`, `gen-certs.sh` and `init-services.sh`)
+**`scripts/gen-keys.sh`** (`chmod +x`; called by `make init`, which also calls `gen-env.sh` and `init-services.sh`)
 ```bash
 #!/usr/bin/env bash
 # Generates the RS256 key pair for JWT (once). Never overwrites existing keys.
@@ -883,7 +884,7 @@ import { Controller, Get } from '@nestjs/common';
 
 @Controller()
 export class AppController {
-  // GET <ROUTE_PREFIX>/ping  -> proves nginx -> service routing works
+  // GET <ROUTE_PREFIX>/ping  -> proves Caddy -> service routing works
   @Get('ping')
   ping() {
     return { pong: true, service: process.env.SERVICE_NAME };

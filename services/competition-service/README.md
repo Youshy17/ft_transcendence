@@ -52,7 +52,7 @@ The admin or the organizer can cancel at any point before the end. Results are f
 | `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
 | `public-api/` | API keys, rate limit, public routes, Swagger |
-| `internal/` | Routes for other services; nginx does not expose them |
+| `internal/` | Routes for other services; Caddy does not expose them |
 | `integrations/` | HTTP calls to user-service |
 | `redis/`, `auth/`, `common/` | Redis client, JWT check, errors and validation |
 

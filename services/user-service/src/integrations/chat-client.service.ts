@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 const TIMEOUT_MS = 3000;
 
-/** HTTP calls to chat-service, inside the Docker network (never through nginx) */
+/** HTTP calls to chat-service, inside the Docker network (never through Caddy) */
 @Injectable()
 export class ChatClient {
   private readonly logger = new Logger(ChatClient.name);

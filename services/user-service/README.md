@@ -23,7 +23,7 @@ The first admin needs a profile, then:
 docker compose exec user-service node scripts/set-roles.mjs <email or user id> player,admin
 ```
 
-The list of users is `GET /api/users/?search=…`, **with the slash before the `?`**. Without it, nginx redirects.
+The list of users is `GET /api/users/?search=…`, **with the slash before the `?`**. Without it, Caddy redirects.
 
 ## How a profile lives
 
@@ -61,7 +61,7 @@ user-service owns the global roles: `admin`, `player` and `organizer`, saved in 
 
 `PUT /me/avatar` takes multipart form data with one field, `file`: png, jpeg or webp, at most 2 MB. The type is read from the bytes, not from the file name. Every profile has an `avatarUrl`; without a picture it is the default one.
 
-Files are in the Docker volume `user-avatars`. nginx refuses requests over 5 MB itself, with an HTML page instead of our JSON error.
+Files are in the Docker volume `user-avatars`. Caddy refuses requests over 5 MB itself (status 413 with an empty body) instead of our JSON error.
 
 ## Code
 
@@ -72,7 +72,7 @@ Files are in the Docker volume `user-avatars`. nginx refuses requests over 5 MB 
 | `avatars/` | Upload, storage, download |
 | `friendships/` | Requests, friends, blocks. `relationship.ts` is a pure function |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
-| `internal/` | Routes for other services; nginx does not expose them |
+| `internal/` | Routes for other services; Caddy does not expose them |
 | `integrations/` | HTTP calls to chat-service |
 | `auth/`, `common/` | JWT check, errors, validation |
 

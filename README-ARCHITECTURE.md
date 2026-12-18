@@ -1,6 +1,6 @@
 # How Everything Talks: Data Flow, APIs and Containers
 
-> **What this document is:** a complete explanation of how data travels in ft_transcendence — from a click in the browser, through nginx and a service, into PostgreSQL / Redis / RabbitMQ, and back. Every technical word is explained before it is used.
+> **What this document is:** a complete explanation of how data travels in ft_transcendence — from a click in the browser, through Caddy and a service, into PostgreSQL / Redis / RabbitMQ, and back. Every technical word is explained before it is used.
 >
 > **Who it's for:** anyone on the team, especially if you can code but are new to web architecture, Docker networking and databases.
 >
@@ -35,7 +35,7 @@
 
 **IP address.** The "street address" of a machine on a network, e.g. `172.18.0.7`. `localhost` (or `127.0.0.1`) is a special address that always means "this same machine".
 
-**Port.** A numbered "door" on a machine. One machine can run many servers at once; the port says which one you want. `localhost:8443` = *this machine, door 8443*. Web servers conventionally use 80 (HTTP) and 443 (HTTPS). Inside the project: nginx 80/443, auth-service 3001, PostgreSQL 5432, Redis 6379, RabbitMQ 5672.
+**Port.** A numbered "door" on a machine. One machine can run many servers at once; the port says which one you want. `localhost:8443` = *this machine, door 8443*. Web servers conventionally use 80 (HTTP) and 443 (HTTPS). Inside the project: Caddy 80/443, auth-service 3001, PostgreSQL 5432, Redis 6379, RabbitMQ 5672.
 
 **DNS (name resolution).** A "phone book" that turns a name into an IP address. On the internet it turns `google.com` into an IP. **Inside Docker**, a built-in phone book turns a container's name, like `postgres` or `auth-service`, into its IP. That's why your code can say `postgres:5432` instead of an IP.
 
@@ -43,7 +43,7 @@
 
 | Protocol | Used between | Think of it as |
 |---|---|---|
-| HTTP / HTTPS | browser ↔ nginx ↔ services | asking questions and getting answers |
+| HTTP / HTTPS | browser ↔ Caddy ↔ services | asking questions and getting answers |
 | WebSocket | browser ↔ chat/match services | an open phone line, both can talk any time |
 | PostgreSQL protocol (SQL) | services ↔ postgres | talking to the database |
 | Redis protocol (RESP) | services ↔ redis | commands to the fast memory |
@@ -53,11 +53,11 @@
 
 **HTTP** (HyperText Transfer Protocol) is the language of the web. It works in pairs: **one request, one response**. The client sends a request; the server sends back a response; the conversation is over. (To ask again, send a new request.)
 
-**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development we make our own ("self-signed"), which is why the browiners) connected so they can send data to each other.
+**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development Caddy makes its own, signed by a local authority (CA) it creates on first start; your browser does not know that authority, which is why it warns you (`make ca-cert` lets you trust it).
 
 **IP address.** The "street address" of a machine on a network, e.g. `172.18.0.7`. `localhost` (or `127.0.0.1`) is a special address that always means "this same machine".
 
-**Port.** A numbered "door" on a machine. One machine can run many servers at once; the port says which one you want. `localhost:8443` = *this machine, door 8443*. Web servers conventionally use 80 (HTTP) and 443 (HTTPS). Inside the project: nginx 80/443, auth-service 3001, PostgreSQL 5432, Redis 6379, RabbitMQ 5672.
+**Port.** A numbered "door" on a machine. One machine can run many servers at once; the port says which one you want. `localhost:8443` = *this machine, door 8443*. Web servers conventionally use 80 (HTTP) and 443 (HTTPS). Inside the project: Caddy 80/443, auth-service 3001, PostgreSQL 5432, Redis 6379, RabbitMQ 5672.
 
 **DNS (name resolution).** A "phone book" that turns a name into an IP address. On the internet it turns `google.com` into an IP. **Inside Docker**, a built-in phone book turns a container's name, like `postgres` or `auth-service`, into its IP. That's why your code can say `postgres:5432` instead of an IP.
 
@@ -65,7 +65,7 @@
 
 | Protocol | Used between | Think of it as |
 |---|---|---|
-| HTTP / HTTPS | browser ↔ nginx ↔ services | asking questions and getting answers |
+| HTTP / HTTPS | browser ↔ Caddy ↔ services | asking questions and getting answers |
 | WebSocket | browser ↔ chat/match services | an open phone line, both can talk any time |
 | PostgreSQL protocol (SQL) | services ↔ postgres | talking to the database |
 | Redis protocol (RESP) | services ↔ redis | commands to the fast memory |
@@ -75,7 +75,7 @@
 
 **HTTP** (HyperText Transfer Protocol) is the language of the web. It works in pairs: **one request, one response**. The client sends a request; the server sends back a response; the conversation is over. (To ask again, send a new request.)
 
-**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development we make our own ("self-signed"), which is why the browser warns you.
+**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development Caddy makes its own, signed by a local authority (CA) it creates on first start; your browser does not know that authority, which is why it warns you (`make ca-cert` lets you trust it).
 
 **Anatomy of a request.** A request is plain text, in this shape:
 
@@ -170,7 +170,7 @@ Content-Type: application/json                ← headers
 |---|---|---|
 | `2xx` | Success | `200 OK`, `201 Created`, `204 No Content` (success, nothing to send back) |
 | `4xx` | **The client** made a mistake | `400 Bad Request` (invalid data), `401 Unauthorized` (not logged in / bad token), `403 Forbidden` (logged in but not allowed), `404 Not Found`, `409 Conflict` (e.g. duplicate email), `429 Too Many Requests` |
-| `5xx` | **The server** has a problem | `500 Internal Server Error` (a bug), `502 Bad Gateway` (nginx can't reach the service), `503 Service Unavailable` |
+| `5xx` | **The server** has a problem | `500 Internal Server Error` (a bug), `502 Bad Gateway` (Caddy can't reach the service), `503 Service Unavailable` |
 
 > Rule: **4xx = fix the request. 5xx = fix the server.**
 
@@ -204,7 +204,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 
 **Token / JWT.** After login the server gives the client a **token**: a signed string, like a festival wristband. The client shows it with each request, in the header `Authorization: Bearer <token>`. A **JWT** (JSON Web Token) is a token made of three parts `header.payload.signature`; the payload is JSON such as `{"sub":42,"role":"moderator","exp":1761212345}`. The server that created it signs it with a secret key (`JWT_SECRET`); any service with the same key can verify nobody tampered with it, **without calling auth-service each time**.
 
-**Same-origin and CORS.** Browsers block a web page from calling a *different* site's API unless that API allows it (CORS = Cross-Origin Resource Sharing). In our setup the website and the API are served from **the same address** (nginx), so there's no cross-origin call and **no CORS configuration is needed**. This is why the front end should always use **relative URLs** like `/api/matches` and never `http://localhost:3004`.
+**Same-origin and CORS.** Browsers block a web page from calling a *different* site's API unless that API allows it (CORS = Cross-Origin Resource Sharing). In our setup the website and the API are served from **the same address** (Caddy), so there's no cross-origin call and **no CORS configuration is needed**. This is why the front end should always use **relative URLs** like `/api/matches` and never `http://localhost:3004`.
 
 **WebSocket.** HTTP is ask-and-answer. A WebSocket starts as an HTTP request that asks to "upgrade", then stays **open**: either side can send messages at any time. Used for chat and live scores, where the server must *push* data without being asked.
 
@@ -212,7 +212,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 
 **Container.** An isolated, lightweight box running one program with its own files and network identity. **Image** = the template; container = a running instance.
 
-**Reverse proxy.** A server that receives requests on behalf of other servers and forwards them. nginx is ours: one public entrance, many private services behind it.
+**Reverse proxy.** A server that receives requests on behalf of other servers and forwards them. Caddy is ours: one public entrance, many private services behind it.
 
 **Docker network.** A private virtual network connecting containers. Ours is `ft-net`.
 
@@ -264,7 +264,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
  │                               │                                               │
  │  ╔════════════════════════════▼══════════════ Docker network "ft-net" ═══════╗ │
  │  ║                         ┌───────┐                                         ║ │
- │  ║                         │ nginx │  reverse proxy, HTTPS, static test pages║ │
+ │  ║                         │ caddy │  reverse proxy, HTTPS, static test pages║ │
  │  ║                         └───┬───┘                                         ║ │
  │  ║        ┌────────┬───────────┼───────────┬──────────┬───────────┐          ║ │
  │  ║        ▼        ▼           ▼           ▼          ▼           ▼          ║ │
@@ -285,7 +285,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 | Component | Role in one sentence |
 |---|---|
 | **Browser** | The client the user sees. Runs the Angular app, sends requests |
-| **nginx** | The receptionist: encrypts/decrypts HTTPS, forwards each URL to the right container |
+| **Caddy** | The receptionist: encrypts/decrypts HTTPS, forwards each URL to the right container |
 | **frontend** | Serves the Angular app (HTML/JS files) |
 | **6 services** | The back-end logic. Each owns one area and exposes an API |
 | **postgres** | Permanent storage: the **source of truth** |
@@ -293,7 +293,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 | **rabbitmq** | The post office: carries "something happened" events between services |
 
 **The golden rules of the architecture:**
-1. The browser talks **only to nginx**. Never directly to a service, database, Redis or RabbitMQ.
+1. The browser talks **only to Caddy**. Never directly to a service, database, Redis or RabbitMQ.
 2. A service reads and writes **only its own schema**. For other data it asks the other service's API, or reacts to its events.
 3. Postgres holds the truth. Redis and RabbitMQ can be lost and the system must still be recoverable.
 
@@ -308,13 +308,13 @@ We follow **two** requests: reading data (`GET`) and creating data (`POST`).
 You type `https://localhost:8443/` in the browser.
 
 1. **Browser → your machine's port 8443.** `localhost` means this machine; 8443 is the door.
-2. **Docker's port mapping forwards it into the nginx container** (port 443 inside). This is the one published port of the web side.
-3. **TLS handshake.** The browser and nginx agree on encryption (here you click through the certificate warning).
+2. **Docker's port mapping forwards it into the Caddy container** (port 443 inside). This is the one published port of the web side.
+3. **TLS handshake.** The browser and Caddy agree on encryption (here you click through the certificate warning).
 4. **The browser sends** `GET / HTTP/1.1`.
-5. **nginx picks a rule.** The path `/` doesn't start with `/api/`, `/ws/` or `/test/`, so the last rule applies: forward to `frontend:4200`.
-6. **nginx asks Docker DNS** "what is the IP of `frontend`?" and gets e.g. `172.18.0.4`.
+5. **Caddy picks a rule.** The path `/` doesn't start with `/api/`, `/ws/` or `/test/`, so the last rule applies: forward to `frontend:4200`.
+6. **Caddy asks Docker DNS** "what is the IP of `frontend`?" and gets e.g. `172.18.0.4`.
 7. **The frontend container answers** with the Angular app's `index.html` and its JavaScript files.
-8. nginx relays that response back, encrypted, to the browser. The browser now runs the Angular app.
+8. Caddy relays that response back, encrypted, to the browser. The browser now runs the Angular app.
 
 At this point **no API has been called yet** — the browser only downloaded the app.
 
@@ -335,14 +335,14 @@ Step by step:
 | # | Who | What happens |
 |---|---|---|
 | 1 | Browser | Sends the request to `localhost:8443` (relative URL → same site) |
-| 2 | nginx | Decrypts HTTPS. Matches `location /api/competitions/` → target `competition-service:3003` |
-| 3 | nginx | Resolves `competition-service` through Docker DNS, opens a plain HTTP connection to it and forwards the **same path**, adding headers like `X-Forwarded-For` (your real IP) |
+| 2 | Caddy | Decrypts HTTPS. Matches `handle /api/competitions/*` → target `competition-service:3003` |
+| 3 | Caddy | Resolves `competition-service` through Docker DNS, opens a plain HTTP connection to it and forwards the **same path**, adding headers like `X-Forwarded-For` (your real IP) |
 | 4 | competition-service | Express matches `GET /api/competitions` + `/tournaments` to your route handler (the prefix is mounted by the template) |
 | 5 | competition-service | Runs middleware (JSON parsing, request log), then the handler. The handler checks the token |
 | 6 | competition-service | Runs SQL on `postgres:5432` (own role, own schema): `SELECT * FROM tournaments WHERE status = $1` |
 | 7 | postgres | Returns rows |
 | 8 | competition-service | Turns rows into JSON and answers `200 OK` |
-| 9 | nginx | Relays the response, re-encrypts it, writes an access-log line |
+| 9 | Caddy | Relays the response, re-encrypts it, writes an access-log line |
 | 10 | Browser | Receives the JSON; Angular updates the screen |
 
 **The response:**
@@ -387,13 +387,13 @@ For things that must appear without refreshing (live score, chat):
 
 1. The page runs `new WebSocket('wss://localhost:8443/ws/matches/')`. (`wss` = WebSocket over TLS.)
 2. The browser sends a normal HTTP request with `Upgrade: websocket`.
-3. nginx recognises `/ws/matches/`, forwards it to `match-service:3004` **keeping the Upgrade headers**.
+3. Caddy recognises `/ws/matches/`, forwards it to `match-service:3004` **keeping the Upgrade headers**.
 4. The service agrees (`101 Switching Protocols`). From now on the connection stays open and is no longer request/response: **either side can send a message whenever it wants**.
 5. When a moderator records a goal, match-service **pushes** `{"type":"goal", ...}` to every connected browser.
 
-## 3.5 Why the URL doesn't change at nginx
+## 3.5 Why the URL doesn't change at Caddy
 
-nginx forwards the path **unchanged**: `/api/auth/login` arrives at auth-service as `/api/auth/login`. So every service writes its routes under its own prefix; the template mounts `routes/index.js` under `ROUTE_PREFIX` for you.
+Caddy forwards the path **unchanged**: `/api/auth/login` arrives at auth-service as `/api/auth/login`. So every service writes its routes under its own prefix; the template mounts `routes/index.js` under `ROUTE_PREFIX` for you.
 
 ---
 
@@ -422,9 +422,9 @@ IPs change every time a container restarts; names don't. **Always use names.**
 | Where it exists | inside `ft-net`, between containers | on your machine, towards the outside world |
 | Who uses it | other containers | your browser, your terminal, GUI tools |
 | Declared by | the program itself listening (e.g. Express on 3004) | `ports:` in compose |
-| Example | `match-service:3004` | `8443 → nginx:443`, `127.0.0.1:5432 → postgres:5432`, `127.0.0.1:15672 → rabbitmq` |
+| Example | `match-service:3004` | `8443 → caddy:443`, `127.0.0.1:5432 → postgres:5432`, `127.0.0.1:15672 → rabbitmq` |
 
-**Only published ports are reachable from your computer.** The six services have **no** published ports on purpose: the only way in from outside is through nginx. That is a security feature — nobody can talk to a service, bypassing nginx's rules.
+**Only published ports are reachable from your computer.** The six services have **no** published ports on purpose: the only way in from outside is through Caddy. That is a security feature — nobody can talk to a service, bypassing Caddy's rules.
 
 The `127.0.0.1:` prefix on a published port means "only from this machine, not from other computers on the Wi-Fi".
 
@@ -463,7 +463,7 @@ const reply = await fetch(url, { signal: AbortSignal.timeout(3000) });   // neve
 if (reply.status === 404) return res.status(403).json({ error: 'not_a_moderator' });   // "res" = OUR response to the browser
 const data = await reply.json();                                          // "reply" = the other service's answer
 ```
-Important: this goes **directly container-to-container** on `ft-net`. It does **not** pass through nginx. (nginx is only the entrance for the outside world.) Always set a **timeout**, and handle the case where the other service is down.
+Important: this goes **directly container-to-container** on `ft-net`. It does **not** pass through Caddy. (Caddy is only the entrance for the outside world.) Always set a **timeout**, and handle the case where the other service is down.
 
 **Try it yourself** — from inside one container, reach another:
 ```bash
@@ -476,7 +476,7 @@ docker network inspect ft-net | grep -E '"Name"|IPv4Address'    # every containe
 
 ## 4.6 Who may talk to whom
 
-Right now all 11 containers share one network, so technically any container could reach any other. The *rules* (a service only touches its own schema; only nginx is public) are enforced by database permissions and by not publishing ports. If the project grows, you can split `ft-net` into several networks so e.g. nginx cannot reach postgres at all.
+Right now all 11 containers share one network, so technically any container could reach any other. The *rules* (a service only touches its own schema; only Caddy is public) are enforced by database permissions and by not publishing ports. If the project grows, you can split `ft-net` into several networks so e.g. Caddy cannot reach postgres at all.
 
 ---
 
@@ -1054,7 +1054,7 @@ A moderator presses "Goal!" for player 10 of team 3 in match 12, minute 23. What
 Moderator's browser
    │ ① POST /api/matches/12/goals {teamId:3, playerId:10, minute:23}
    ▼
- nginx ──► match-service
+ Caddy ──► match-service
               ├─② INSERT into Postgres (matches.goals)  ← the truth, awaited
               ├─③ DEL Redis cache key                    ← invalidate
               ├─④ PUBLISH Redis ws:match:12              ← live viewers (WebSocket)
@@ -1359,7 +1359,7 @@ That is **eventual consistency** in action.
 
 **Step 7 — follow the request in the logs.**
 ```bash
-make logs s=nginx           # the access-log line:  "POST /api/matches/12/goals" 201
+make logs s=caddy           # the access-log line:  "POST /api/matches/12/goals" 201
 make logs s=match-service   # JSON line: request completed, statusCode 201
 make logs s=stats-service   # (if you log in the consumer) the event processing
 ```
@@ -1458,13 +1458,13 @@ function requireRole(...roles) {
 | Show something instantly on connected screens | **Redis pub/sub** → **WebSocket** |
 | Tell other services "this happened" | **RabbitMQ** event |
 | Get an answer from another service now | **HTTP call** to its internal URL |
-| Let the browser read or change data | **HTTP API** through nginx |
+| Let the browser read or change data | **HTTP API** through Caddy |
 
 ## 11.2 Common architecture mistakes
 
 | Mistake | Why it hurts | Instead |
 |---|---|---|
-| Browser calls `http://localhost:3004` directly | Services aren't published; also breaks HTTPS and CORS | Relative URL `/api/matches/...` through nginx |
+| Browser calls `http://localhost:3004` directly | Services aren't published; also breaks HTTPS and CORS | Relative URL `/api/matches/...` through Caddy |
 | Using `localhost` between containers | It means "myself" | Service names / env variables |
 | Joining another service's tables | Blocked, and couples services | Their API or their events |
 | Doing the work for event consumers inside the HTTP request | Slow, fragile | Publish an event |
@@ -1484,7 +1484,7 @@ Walk the path from the outside in; the first step that looks wrong is the culpri
 | Step | Check | Command / place |
 |---|---|---|
 | 1 | Did the browser send it, and what status came back? | Browser F12 → **Network** tab |
-| 2 | Did nginx receive it and where did it send it? | `make logs s=nginx` (look for your path and status) |
+| 2 | Did Caddy receive it and where did it send it? | `make logs s=caddy` (JSON access log: look for your path and status) |
 | 3 | `502`? The service is down | `make ps`, `make logs s=<service>` |
 | 4 | Did the service run your handler? | `make logs s=<service>` (JSON line with `statusCode`) |
 | 5 | Is it a code error (500)? | The same logs show the error message and line |
@@ -1500,7 +1500,7 @@ Walk the path from the outside in; the first step that looks wrong is the culpri
 Do these in order; each uses something from this document.
 
 1. **Raw HTTP.** From a terminal run `curl -ks -i https://localhost:8443/api/auth/ping`. Identify the status line, two headers, and the body.
-2. **Follow a request.** Call `/api/matches/ping` in the tester, then find the matching lines in `make logs s=nginx` and `make logs s=match-service`.
+2. **Follow a request.** Call `/api/matches/ping` in the tester, then find the matching lines in `make logs s=caddy` and `make logs s=match-service`.
 3. **Container DNS.** Run `docker compose exec match-service wget -qO- http://stats-service:3005/health`. Then try `http://localhost:3005/health` from the same place and explain why it fails.
 4. **Postgres.** In `make psql`, create `CREATE TABLE matches.notes (id SERIAL PRIMARY KEY, body TEXT NOT NULL);`, insert two rows, select them, then run `SELECT * FROM users.anything;` as `auth_svc` to see the permission wall (`docker compose exec postgres psql -U auth_svc -d transcendence -c "SELECT 1 FROM users.x"`).
 5. **Redis expiry.** In `make redis-cli`: `SET demo hello EX 20`, then run `TTL demo` a few times and `GET demo` after 20 seconds.

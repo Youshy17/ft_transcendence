@@ -13,7 +13,7 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3002);
 
   const app = await NestFactory.create(AppModule);
-  // /internal/... stays at the root: only other containers call it (nginx forwards /api/... only)
+  // /internal/... stays at the root: only other containers call it (Caddy forwards /api/... only)
   app.setGlobalPrefix(prefix, {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
   });
