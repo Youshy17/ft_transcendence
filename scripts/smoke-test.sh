@@ -49,7 +49,7 @@ section "3. caddy: HTTP, HTTPS, front-end, test pages"
 expect_code "http  /healthz -> 200" 200 "http://localhost:${HTTP_PORT}/healthz"
 check_out   "http  / redirects to https" "^301 https://localhost:${HTTPS_PORT}/\$" curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://localhost:${HTTP_PORT}/"
 expect_code "https /healthz -> 200" 200 "${BASE}/healthz"
-expect_code "https /  (front-end or placeholder) -> 200" 200 "${BASE}/"
+expect_code "https /  (front-end) -> 200" 200 "${BASE}/"
 expect_code "https /test/ (HTML test pages) -> 200" 200 "${BASE}/test/"
 for p in tester ws auth users competitions matches stats chat; do
   expect_code "test page ${p}.html -> 200" 200 "${BASE}/test/${p}.html"

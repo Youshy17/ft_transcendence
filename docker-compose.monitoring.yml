@@ -1,5 +1,4 @@
-# Monitoring: Prometheus + Alertmanager + Grafana + exporters.
-# Merged into the main stack by `make up-all` / `make up-monitoring` (same network: ft-net).
+# Monitoring: Prometheus (metrics + alert rules) + Grafana + exporters.
 x-logging: &logging
   driver: json-file
   options:
@@ -25,25 +24,6 @@ services:
     logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/healthy >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-
-  alertmanager:
-    image: prom/alertmanager:v0.27.0
-    restart: unless-stopped
-    command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --storage.path=/alertmanager
-    volumes:
-      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertmanager_data:/alertmanager
-    ports:
-      - "127.0.0.1:9093:9093"
-    networks: [ft-net]
-    logging: *logging
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9093/-/healthy >/dev/null || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -112,5 +92,4 @@ services:
 
 volumes:
   prometheus_data:
-  alertmanager_data:
   grafana_data:

@@ -2,13 +2,9 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Alert rules: their state is shown at http://localhost:9090/alerts and in Grafana
 rule_files:
   - /etc/prometheus/rules/*.yml
-
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets: ["alertmanager:9093"]
 
 scrape_configs:
   - job_name: prometheus
@@ -43,7 +39,3 @@ scrape_configs:
   - job_name: postgres-exporter      # the database
     static_configs:
       - targets: ["postgres-exporter:9187"]
-
-  - job_name: alertmanager
-    static_configs:
-      - targets: ["alertmanager:9093"]

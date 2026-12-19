@@ -1,5 +1,4 @@
 # Logging: Filebeat -> Logstash -> Elasticsearch -> Kibana (password protected).
-# Merged into the main stack by `make up-all` / `make up-logging` (same network: ft-net).
 x-logging: &logging
   driver: json-file
   options:

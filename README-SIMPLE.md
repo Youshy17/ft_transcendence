@@ -28,7 +28,7 @@ make test          # must end with "0 failed"
 
 | URL | What |
 |---|---|
-| https://localhost:8443 | The website (React). Placeholder page until the React project exists |
+| https://localhost:8443 | The website (React) |
 | https://localhost:8443/test/ | Plain HTML test pages for the API (no design) |
 | https://localhost:8443/api/auth/ping | Example API call |
 | http://localhost:15672 | RabbitMQ admin (login in `.env`) |
@@ -62,18 +62,26 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 
 ## 2. Daily commands
 
+Run `make` alone to list every command.
+
 | Command | What it does |
 |---|---|
-| `make up` | Start everything (also after a reboot) |
+| `make up` | Start the 11 core containers (also after a reboot) |
+| `make up-all` | Core + monitoring + logging + status page and backups (needs a lot of RAM) |
 | `make down` | Stop everything. **Data is kept** |
 | `make ps` | Containers and their health |
-| `make logs s=match-service` | Follow one service's logs (`make logs` = all) |
-| `make restart s=match-service` | Restart one service |
-| `make psql` | SQL shell (superuser) |
-| `make redis-cli` | Redis shell |
+| `make logs s=match-service` | Follow one container's logs (`make logs` = all) |
+| `make restart s=match-service` | Restart one container |
 | `make test` | Check that the platform works |
-| `make build s=<service>` | Rebuild an image (rarely needed: only if `infra/` changes) |
+| `make psql` / `make redis-cli` | SQL shell (superuser) / Redis shell |
+| `make ca-cert` | Export Caddy's certificate authority (see Quick start) |
+| `make backup-now` / `make backup-test` | Backup the database now / check the latest backup restores |
+| `make restore f=backups/<file>.sql.gz` | ⚠️ Replace the database with a backup |
+| `make urls` | Addresses of Grafana, Prometheus, Kibana, status page... |
+| `make build s=<service>` | Rebuild an image (rarely needed) |
 | `make reset` | ⚠️ Deletes **all data** and starts fresh |
+
+DevOps details (HTTPS, monitoring, logs, backups) are explained in [DEVOPS.md](DEVOPS.md).
 
 ## 3. Who works where
 
@@ -496,7 +504,7 @@ docker compose restart auth-service user-service competition-service match-servi
 
 ## 5. Front end (React + Vite)
 
-Caddy sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
+Caddy sends `/` to the `frontend` container (Vite dev server on port 4200).
 
 ### 5.1 Create the project (once, one person)
 
@@ -633,121 +641,7 @@ docker network inspect ft-net                # who is on the network
 
 ## Appendix A — How a service container works (DevOps)
 
-All six services use one shared image definition in `infra/node-service/`. The service folder is shared with the container (`./services/<name>:/app`), its libraries live in a named volume (`<name>_node_modules`), and the JWT keys are mounted read-only.
-
-**`infra/node-service/Dockerfile`**
-```dockerfile
-FROM node:24-alpine
-WORKDIR /app
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-EXPOSE 3000
-ENTRYPOINT ["/entrypoint.sh"]
-```
-The front-end image (`infra/frontend/Dockerfile`) is also based on `node:24-alpine`.
-
-**`infra/node-service/entrypoint.sh`** (`chmod +x`)
-```sh
-#!/bin/sh
-set -e
-cd /app
-
-if [ ! -f package.json ]; then
-  echo "[service] no package.json in this service folder"
-  exit 1
-fi
-
-# node_modules lives in a Docker volume. Install if empty, or if package.json changed.
-if [ ! -f node_modules/.package-lock.json ] || [ package.json -nt node_modules/.package-lock.json ]; then
-  echo "[service] installing dependencies (npm install)..."
-  npm install --no-audit --no-fund
-  touch node_modules/.package-lock.json
-fi
-
-if [ -f nest-cli.json ]; then
-  echo "[service] NestJS project detected -> npm run start:dev"
-  export TSC_WATCHFILE=PriorityPollingInterval TSC_WATCHDIRECTORY=DynamicPriorityPolling
-  exec npm run start:dev
-else
-  echo "[service] Express project detected -> npm run dev"
-  exec npm run dev
-fi
-```
-
-**`docker-compose.yml`** (shape of the service entries):
-```yaml
-# (x-logging, ft-net, ... are defined at the top of the real file)
-x-node-service: &node-service        # shared by the six services
-  restart: unless-stopped
-  init: true
-  networks: [ft-net]
-  logging: *logging
-  healthcheck:
-    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PORT}/health >/dev/null || exit 1"]
-    interval: 10s
-    timeout: 3s
-    retries: 5
-    start_period: 90s                # Nest compiles at start-up
-
-services:
-  auth-service:                      # the only service with the private key
-    <<: *node-service
-    build: ./infra/node-service
-    volumes:
-      - ./services/auth-service:/app
-      - auth-service_node_modules:/app/node_modules
-      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
-      - ./infra/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro
-    environment:
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
-      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
-      JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
-      # ... other variables unchanged
-
-  user-service:                      # the other five look like this
-    <<: *node-service
-    build: ./infra/node-service
-    volumes:
-      - ./services/user-service:/app
-      - user-service_node_modules:/app/node_modules
-      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
-    environment:
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
-      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
-      # ... other variables unchanged
-
-volumes:
-  auth-service_node_modules:         # one volume per service
-  user-service_node_modules:
-```
-The Express template's `package.json` must have a `dev` script (`nodemon --legacy-watch src/index.js`); Nest projects use `start:dev`.
-
-**`.env.example`** contains `JWT_ALGORITHM=RS256` and `JWT_EXPIRES_IN=15m` (no secret: the keys are files).
-
-**`scripts/gen-keys.sh`** (`chmod +x`; called by `make init`, which also calls `gen-env.sh` and `init-services.sh`)
-```bash
-#!/usr/bin/env bash
-# Generates the RS256 key pair for JWT (once). Never overwrites existing keys.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-DIR=infra/keys
-if [ -f "$DIR/jwt_private.pem" ] && [ -f "$DIR/jwt_public.pem" ]; then
-  echo "[gen-keys] keys already exist -> leaving them untouched."
-  exit 0
-fi
-
-mkdir -p "$DIR"
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$DIR/jwt_private.pem" 2>/dev/null
-openssl rsa -pubout -in "$DIR/jwt_private.pem" -out "$DIR/jwt_public.pem" 2>/dev/null
-chmod 600 "$DIR/jwt_private.pem"
-chmod 644 "$DIR/jwt_public.pem"
-echo "[gen-keys] created $DIR/jwt_private.pem and $DIR/jwt_public.pem"
-```
-The key files must exist **before** `make up`: if a mounted file is missing, Docker creates an empty folder with that name and the service fails.
-
-**Makefile:** `up` / `up-all` use `--wait-timeout 600` (first start installs libraries for every service).
+The six services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).
 
 ## Appendix B — Creating the Nest template (DevOps, once)
 
