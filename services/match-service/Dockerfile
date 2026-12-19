@@ -6,6 +6,7 @@ COPY package*.json ./
 RUN npm install
 
 COPY src ./src
+COPY migrations ./migrations
 
 USER node
 EXPOSE 3000

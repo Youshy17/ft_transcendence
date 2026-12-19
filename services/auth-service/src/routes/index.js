@@ -15,7 +15,7 @@ const google = require('../lib/google');
 
 const router = Router();
 
-// The refresh cookie is only ever sent back to the auth routes.
+
 const REFRESH_COOKIE = 'ft_refresh';
 const REFRESH_COOKIE_PATH = process.env.ROUTE_PREFIX || '/api/auth';
 
