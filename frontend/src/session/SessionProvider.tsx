@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthState, SessionIdentity } from '../auth';
-import type { Credentials, RegisterResponse, SessionResponse } from '../api/authTypes';
+import type { Credentials, LoginResponse, RegisterResponse, SessionResponse } from '../api/authTypes';
+import { apiErrorCode } from '../api/errors';
 import { ApiError, requestJson } from '../api/request';
 import type { ApiPath, ApiResponse } from '../api/request';
 import { readAccessToken } from './accessToken';
@@ -95,15 +96,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [apply, expire, session]);
 
-  const login = useCallback(async ({ email, password }: Credentials) => {
-    const next = sessionFrom(await requestJson<SessionResponse, Credentials>('/api/auth/login', {
-      method: 'POST',
-      body: { email, password },
-    }));
+  const signIn = useCallback(async (response: ApiResponse<SessionResponse>) => {
+    const next = sessionFrom(response);
     await clearAccountData();
     setNotice(null);
     apply(next);
   }, [apply, clearAccountData]);
+
+  const login = useCallback(async ({ email, password }: Credentials) => {
+    const response = await requestJson<LoginResponse, Credentials>('/api/auth/login', { method: 'POST', body: { email, password } });
+    if (response.kind === 'data' && 'twoFactorRequired' in response.data) return response.data;
+    await signIn(response as ApiResponse<SessionResponse>);
+    return null;
+  }, [signIn]);
+
+  const verifyTwoFactor = useCallback(async (challengeId: string, code: string) => {
+    await signIn(await requestJson<SessionResponse, { challengeId: string; code: string }>('/api/auth/login/2fa', {
+      method: 'POST',
+      body: { challengeId, code },
+    }));
+  }, [signIn]);
 
   const register = useCallback(async ({ email, password }: Credentials) => {
     await requestJson<RegisterResponse, Credentials>('/api/auth/register', { method: 'POST', body: { email, password } });
@@ -131,6 +143,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return await requestJson<T, TBody>(path, { ...options, accessToken: current.accessToken });
     } catch (error) {
       if (!(error instanceof ApiError) || error.kind !== 'unauthorized') throw error;
+      // A wrong current password also answers 401: the token is fine.
+      if (apiErrorCode(error) === 'invalid_credentials') throw error;
     }
 
     // Another request may already have renewed the token while this one was in flight.
@@ -159,8 +173,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const value = useMemo<SessionValue>(
-    () => ({ auth, notice, login, register, logout, request }),
-    [auth, notice, login, register, logout, request],
+    () => ({ auth, notice, login, verifyTwoFactor, register, logout, request }),
+    [auth, notice, login, verifyTwoFactor, register, logout, request],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

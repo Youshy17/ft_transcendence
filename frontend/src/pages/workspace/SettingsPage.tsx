@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRef, useState } from 'react';
-import { Camera, KeyRound, Trash2, UserRound } from 'lucide-react';
+import { Camera, IdCard, Trash2, UserRound } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useMyProfile } from '../../api/accountQueries';
 import { apiErrorMessages, apiErrorText, apiStatus } from '../../api/errors';
 import {
@@ -14,6 +14,7 @@ import { confirmAction, formatDate, initialsFor } from '../../components/dashboa
 import { Button, DetailList, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { useSession } from '../../session/sessionContext';
 import { profileUpdateSchema } from '../accountSchemas';
+import { ConnectionPanels, LoginSecurityPanels } from './SecurityPanels';
 
 function ProfileForm({ profile }: { profile: UserProfile }) {
   const update = useUpdateMe();
@@ -149,30 +150,43 @@ function roleLabel(roles: readonly string[]): string {
   return 'Player';
 }
 
+// auth-service codes when linking Google did not work
+function googleLinkError(code: string): string {
+  if (code === 'dependency_unavailable') return 'Google is not available right now. Please try again later.';
+  if (code === 'oauth_email_unverified') return 'Google has not verified this email address. Verify it with Google, then try again.';
+  if (code === 'oauth_link_required') return 'Google could not be linked. Please try again.';
+  return 'Google was not linked. Choose the Google account that uses the same email address as your PITCH account.';
+}
+
 export default function SettingsPage() {
   const profile = useMyProfile();
   const { auth } = useSession();
+  const [params] = useSearchParams();
+  const googleError = params.get('googleError');
 
   if (profile.data?.status !== 'ready') return <LoadingText>Loading your settings…</LoadingText>;
   const user = profile.data.profile;
 
   return (
     <>
-      <PageHeader eyebrow="Account" title="Settings" subtitle="Your public profile and account details." />
+      <PageHeader eyebrow="Account" title="Settings" subtitle="Your public profile, your account and how you log in." />
+      {googleError && <p className="workspace-card workspace-notice" role="alert">{googleLinkError(googleError)}</p>}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
           <Panel title="Profile" icon={UserRound}><ProfileForm profile={user} /></Panel>
+          <LoginSecurityPanels />
         </div>
         <div className="workspace-right-stack">
           <AvatarPanel profile={user} />
-          <Panel title="Account" icon={KeyRound}>
+          <Panel title="Account" icon={IdCard}>
             <DetailList items={[
               ['Email', user.email],
               ['Role', roleLabel(auth.status === 'authenticated' ? auth.identity.roles : [])],
               ['Member since', formatDate(user.createdAt)],
             ]} />
-            <p className="workspace-panel-copy">Changing your email address or password is not available yet.</p>
+            <p className="workspace-panel-copy">Your email address cannot be changed yet.</p>
           </Panel>
+          <ConnectionPanels />
           <DeleteProfile />
         </div>
       </div>
