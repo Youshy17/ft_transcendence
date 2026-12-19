@@ -6,29 +6,15 @@ x-logging: &logging
     max-file: "3"
 
 services:
-  status-page:
-    build: ./infra/status-page
+  status-page:                          # Gatus: reads infra/status-page/config.yaml
+    image: twinproduction/gatus:v5.38.0
     restart: unless-stopped
-    environment:
-      PORT: "8080"
-      SERVICES: >-
-        caddy=http://caddy/healthz,
-        frontend=tcp://frontend:4200,
-        auth-service=http://auth-service:3001/health,
-        user-service=http://user-service:3002/health,
-        competition-service=http://competition-service:3003/health,
-        match-service=http://match-service:3004/health,
-        stats-service=http://stats-service:3005/health,
-        chat-service=http://chat-service:3006/health
+    volumes:
+      - ./infra/status-page:/config:ro
     ports:
       - "127.0.0.1:8081:8080"
     networks: [ft-net]
     logging: *logging
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
 
   backup:                               # dumps the database every 24 h (and at every start)
     image: postgres:16-alpine           # only for its pg_dump tool
@@ -41,16 +27,8 @@ services:
       KEEP_DAYS: ${BACKUP_RETENTION_DAYS:-7}
     volumes:
       - ./backups:/backups
-    entrypoint: ["sh", "-c"]
-    command:
-      - |
-        set -o pipefail
-        while true; do
-          f=/backups/$$PGDATABASE-$$(date +%Y%m%d-%H%M%S).sql.gz
-          if pg_dump | gzip > $$f.tmp; then mv $$f.tmp $$f; echo "[backup] saved $$f"; else rm -f $$f.tmp; echo "[backup] FAILED"; fi
-          find /backups -name '*.sql.gz' -mtime +$$KEEP_DAYS -delete
-          sleep 86400
-        done
+      - ./infra/backup/backup.sh:/backup.sh:ro
+    command: ["sh", "/backup.sh"]
     networks: [ft-net]
     depends_on:
       postgres: { condition: service_healthy }

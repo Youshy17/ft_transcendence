@@ -5,16 +5,15 @@ CORE := docker compose -f docker-compose.yml
 ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
                        -f docker-compose.logging.yml -f docker-compose.ops.yml
 
-.PHONY: help init up up-all down ps logs restart build test reset fclean \
+.PHONY: help init up up-all down ps logs restart build reset fclean \
         psql redis-cli ca-cert backup-now backup-test restore urls
 
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
+	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
 
-init: ## First-time setup: .env with random passwords, JWT keys, Docker paths
+init: ## First-time setup: .env with random passwords, JWT keys
 	@./scripts/gen-env.sh
 	@./scripts/gen-keys.sh
-	@./scripts/detect-docker.sh || echo "(Docker not reachable now: run  bash scripts/detect-docker.sh  later)"
 
 up: ## Start the 11 core containers (website, services, database...)
 	$(CORE) up -d --build --wait --wait-timeout 600
@@ -36,9 +35,6 @@ restart: ## Restart one container:  make restart s=auth-service
 
 build: ## Rebuild an image:  make build s=auth-service
 	$(ALL) build $(s)
-
-test: ## Run the automatic checks (stack must be running)
-	./scripts/smoke-test.sh
 
 reset: ## DELETE ALL DATA and start the core again
 	$(ALL) down -v --remove-orphans

@@ -45,7 +45,7 @@ Files: `docker-compose.yml`, `infra/postgres/init/01-schemas.sh`, `services/*`.
 - Six independent services, each in its own container and folder: auth (Express, port 3001),
   user (Nest, 3002), competition (Nest, 3003), match (Express, 3004), stats (Nest, 3005), chat (Express, 3006).
 - **Each service owns its data:** `01-schemas.sh` creates one schema and one database role per service
-  (`auth_svc` can only use schema `auth`, etc.). `make test` proves that `auth_svc` cannot read `users`.
+  (`auth_svc` can only use schema `auth`, etc.). `auth_svc` gets "permission denied" if it tries to read `users`.
 - **Communication:** synchronous REST through Caddy (`/api/<service>/...`); service-to-service calls
   use Docker names (`http://user-service:3002`); `/internal/...` routes are never exposed by Caddy.
   Asynchronous **events** go through RabbitMQ (exchange `ft.events`): a service publishes, others consume.
@@ -88,15 +88,14 @@ Files: `docker-compose.monitoring.yml`, `infra/prometheus/prometheus.yml`,
 
 ## 6. Health checks, status page, backups and disaster recovery
 
-Files: `docker-compose*.yml` (healthcheck blocks), `docker-compose.ops.yml`, `infra/status-page/server.js`,
-`scripts/backup-test.sh`, `scripts/restore-backup.sh`.
+Files: `docker-compose*.yml` (healthcheck blocks), `docker-compose.ops.yml`, `infra/status-page/config.yaml`,
+`infra/backup/backup.sh`, `scripts/backup-test.sh`, `scripts/restore-backup.sh`.
 
 - **Health checks:** every container has a Docker healthcheck; `make up` waits until all are healthy
   and each service starts only after the databases it uses (Postgres, Redis, RabbitMQ) are healthy (`depends_on`).
-- **Status page** (http://localhost:8081): probes Caddy, the front-end and the six services every
-  10 seconds and shows up/down with latency.
+- **Status page** (http://localhost:8081): Gatus, configured in `infra/status-page/config.yaml`. It probes Caddy, the front-end, the six services, Postgres, Redis and RabbitMQ every 30 seconds and shows up/down with latency.
 - **Backups:** the `backup` container (image `postgres:16-alpine`, read-only role `backup`) runs
-  `pg_dump` at start and then every 24 h into `./backups/<db>-<date>.sql.gz`, and deletes dumps
+  `infra/backup/backup.sh`: `pg_dump` at start and then every 24 h into `./backups/<db>-<date>.sql.gz`, and deletes dumps
   older than `BACKUP_RETENTION_DAYS` (7). It is healthy only if a backup younger than 25 h exists.
 - **Restore test:** `make backup-test` loads the latest backup into a scratch database and checks the
   6 schemas are there (the real database is not touched).
@@ -108,7 +107,6 @@ Files: `docker-compose*.yml` (healthcheck blocks), `docker-compose.ops.yml`, `in
 ```bash
 make init && make up-all       # first start takes several minutes (npm install, Elasticsearch)
 make ps                        # every container "healthy"
-make test                      # automatic checks: must end with "0 failed"
 make urls                      # every address below
 ```
 

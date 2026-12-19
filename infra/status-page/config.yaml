@@ -1,0 +1,22 @@
+# Status page (Gatus): checks every container every 30 s and shows the result
+# at http://localhost:8081. Docs: https://github.com/TwiN/gatus
+ui:
+  title: ft_transcendence status
+
+endpoints:
+  # Web entrance and front-end
+  - { name: caddy, group: web, url: "http://caddy/healthz", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: frontend, group: web, url: "tcp://frontend:4200", interval: 30s, conditions: ["[CONNECTED] == true"] }
+
+  # Back-end services: /health answers 200 only when their database (and Redis/RabbitMQ) work
+  - { name: auth-service, group: services, url: "http://auth-service:3001/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: user-service, group: services, url: "http://user-service:3002/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: competition-service, group: services, url: "http://competition-service:3003/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: match-service, group: services, url: "http://match-service:3004/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: stats-service, group: services, url: "http://stats-service:3005/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+  - { name: chat-service, group: services, url: "http://chat-service:3006/health", interval: 30s, conditions: ["[STATUS] == 200"] }
+
+  # Data: the port accepts connections
+  - { name: postgres, group: data, url: "tcp://postgres:5432", interval: 30s, conditions: ["[CONNECTED] == true"] }
+  - { name: redis, group: data, url: "tcp://redis:6379", interval: 30s, conditions: ["[CONNECTED] == true"] }
+  - { name: rabbitmq, group: data, url: "tcp://rabbitmq:5672", interval: 30s, conditions: ["[CONNECTED] == true"] }

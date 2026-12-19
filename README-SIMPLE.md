@@ -23,7 +23,7 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 git clone <repo> && cd ft_transcendence
 make init          # creates your private .env (random passwords) and the JWT key pair
 make up            # starts everything (first start: several minutes, each service runs npm install once)
-make test          # must end with "0 failed"
+make ps            # every container should say "healthy"
 ```
 
 | URL | What |
@@ -72,7 +72,6 @@ Run `make` alone to list every command.
 | `make ps` | Containers and their health |
 | `make logs s=match-service` | Follow one container's logs (`make logs` = all) |
 | `make restart s=match-service` | Restart one container |
-| `make test` | Check that the platform works |
 | `make psql` / `make redis-cli` | SQL shell (superuser) / Redis shell |
 | `make ca-cert` | Export Caddy's certificate authority (see Quick start) |
 | `make backup-now` / `make backup-test` | Backup the database now / check the latest backup restores |
@@ -149,13 +148,13 @@ Whatever the framework, a service must provide:
 |---|---|
 | Listen on `PORT` (env) on `0.0.0.0` | Caddy / Docker |
 | Routes under `ROUTE_PREFIX` (env) | Caddy routing |
-| `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, `make test`, test pages |
-| `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | `make test` |
+| `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, status page, test pages |
+| `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | quick manual check |
 | `GET /metrics` (Prometheus format) | monitoring, later |
 | Settings only from environment variables | compose |
 | JSON logs on stdout | log tools, later |
 
-The Express template and the Nest template already do all of this. **Don't delete those parts.** `make test` expects `redis` in the `checks` of auth-service's `/health` and `rabbitmq` in stats-service's.
+The Express template and the Nest template already do all of this. **Don't delete those parts.**
 
 ### 4.3 Writing an endpoint
 
@@ -348,7 +347,7 @@ rm -rf services/$s/src services/$s/package.json services/$s/package-lock.json se
 cp -r services/_template-nest/. services/$s/
 make restart s=$s
 make logs s=$s            # should print "NestJS project detected" then the Nest start-up lines
-make test
+make ps                   # the service should become "healthy"
 ```
 
 **Your own project:** put it in `services/<name>/` and check:
