@@ -19,7 +19,7 @@ function createCompetitionConsumer({ exchange = 'ft.events', logger = console } 
         channel.close().catch(() => {});
         return;
       }
-      handleDelivery(message).catch((error) => logger.error('Delivery channel closed or failed', error.message));
+      handleDelivery(message).catch((error) => logger.error({ err: error }, 'Delivery channel closed or failed'));
     }, { noAck: false });
 
     async function handleDelivery(message) {
@@ -30,16 +30,19 @@ function createCompetitionConsumer({ exchange = 'ft.events', logger = console } 
       try {
         event = validateCompetitionEvent(key, JSON.parse(message.content.toString('utf8')));
       } catch (error) {
-        logger.error('Invalid competition event', error.message);
+        logger.error({ err: error, routingKey: key }, 'Invalid competition event');
         channel.nack(message, false, false);
         return;
       }
 
       // 2. Processing failed: a 400 is permanent (drop); anything else is retried after a delay.
       try {
-        await processCompetitionEvent(key, event);
+        const result = await processCompetitionEvent(key, event);
+        if (result.ignored) {
+          logger.info({ eventId: event.eventId, routingKey: key, reason: result.ignored }, 'Competition event ignored');
+        }
       } catch (error) {
-        logger.error('Competition event failed', event.eventId, error.message);
+        logger.error({ err: error, eventId: event.eventId, routingKey: key }, 'Competition event failed');
         const permanent = error.statusCode === 400;
         if (!permanent) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
         channel.nack(message, false, !permanent);

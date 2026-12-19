@@ -8,6 +8,7 @@ const client = require('prom-client');
 const db = require('./lib/db');
 const redis = require('./lib/redis');
 const rabbit = require('./lib/rabbit');
+const outbox = require('./lib/outbox');
 const jwt = require('./lib/jwt');
 const routes = require('./routes');
 const { createCompetitionConsumer } = require('./consumers/competition-events');
@@ -102,6 +103,7 @@ async function start() {
   logger.info({ port: PORT, prefix: PREFIX }, 'service listening');
 
   rabbit.connect(createCompetitionConsumer({ exchange: rabbit.EXCHANGE, logger })); // no-op without RABBITMQ_URL
+  outbox.start(logger); // retries match.finished messages that could not be published yet
 }
 
 async function shutdown(signal) {
@@ -110,6 +112,7 @@ async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   setTimeout(() => process.exit(1), 10000).unref();
   try {
+    outbox.stop();
     await rabbit.close();
     // Socket.IO also closes the HTTP server it is attached to.
     if (realtime) await realtime.close();

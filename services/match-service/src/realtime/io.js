@@ -51,11 +51,11 @@ function onConnection(socket, logger) {
             const result = await handler(id);
             if (socket.connected) reply(result);
           } catch (error) {
-            if (!(error instanceof AppError)) logger.error('Socket.IO room operation failed', eventName, error.message);
+            if (!(error instanceof AppError)) logger.error({ err: error, eventName }, 'Socket.IO room operation failed');
             if (socket.connected) reply({ ok: false, error: error instanceof AppError ? error.code : 'internal_error' });
           }
         })
-        .catch((error) => logger.error('Socket.IO acknowledgement failed', error.message))
+        .catch((error) => logger.error({ err: error }, 'Socket.IO acknowledgement failed'))
         .finally(() => { queued--; });
     });
   }
@@ -102,7 +102,7 @@ async function attachRedisAdapter(io, redis, logger) {
   const pubClient = redis.client.duplicate({ lazyConnect: true, connectTimeout: 5000 });
   const subClient = redis.client.duplicate({ lazyConnect: true, connectTimeout: 5000 });
   const clients = [pubClient, subClient];
-  for (const c of clients) c.on('error', (error) => logger.error('Socket.IO Redis connection error', error.message));
+  for (const c of clients) c.on('error', (error) => logger.error({ err: error }, 'Socket.IO Redis connection error'));
 
   let timer;
   try {

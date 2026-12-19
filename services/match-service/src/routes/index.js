@@ -1,15 +1,16 @@
 'use strict';
 const { Router } = require('express');
 const crypto = require('crypto');
-const { Lineup, MatchEvent } = require('../models');
+const { Lineup, MatchEvent, OutboxMessage } = require('../models');
 const store = require('../lib/matchStore');
 const competition = require('../lib/competition');
 const fixtures = require('../lib/fixtures');
+const outbox = require('../lib/outbox');
 const { AppError } = require('../lib/errors');
 const { makeEvent, publishAll } = require('../lib/events');
-const { assertTeamInMatch, sortEvents, replayTimeline, computeScore, finishResult, groupLineups } = require('../lib/matchRules');
+const { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups } = require('../lib/matchRules');
 const { matchUpdated, matchRoomEvent, broadcastAll } = require('../realtime/broadcast');
-const { requireAuth, optionalAuth, requireRole, requireOrganizer, isOrganizer } = require('../middleware/auth');
+const { requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize } = require('../middleware/auth');
 const {
   validateParams, validateMatchQuery,
   validateLineup, validateStart, validateGoal, validateCard, validateSubstitution, validateFinish,
@@ -31,6 +32,16 @@ function matchEvent(routingKey, req, match, notify, data) {
 // Players named in a goal/card/substitution, so notification-service can tell them.
 function playersOf(event) {
   return [event.playerId, event.assistPlayerId, event.playerInId].filter(Boolean);
+}
+
+// Permission for every organizer write: load the match, then ask "may this user run
+// matches of THIS tournament?" (admin, or moderator per competition-service).
+// Done BEFORE the transaction so the HTTP call never holds the row lock.
+// (tournamentId never changes after a match is created.)
+async function authorizeMatch(req) {
+  const match = await store.findMatch(req.params.id);
+  await assertCanOrganize(req.auth.payload, match.tournamentId);
+  return match;
 }
 
 // After the transaction committed: push to browsers, then publish to RabbitMQ.
@@ -75,7 +86,7 @@ router.get('/:id', optionalAuth, validateParams('id'), async (req, res, next) =>
   try {
     const match = store.publicMatch(await store.findMatch(req.params.id));
     // Tells the frontend whether to show the organizer console. Only when a token is sent.
-    if (req.auth) match.canOrganize = isOrganizer(req.auth.payload);
+    if (req.auth) match.canOrganize = await canOrganize(req.auth.payload, match.tournamentId);
     return res.json(match);
   } catch (error) {
     return next(error);
@@ -105,18 +116,18 @@ router.get('/:id/lineups', optionalAuth, validateParams('id'), async (req, res, 
 });
 
 // ======================================================================
-// Organizer writes (admin or organizer role in the JWT)
+// Organizer writes (admin, or moderator of the match's tournament)
 // ======================================================================
 
 // PUT <ROUTE_PREFIX>/:id/lineups/:teamId   body {starters, bench}
-router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), validateLineup, requireOrganizer, async (req, res, next) => {
+router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), validateLineup, async (req, res, next) => {
   try {
     const { id, teamId } = req.params;
     const { starters, bench } = req.validated;
     const playerIds = [...starters, ...bench];
 
     // The roster is an HTTP call: do it BEFORE taking the row lock.
-    const before = await store.findMatch(id);
+    const before = await authorizeMatch(req);
     assertTeamInMatch(before, teamId);
     const roster = await competition.getRoster(teamId, before.tournamentId);
 
@@ -161,8 +172,9 @@ router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), 
 });
 
 // POST <ROUTE_PREFIX>/:id/start   scheduled -> live
-router.post('/:id/start', requireAuth, validateParams('id'), validateStart, requireOrganizer, async (req, res, next) => {
+router.post('/:id/start', requireAuth, validateParams('id'), validateStart, async (req, res, next) => {
   try {
+    await authorizeMatch(req);
     const result = await store.withLockedMatch(req.params.id, 'scheduled', async (match, transaction) => {
       const rows = await store.lineupRows(match.id, transaction);
       const lineups = groupLineups(match, rows);
@@ -202,6 +214,7 @@ router.post('/:id/start', requireAuth, validateParams('id'), validateStart, requ
 // kind = 'goal' | 'card' | 'substitution'; body = req.validated.
 async function addMatchEvent(req, kind) {
   const body = req.validated;
+  await authorizeMatch(req);
 
   return store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
     assertTeamInMatch(match, body.teamId);
@@ -227,10 +240,14 @@ async function addMatchEvent(req, kind) {
     // Replay history + the new event in minute order: throws 422 if anything becomes impossible.
     replayTimeline(match, rows, sortEvents([...history, newEvent]));
 
+    // Two yellows = sent off. The row stays a yellow card; replayTimeline already
+    // removes the player from the pitch, so their later events are rejected.
+    const sentOff = kind === 'card' && (body.card === 'red' || isSecondYellow(history, newEvent));
+
     const saved = await MatchEvent.create(newEvent, { transaction });
     if (kind === 'goal') await match.update(computeScore(match, [...history, saved]), { transaction });
 
-    const realtime = [matchRoomEvent('match:event_added', match.id, { matchId: match.id, event: store.publicEvent(saved) })];
+    const realtime = [matchRoomEvent('match:event_added', match.id, { matchId: match.id, event: store.publicEvent(saved), sentOff })];
     if (kind === 'goal') realtime.push(matchUpdated(store.publicMatch(match)));
 
     let routingKey;
@@ -240,14 +257,14 @@ async function addMatchEvent(req, kind) {
       details = { playerId: body.playerId, assistPlayerId: newEvent.assistPlayerId, ownGoal: newEvent.ownGoal };
     } else if (kind === 'card') {
       routingKey = 'match.card_given';
-      details = { playerId: body.playerId, card: body.card };
+      details = { playerId: body.playerId, card: body.card, sentOff, secondYellow: sentOff && body.card === 'yellow' };
     } else {
       routingKey = 'match.substitution';
       details = { playerOutId: body.playerOutId, playerInId: body.playerInId };
     }
 
     return {
-      data: store.publicEvent(saved),
+      data: { ...store.publicEvent(saved), sentOff },
       realtime,
       events: [matchEvent(routingKey, req, match, playersOf(newEvent), {
         matchEventId: saved.id,
@@ -260,7 +277,7 @@ async function addMatchEvent(req, kind) {
 }
 
 // POST <ROUTE_PREFIX>/:id/goals   body {teamId, playerId, assistPlayerId?, minute, ownGoal?}
-router.post('/:id/goals', requireAuth, validateParams('id'), validateGoal, requireOrganizer, async (req, res, next) => {
+router.post('/:id/goals', requireAuth, validateParams('id'), validateGoal, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'goal');
     await afterCommit(result);
@@ -271,7 +288,7 @@ router.post('/:id/goals', requireAuth, validateParams('id'), validateGoal, requi
 });
 
 // POST <ROUTE_PREFIX>/:id/cards   body {teamId, playerId, card, minute}
-router.post('/:id/cards', requireAuth, validateParams('id'), validateCard, requireOrganizer, async (req, res, next) => {
+router.post('/:id/cards', requireAuth, validateParams('id'), validateCard, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'card');
     await afterCommit(result);
@@ -282,7 +299,7 @@ router.post('/:id/cards', requireAuth, validateParams('id'), validateCard, requi
 });
 
 // POST <ROUTE_PREFIX>/:id/substitutions   body {teamId, playerOutId, playerInId, minute}
-router.post('/:id/substitutions', requireAuth, validateParams('id'), validateSubstitution, requireOrganizer, async (req, res, next) => {
+router.post('/:id/substitutions', requireAuth, validateParams('id'), validateSubstitution, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'substitution');
     await afterCommit(result);
@@ -293,8 +310,9 @@ router.post('/:id/substitutions', requireAuth, validateParams('id'), validateSub
 });
 
 // DELETE <ROUTE_PREFIX>/:id/events/:eventId   undo a mistake while live
-router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId'), requireOrganizer, async (req, res, next) => {
+router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId'), async (req, res, next) => {
   try {
+    await authorizeMatch(req);
     const { eventId } = req.params;
 
     const result = await store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
@@ -337,8 +355,9 @@ router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId
 });
 
 // POST <ROUTE_PREFIX>/:id/finish   body {decidedBy?, penaltiesHome?, penaltiesAway?}   live -> finished
-router.post('/:id/finish', requireAuth, validateParams('id'), validateFinish, requireOrganizer, async (req, res, next) => {
+router.post('/:id/finish', requireAuth, validateParams('id'), validateFinish, async (req, res, next) => {
   try {
+    await authorizeMatch(req);
     const result = await store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
       const rows = await store.lineupRows(match.id, transaction);
       const history = await store.activeEvents(match.id, transaction);
@@ -355,21 +374,31 @@ router.post('/:id/finish', requireAuth, validateParams('id'), validateFinish, re
         finishedById: req.auth.payload.sub,
       }, { transaction });
 
+      // match.finished must never be lost (standings depend on it): save it in the outbox
+      // in THIS transaction. Either the match is finished AND the message is saved, or neither.
+      const finished = matchEvent('match.finished', req, match, rows.map((r) => r.userId), {
+        homeTeamId: match.homeTeamId,
+        awayTeamId: match.awayTeamId,
+        ...score,
+        ...decision,
+        finishedAt: match.finishedAt,
+      });
+      await OutboxMessage.create({
+        id: finished.payload.eventId,
+        routingKey: finished.routingKey,
+        payload: finished.payload,
+      }, { transaction });
+
       const data = store.publicMatch(match);
       return {
         data,
         realtime: [matchUpdated(data)],
-        events: [matchEvent('match.finished', req, match, rows.map((r) => r.userId), {
-          homeTeamId: match.homeTeamId,
-          awayTeamId: match.awayTeamId,
-          ...score,
-          ...decision,
-          finishedAt: match.finishedAt,
-        })],
+        events: [], // published by the outbox, not here
       };
     });
 
     await afterCommit(result);
+    outbox.flush(req.log); // try now; the timer retries if RabbitMQ is down (no await: never an HTTP error)
     return res.json(result.data);
   } catch (error) {
     return next(error);

@@ -1,10 +1,10 @@
 'use strict';
 const { AppError } = require('./errors');
 const { isUUID } = require('../middleware/validate');
+const redis = require('./redis');
 
 // HTTP client for competition-service's /internal routes.
-// Used for team rosters (lineups) and fixtures (admin sync). Permissions are NOT asked here:
-// organizer/admin comes straight from the JWT roles.
+// Used for team rosters (lineups), fixtures (admin sync) and moderator checks (permissions).
 
 function unavailable() {
   return new AppError(503, 'dependency_unavailable', 'Competition-service unavailable or returned invalid data.');
@@ -42,4 +42,26 @@ async function getFixture(fixtureId) {
   return get(`/internal/fixtures/${fixtureId}`);
 }
 
-module.exports = { getRoster, getFixture, unavailable };
+// Is this user a moderator (or the creator) of this tournament? competition-service decides.
+// Answers are cached 60 s in Redis (when REDIS_URL is set) so every button press is not an HTTP call.
+// Throws 503 if competition-service is down or answers garbage: we fail CLOSED (no access).
+const MODERATOR_CACHE_SECONDS = 60;
+
+async function isModerator(tournamentId, userId) {
+  const cacheKey = `matches:moderator:${tournamentId}:${userId}`;
+  if (redis.enabled) {
+    const cached = await redis.client.get(cacheKey).catch(() => null);
+    if (cached === '1') return true;
+    if (cached === '0') return false;
+  }
+
+  const data = await get(`/internal/tournaments/${tournamentId}/moderators/${userId}`);
+  if (!data || typeof data.isModerator !== 'boolean') throw unavailable();
+
+  if (redis.enabled) {
+    await redis.client.set(cacheKey, data.isModerator ? '1' : '0', 'EX', MODERATOR_CACHE_SECONDS).catch(() => {});
+  }
+  return data.isModerator;
+}
+
+module.exports = { getRoster, getFixture, isModerator, unavailable };

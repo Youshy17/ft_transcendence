@@ -1,9 +1,7 @@
 'use strict';
 const { AppError } = require('../lib/errors');
 const { verifyAccessToken } = require('../lib/jwt');
-
-// Only these global roles (from the JWT) may run a match: lineups, start, events, undo, finish.
-const ORGANIZER_ROLES = ['admin', 'organizer'];
+const competition = require('../lib/competition');
 
 function getBearerToken(req) {
   const header = req.get('authorization');
@@ -53,8 +51,7 @@ function optionalAuth(req, _res, next) {
 
 function requireRole(...allowedRoles) {
   return (req, _res, next) => {
-    if (!req.auth) 
-      return next(new AppError(401, 'missing_token', 'Access token required.'));
+    if (!req.auth) return next(new AppError(401, 'missing_token', 'Access token required.'));
     const roles = req.auth.payload.roles;
     if (!allowedRoles.some((role) => roles.includes(role))) {
       return next(new AppError(403, 'forbidden', 'Insufficient permissions.'));
@@ -63,18 +60,23 @@ function requireRole(...allowedRoles) {
   };
 }
 
-// true when the JWT payload has admin or organizer.
-function isOrganizer(payload) {
-  if (!payload) return false;
-  return payload.roles.some((role) => ORGANIZER_ROLES.includes(role));
+// Per-tournament permission: admin always; otherwise competition-service must say the user
+// moderates this tournament. Call it AFTER loading the match (we need match.tournamentId).
+// Throws 403 if not allowed, 503 if competition-service can't answer (fail closed).
+async function assertCanOrganize(payload, tournamentId) {
+  if (payload.roles.includes('admin')) return;
+  const allowed = await competition.isModerator(tournamentId, payload.sub);
+  if (!allowed) throw new AppError(403, 'forbidden', 'Only an admin or a moderator of this tournament can do this.');
 }
 
-function requireOrganizer(req, _res, next) {
-  if (!req.auth) return next(new AppError(401, 'missing_token', 'Access token required.'));
-  if (!isOrganizer(req.auth.payload)) {
-    return next(new AppError(403, 'forbidden', 'Only an admin or an organizer can do this.'));
+// Same check, but never throws: used for the canOrganize flag in GET /:id.
+async function canOrganize(payload, tournamentId) {
+  try {
+    await assertCanOrganize(payload, tournamentId);
+    return true;
+  } catch (_error) {
+    return false;
   }
-  return next();
 }
 
-module.exports = { ORGANIZER_ROLES, getBearerToken, requireAuth, optionalAuth, requireRole, isOrganizer, requireOrganizer };
+module.exports = { getBearerToken, requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize };

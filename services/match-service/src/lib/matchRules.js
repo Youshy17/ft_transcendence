@@ -35,6 +35,7 @@ function replayTimeline(match, lineupRows, events) {
   const onPitch = new Set();  // players currently playing
   const bench = new Set();    // players who started on the bench
   const used = new Set();     // players who have been on the pitch at some point
+  const yellows = new Map();  // userId -> yellow cards so far
 
   for (const row of lineupRows) {
     teamOf.set(row.userId, row.teamId);
@@ -72,7 +73,9 @@ function replayTimeline(match, lineupRows, events) {
 
     if (e.type === 'card') {
       assertOnPitch(e.playerId, e.teamId);
-      if (e.card === 'red') onPitch.delete(e.playerId);
+      // A red card, or a SECOND yellow, sends the player off: any later event by them fails.
+      if (e.card === 'yellow') yellows.set(e.playerId, (yellows.get(e.playerId) || 0) + 1);
+      if (e.card === 'red' || yellows.get(e.playerId) >= 2) onPitch.delete(e.playerId);
     }
 
     if (e.type === 'substitution') {
@@ -88,6 +91,13 @@ function replayTimeline(match, lineupRows, events) {
       used.add(e.playerInId);
     }
   }
+}
+
+// true when this yellow card is the player's second one (= sent off, like a red).
+// events = the active timeline BEFORE this card.
+function isSecondYellow(events, card) {
+  if (card.type !== 'card' || card.card !== 'yellow') return false;
+  return events.some((e) => !e.deletedAt && e.type === 'card' && e.card === 'yellow' && e.playerId === card.playerId);
 }
 
 // Score = number of active goals per team (an own goal already has teamId = the team that benefits).
@@ -157,4 +167,4 @@ function groupLineups(match, rows) {
   return { home: group(match.homeTeamId), away: group(match.awayTeamId) };
 }
 
-module.exports = { assertTeamInMatch, sortEvents, replayTimeline, computeScore, finishResult, groupLineups };
+module.exports = { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups };

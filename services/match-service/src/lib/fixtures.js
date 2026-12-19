@@ -76,8 +76,12 @@ async function onFixtureReady(event, transaction, out) {
 
 async function onFixtureScheduled(event, transaction, out) {
   const match = await Match.findByPk(event.fixtureId, { transaction, lock: transaction.LOCK.UPDATE });
-  // Not a 400: fixture_ready may simply not have arrived yet, so the consumer retries.
-  if (!match) throw new Error('Fixture not created yet; retry scheduling event');
+  // No match yet (e.g. a knockout date set before its teams are known): ignore the event.
+  // fixture_ready carries scheduledAt anyway, so nothing is lost. Retrying would block the queue.
+  if (!match) {
+    out.ignored = 'match_not_found';
+    return;
+  }
   if (match.tournamentId !== event.tournamentId) throw new AppError(400, 'invalid_input', 'Fixture tournament mismatch.');
   await match.update({ scheduledAt: event.scheduledAt }, { transaction });
   out.realtime.push(matchUpdated(store.publicMatch(match)));
@@ -103,7 +107,7 @@ async function onTournamentCancelled(event, transaction, out) {
 
 // Called by the RabbitMQ consumer. Idempotent thanks to processed_events.
 async function processCompetitionEvent(routingKey, event) {
-  const out = { duplicate: false, events: [], realtime: [] };
+  const out = { duplicate: false, ignored: null, events: [], realtime: [] };
 
   await sequelize.transaction(async (transaction) => {
     if (!await store.markProcessed(event.eventId, transaction)) {
