@@ -5,16 +5,15 @@
 <div id="nav"></div>
 
 <h2>WebSocket tester</h2>
-<p>A WebSocket is a permanent two-way connection (used for chat and live match events).</p>
+<p>A WebSocket is a permanent two-way connection (used for live match events).</p>
 
 <form id="f">
   Preset:
   <select id="preset">
-    <option value="/ws/chat/">chat-service (/ws/chat/)</option>
     <option value="/ws/matches/">match-service (/ws/matches/)</option>
   </select>
   <br>
-  Path: <input id="path" size="40" value="/ws/chat/">
+  Path: <input id="path" size="40" value="/ws/matches/">
   <label><input type="checkbox" id="useToken"> add <code>?token=&lt;saved token&gt;</code> to the URL</label>
   <br><br>
   <button type="button" id="connect">Connect</button>
@@ -22,7 +21,7 @@
   <span id="state">(disconnected)</span>
   <br><br>
   Message to send (text, usually JSON):<br>
-  <textarea id="msg" rows="4" cols="70">{"type":"message","room":"1","content":"hello"}</textarea><br>
+  <textarea id="msg" rows="4" cols="70">{"type":"subscribe","matchId":"1"}</textarea><br>
   <button type="button" id="send">Send</button>
 </form>
 

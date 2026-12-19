@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 source .env
-SERVICES="auth-service user-service competition-service match-service stats-service chat-service"
+SERVICES="auth-service user-service competition-service match-service stats-service"
 PSQL="docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U $POSTGRES_USER"
 
 if [ ! -f "$1" ]; then echo "Usage: make restore f=backups/<file>.sql.gz"; ls backups; exit 1; fi

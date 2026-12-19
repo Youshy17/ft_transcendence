@@ -11,7 +11,7 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # The 6 back-end services (Express and Nest both expose /metrics)
+  # The 5 back-end services (Express and Nest both expose /metrics)
   - job_name: app-services
     metrics_path: /metrics
     static_configs:
@@ -25,8 +25,6 @@ scrape_configs:
         labels: { service: match-service }
       - targets: ["stats-service:3005"]
         labels: { service: stats-service }
-      - targets: ["chat-service:3006"]
-        labels: { service: chat-service }
 
   - job_name: node-exporter          # the host: CPU, RAM, disk
     static_configs:

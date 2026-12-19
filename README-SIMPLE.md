@@ -58,7 +58,7 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 | `caddy_data` volume | HTTPS certificates, made by Caddy's own local authority (`make ca-cert` exports its root) |
 | `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
-**Containers (11):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
+**Containers (10):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
 ## 2. Daily commands
 
@@ -66,7 +66,7 @@ Run `make` alone to list every command.
 
 | Command | What it does |
 |---|---|
-| `make up` | Start the 11 core containers (also after a reboot) |
+| `make up` | Start the 10 core containers (also after a reboot) |
 | `make up-all` | Core + monitoring + logging + status page and backups (needs a lot of RAM) |
 | `make down` | Stop everything. **Data is kept** |
 | `make ps` | Containers and their health |
@@ -96,7 +96,7 @@ DevOps details (HTTPS, monitoring, logs, backups) are explained in [DEVOPS.md](D
 
 ### 4.1 Express or Nest: how it works
 
-Every service can be **either**. All six containers run the same startup script, which looks at the service folder:
+Every service can be **either**. All five containers run the same startup script, which looks at the service folder:
 
 | If the folder contains | The container runs | Reload on save |
 |---|---|---|
@@ -138,7 +138,6 @@ Every service owns one **prefix**. All its routes must live under it:
 | competition-service | `/api/competitions` | 3003 | `http://competition-service:3003` |
 | match-service | `/api/matches` | 3004 | `http://match-service:3004` |
 | stats-service | `/api/stats` | 3005 | `http://stats-service:3005` |
-| chat-service | `/api/chat` | 3006 | `http://chat-service:3006` |
 
 Caddy forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
 
@@ -234,7 +233,7 @@ Then add `TeamsModule` to `imports: [...]` in `src/app.module.ts`.
 |---|---|
 | `SERVICE_NAME`, `PORT`, `ROUTE_PREFIX` | identity |
 | `DATABASE_URL` | Postgres connection **with your own user** |
-| `REDIS_URL` | only auth, match, chat |
+| `REDIS_URL` | only auth, competition, match |
 | `RABBITMQ_URL` | only competition, match, stats |
 | `JWT_ALGORITHM` | `RS256` |
 | `JWT_PUBLIC_KEY_PATH` | file with the public key, in **every** service (verify tokens) |
@@ -260,13 +259,13 @@ Look at the data:
 ```bash
 make psql        # then:  SELECT * FROM competition.teams;     (schema = your service's schema)
 ```
-Schemas: `auth`, `users`, `competition`, `matches`, `stats`, `chat`. GUI: `localhost:5432`, db `transcendence`, user = your role (`matches_svc`…), password in `.env` (e.g. `MATCHES_DB_PASSWORD`).
+Schemas: `auth`, `users`, `competition`, `matches`, `stats`. GUI: `localhost:5432`, db `transcendence`, user = your role (`matches_svc`…), password in `.env` (e.g. `MATCHES_DB_PASSWORD`).
 
 ### 4.6 Redis
 
 Prefix every key with your service name.
 ```js
-// Express (auth, match, chat)
+// Express (auth, match)
 const redis = require('../lib/redis').client;
 await redis.set(`auth:session:${userId}`, token, 'EX', 900);     // expires in 900 s
 ```
@@ -275,7 +274,7 @@ await redis.set(`auth:session:${userId}`, token, 'EX', 900);     // expires in 9
 import Redis from 'ioredis';
 const redis = new Redis(process.env.REDIS_URL);
 ```
-Suggested keys: `auth:session:<userId>`, `presence:<userId>` (60 s expiry), `ws:chat:<roomId>` (pub/sub channel).
+Suggested keys: `auth:session:<userId>`, `presence:<userId>` (60 s expiry), `ws:match:<matchId>` (pub/sub channel).
 
 ### 4.7 RabbitMQ (events)
 
@@ -323,10 +322,10 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 
 ### 4.9 WebSockets
 
-Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths Caddy forwards). Test with `tests-ui/ws.html`.
+Live matches → `/ws/matches/…` (the only WebSocket path Caddy forwards). Test with `tests-ui/ws.html`.
 
-- Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/chat')`; with Socket.IO use `path: '/ws/chat/socket.io'`.
-- Nest: `@WebSocketGateway({ path: '/ws/chat/' })`.
+- Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/matches')`; with Socket.IO use `path: '/ws/matches/socket.io'`.
+- Nest: `@WebSocketGateway({ path: '/ws/matches/' })`.
 
 ### 4.10 Adding a library (no rebuild needed)
 
@@ -391,7 +390,7 @@ Only auth-service has the private key, so no other service can create a token.
 | What | Host (your computer) | Inside the containers | Who gets it |
 |---|---|---|---|
 | Private key | `infra/keys/jwt_private.pem` | `/run/keys/jwt_private.pem` | **auth-service only** |
-| Public key | `infra/keys/jwt_public.pem` | `/run/keys/jwt_public.pem` | all six services |
+| Public key | `infra/keys/jwt_public.pem` | `/run/keys/jwt_public.pem` | all five services |
 
 - `make init` creates them (`bash scripts/gen-keys.sh` does the same on its own). Existing keys are never overwritten.
 - They are git-ignored. **Never commit, paste or send the private key.** Every machine has its own pair, so a token created on one machine is not valid on another.
@@ -496,7 +495,7 @@ node -e "console.log(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base
 ```bash
 rm infra/keys/jwt_*.pem
 bash scripts/gen-keys.sh
-docker compose restart auth-service user-service competition-service match-service stats-service chat-service
+docker compose restart auth-service user-service competition-service match-service stats-service
 ```
 
 ---
@@ -640,7 +639,7 @@ docker network inspect ft-net                # who is on the network
 
 ## Appendix A — How a service container works (DevOps)
 
-The six services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).
+The five services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).
 
 ## Appendix B — Creating the Nest template (DevOps, once)
 

@@ -1,4 +1,4 @@
-# One image for every Node container (the 6 services and the React front-end).
+# One image for every Node container (the 5 services and the React front-end).
 # The code is not copied in: docker-compose mounts each folder on /app, so edits apply live.
 FROM node:24-alpine
 WORKDIR /app

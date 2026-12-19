@@ -14,7 +14,6 @@ endpoints:
   - { name: competition-service, group: services, url: "http://competition-service:3003/health", interval: 30s, conditions: ["[STATUS] == 200"] }
   - { name: match-service, group: services, url: "http://match-service:3004/health", interval: 30s, conditions: ["[STATUS] == 200"] }
   - { name: stats-service, group: services, url: "http://stats-service:3005/health", interval: 30s, conditions: ["[STATUS] == 200"] }
-  - { name: chat-service, group: services, url: "http://chat-service:3006/health", interval: 30s, conditions: ["[STATUS] == 200"] }
 
   # Data: the port accepts connections
   - { name: postgres, group: data, url: "tcp://postgres:5432", interval: 30s, conditions: ["[CONNECTED] == true"] }

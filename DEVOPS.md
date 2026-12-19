@@ -6,18 +6,18 @@ Everything runs with Docker Compose on one private network, `ft-net`.
 ## 1. Architecture in one paragraph
 
 The browser only ever talks to **Caddy** (HTTPS). Caddy sends `/api/<service>/...` and `/ws/...`
-to the right back-end service and everything else to the React front-end. The six services share
+to the right back-end service and everything else to the React front-end. The five services share
 one **PostgreSQL** (one schema and one login per service), **Redis** and **RabbitMQ**.
 Monitoring, logging and operations are extra Compose files added on top of the core.
 
 | Compose file | Containers |
 |---|---|
-| `docker-compose.yml` (core, `make up`) | caddy, frontend, auth-service, user-service, competition-service, match-service, stats-service, chat-service, postgres, redis, rabbitmq |
+| `docker-compose.yml` (core, `make up`) | caddy, frontend, auth-service, user-service, competition-service, match-service, stats-service, postgres, redis, rabbitmq |
 | `docker-compose.monitoring.yml` | prometheus, grafana, node-exporter, cadvisor, postgres-exporter |
 | `docker-compose.logging.yml` | elasticsearch, elk-setup, logstash, filebeat, kibana |
 | `docker-compose.ops.yml` | status-page, backup |
 
-`make up-all` starts all four files. Every Node container (6 services + front-end) uses the same
+`make up-all` starts all four files. Every Node container (5 services + front-end) uses the same
 small image, `infra/node-service/Dockerfile`: the code folder is mounted on `/app`, the image runs
 `npm install` then `npm run dev`, so a code change applies without rebuilding.
 
@@ -35,15 +35,15 @@ File: `infra/caddy/Caddyfile`.
 - **HTTP is never served:** port 80 only answers `/healthz`; everything else gets a 301 to HTTPS.
 - TLS 1.2 and 1.3 only, HSTS header, `nosniff`, `Server` header hidden, 5 MB upload limit.
 - **Routes:** `/api/auth/*` → auth-service, `/api/users/*` → user-service, ... The path is
-  forwarded unchanged. `/ws/chat/*` and `/ws/matches/*` carry WebSockets. Unknown `/api/...` → JSON 404.
+  forwarded unchanged. `/ws/matches/*` carries WebSockets. Unknown `/api/...` → JSON 404.
 - **Access logs** are JSON on stdout (so they reach ELK); Google login codes are removed from them.
 
 ## 3. Major module: Backend as microservices
 
 Files: `docker-compose.yml`, `infra/postgres/init/01-schemas.sh`, `services/*`.
 
-- Six independent services, each in its own container and folder: auth (Express, port 3001),
-  user (Nest, 3002), competition (Nest, 3003), match (Express, 3004), stats (Nest, 3005), chat (Express, 3006).
+- Five independent services, each in its own container and folder: auth (Express, port 3001),
+  user (Nest, 3002), competition (Nest, 3003), match (Express, 3004), stats (Nest, 3005).
 - **Each service owns its data:** `01-schemas.sh` creates one schema and one database role per service
   (`auth_svc` can only use schema `auth`, etc.). `auth_svc` gets "permission denied" if it tries to read `users`.
 - **Communication:** synchronous REST through Caddy (`/api/<service>/...`); service-to-service calls
@@ -74,7 +74,7 @@ Files: `docker-compose.logging.yml`, `infra/elk/filebeat/filebeat.yml`,
 Files: `docker-compose.monitoring.yml`, `infra/prometheus/prometheus.yml`,
 `infra/prometheus/rules/alerts.yml`, `infra/grafana/`.
 
-- **Prometheus** scrapes every 15 s: the 6 services (`/metrics`), **node-exporter** (host CPU,
+- **Prometheus** scrapes every 15 s: the 5 services (`/metrics`), **node-exporter** (host CPU,
   RAM, disk), **cAdvisor** (CPU/RAM/network per container), **postgres-exporter** (database,
   read-only `exporter` role). Data kept 15 days or 2 GB.
 - **Alert rules** (`alerts.yml`): ServiceDown, PostgresDown, HighErrorRate (> 5 % of 5xx),
@@ -93,12 +93,12 @@ Files: `docker-compose*.yml` (healthcheck blocks), `docker-compose.ops.yml`, `in
 
 - **Health checks:** every container has a Docker healthcheck; `make up` waits until all are healthy
   and each service starts only after the databases it uses (Postgres, Redis, RabbitMQ) are healthy (`depends_on`).
-- **Status page** (http://localhost:8081): Gatus, configured in `infra/status-page/config.yaml`. It probes Caddy, the front-end, the six services, Postgres, Redis and RabbitMQ every 30 seconds and shows up/down with latency.
+- **Status page** (http://localhost:8081): Gatus, configured in `infra/status-page/config.yaml`. It probes Caddy, the front-end, the five services, Postgres, Redis and RabbitMQ every 30 seconds and shows up/down with latency.
 - **Backups:** the `backup` container (image `postgres:16-alpine`, read-only role `backup`) runs
   `infra/backup/backup.sh`: `pg_dump` at start and then every 24 h into `./backups/<db>-<date>.sql.gz`, and deletes dumps
   older than `BACKUP_RETENTION_DAYS` (7). It is healthy only if a backup younger than 25 h exists.
 - **Restore test:** `make backup-test` loads the latest backup into a scratch database and checks the
-  6 schemas are there (the real database is not touched).
+  5 schemas are there (the real database is not touched).
 - **Disaster recovery:** `make restore f=backups/<file>.sql.gz` stops the services, recreates the
   database from the file and starts them again (asks for confirmation).
 

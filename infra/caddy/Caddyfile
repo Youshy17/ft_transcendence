@@ -67,7 +67,7 @@ https:// {
 	}
 
 	# /api/users -> /api/users/ (same for every service prefix)
-	@no_slash path_regexp ^/(api/(auth|users|competitions|matches|stats|chat)|ws/(chat|matches))$
+	@no_slash path_regexp ^/(api/(auth|users|competitions|matches|stats)|ws/matches)$
 	redir @no_slash {path}/{?query} permanent
 
 	# API and WebSockets: the path is forwarded unchanged
@@ -85,12 +85,6 @@ https:// {
 	}
 	handle /api/stats/* {
 		reverse_proxy stats-service:3005
-	}
-	handle /api/chat/* {
-		reverse_proxy chat-service:3006
-	}
-	handle /ws/chat/* {
-		reverse_proxy chat-service:3006
 	}
 	handle /ws/matches/* {
 		reverse_proxy match-service:3004

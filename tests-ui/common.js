@@ -4,7 +4,7 @@
   var PAGES = [
     ['index.html', 'Home/health'], ['tester.html', 'Generic tester'], ['ws.html', 'WebSocket'],
     ['auth.html', 'auth'], ['users.html', 'users'], ['competitions.html', 'competitions'],
-    ['matches.html', 'matches'], ['stats.html', 'stats'], ['chat.html', 'chat'],
+    ['matches.html', 'matches'], ['stats.html', 'stats'],
   ];
 
   function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }

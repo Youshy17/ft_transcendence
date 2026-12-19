@@ -44,7 +44,7 @@
 | Protocol | Used between | Think of it as |
 |---|---|---|
 | HTTP / HTTPS | browser ↔ Caddy ↔ services | asking questions and getting answers |
-| WebSocket | browser ↔ chat/match services | an open phone line, both can talk any time |
+| WebSocket | browser ↔ match-service | an open phone line, both can talk any time |
 | PostgreSQL protocol (SQL) | services ↔ postgres | talking to the database |
 | Redis protocol (RESP) | services ↔ redis | commands to the fast memory |
 | AMQP | services ↔ rabbitmq | handing letters to the post office |
@@ -84,7 +84,7 @@ Authorization: Bearer eyJhbGciOi...
 | `POST` | **Create** something, or trigger an action | yes | `POST /api/matches/12/goals` |
 | `PUT` | **Replace** something entirely | yes | `PUT /api/teams/3` |
 | `PATCH` | **Change part** of something | yes | `PATCH /api/matches/12/score` |
-| `DELETE` | **Remove** something | usually no | `DELETE /api/chat/messages/55` |
+| `DELETE` | **Remove** something | usually no | `DELETE /api/matches/12/events/55` |
 
 **Anatomy of a response:**
 
@@ -131,7 +131,7 @@ Authorization: Bearer eyJhbGciOi...
 | `POST` | **Create** something, or trigger an action | yes | `POST /api/matches/12/goals` |
 | `PUT` | **Replace** something entirely | yes | `PUT /api/teams/3` |
 | `PATCH` | **Change part** of something | yes | `PATCH /api/matches/12/score` |
-| `DELETE` | **Remove** something | usually no | `DELETE /api/chat/messages/55` |
+| `DELETE` | **Remove** something | usually no | `DELETE /api/matches/12/events/55` |
 
 **Anatomy of a response:**
 
@@ -184,7 +184,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 
 **Same-origin and CORS.** Browsers block a web page from calling a *different* site's API unless that API allows it (CORS = Cross-Origin Resource Sharing). In our setup the website and the API are served from **the same address** (Caddy), so there's no cross-origin call and **no CORS configuration is needed**. This is why the front end should always use **relative URLs** like `/api/matches` and never `http://localhost:3004`.
 
-**WebSocket.** HTTP is ask-and-answer. A WebSocket starts as an HTTP request that asks to "upgrade", then stays **open**: either side can send messages at any time. Used for chat and live scores, where the server must *push* data without being asked.
+**WebSocket.** HTTP is ask-and-answer. A WebSocket starts as an HTTP request that asks to "upgrade", then stays **open**: either side can send messages at any time. Used for live scores, where the server must *push* data without being asked.
 
 ## 1.4 Infrastructure terms
 
@@ -208,7 +208,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 
 **Primary key.** The column that uniquely identifies a row (usually `id`).
 
-**Schema.** A named group of tables inside one database. Ours: `auth`, `users`, `competition`, `matches`, `stats`, `chat`.
+**Schema.** A named group of tables inside one database. Ours: `auth`, `users`, `competition`, `matches`, `stats`.
 
 **Transaction.** A group of SQL steps that succeed **all together or not at all** ("move money: subtract here AND add there").
 
@@ -246,8 +246,8 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
  │  ║                         └───┬───┘                                         ║ │
  │  ║        ┌────────┬───────────┼───────────┬──────────┬───────────┐          ║ │
  │  ║        ▼        ▼           ▼           ▼          ▼           ▼          ║ │
- │  ║  frontend    auth       user      competition   match       stats  chat   ║ │
- │  ║  (Angular)  :3001      :3002        :3003       :3004       :3005  :3006  ║ │
+ │  ║  frontend    auth       user      competition   match       stats         ║ │
+ │  ║  (Angular)  :3001      :3002        :3003       :3004       :3005         ║ │
  │  ║                 └───────────┴─────┬─────┴───────────┴───────────┘          ║ │
  │  ║                                   │ each service uses what it needs:       ║ │
  │  ║                    ┌──────────────┼───────────────┐                        ║ │
@@ -265,7 +265,7 @@ Avoid verbs in paths (`/getTournament`, `/createTeam`). The method already is th
 | **Browser** | The client the user sees. Runs the Angular app, sends requests |
 | **Caddy** | The receptionist: encrypts/decrypts HTTPS, forwards each URL to the right container |
 | **frontend** | Serves the Angular app (HTML/JS files) |
-| **6 services** | The back-end logic. Each owns one area and exposes an API |
+| **5 services** | The back-end logic. Each owns one area and exposes an API |
 | **postgres** | Permanent storage: the **source of truth** |
 | **redis** | Very fast, short-lived memory: sessions, online status, cache, live broadcast |
 | **rabbitmq** | The post office: carries "something happened" events between services |
@@ -361,7 +361,7 @@ Notice steps 8 and 9: **the database write is the important, awaited step. The e
 
 ## 3.4 Live data: WebSocket
 
-For things that must appear without refreshing (live score, chat):
+For things that must appear without refreshing (live score, match events):
 
 1. The page runs `new WebSocket('wss://localhost:8443/ws/matches/')`. (`wss` = WebSocket over TLS.)
 2. The browser sends a normal HTTP request with `Upgrade: websocket`.
@@ -379,7 +379,7 @@ Caddy forwards the path **unchanged**: `/api/auth/login` arrives at auth-service
 
 ## 4.1 One network, names instead of IPs
 
-All 11 containers are attached to the Docker network `ft-net`. Docker runs a small **DNS server** on that network. Each container is registered under its **service name** from `docker-compose.yml`:
+All 10 containers are attached to the Docker network `ft-net`. Docker runs a small **DNS server** on that network. Each container is registered under its **service name** from `docker-compose.yml`:
 
 | To reach... | Use this address (from inside any container) |
 |---|---|
@@ -402,7 +402,7 @@ IPs change every time a container restarts; names don't. **Always use names.**
 | Declared by | the program itself listening (e.g. Express on 3004) | `ports:` in compose |
 | Example | `match-service:3004` | `8443 → caddy:443`, `127.0.0.1:5432 → postgres:5432`, `127.0.0.1:15672 → rabbitmq` |
 
-**Only published ports are reachable from your computer.** The six services have **no** published ports on purpose: the only way in from outside is through Caddy. That is a security feature — nobody can talk to a service, bypassing Caddy's rules.
+**Only published ports are reachable from your computer.** The five services have **no** published ports on purpose: the only way in from outside is through Caddy. That is a security feature — nobody can talk to a service, bypassing Caddy's rules.
 
 The `127.0.0.1:` prefix on a published port means "only from this machine, not from other computers on the Wi-Fi".
 
@@ -454,7 +454,7 @@ docker network inspect ft-net | grep -E '"Name"|IPv4Address'    # every containe
 
 ## 4.6 Who may talk to whom
 
-Right now all 11 containers share one network, so technically any container could reach any other. The *rules* (a service only touches its own schema; only Caddy is public) are enforced by database permissions and by not publishing ports. If the project grows, you can split `ft-net` into several networks so e.g. Caddy cannot reach postgres at all.
+Right now all 10 containers share one network, so technically any container could reach any other. The *rules* (a service only touches its own schema; only Caddy is public) are enforced by database permissions and by not publishing ports. If the project grows, you can split `ft-net` into several networks so e.g. Caddy cannot reach postgres at all.
 
 ---
 
@@ -485,7 +485,6 @@ You have three stores. Choosing the right one is the most important design decis
 | Tournaments, teams, registrations, brackets | **Postgres** (`competition`) | Permanent, many relations |
 | Matches, final scores, goals, substitutions | **Postgres** (`matches`) | The permanent record |
 | Computed statistics | **Postgres** (`stats`) | Permanent and queried (top scorers) |
-| Chat messages (history) | **Postgres** (`chat`) | History must be kept |
 | Login session / refresh token | **Redis** (`auth:session:…`) | Auto-expiry, constant lookups |
 | "User is online" | **Redis** (`presence:…`) | Auto-expiry = automatic "offline" |
 | Cached list of tournaments / top scorers | **Redis** (cache) | Avoid repeating heavy queries |
@@ -510,7 +509,7 @@ You have three stores. Choosing the right one is the most important design decis
 | If the receiver is **offline** | message is **lost** | message **waits** in the queue |
 | Receiver collects it | must be listening *at that moment* | whenever it comes back |
 | Confirmation (ack) | none | yes, and re-delivery if not acked |
-| Best for | live, disposable data (chat typing, live score ticks to browsers) | important business events (goal recorded, tournament approved) |
+| Best for | live, disposable data (live score ticks to browsers) | important business events (goal recorded, tournament approved) |
 
 ---
 # Part 6 — PostgreSQL in practice
@@ -720,7 +719,7 @@ Or connect a GUI (DBeaver, TablePlus) to `localhost:5432`, database `transcenden
 
 ## 7.1 The mental model
 
-Redis is **one big dictionary in memory shared by services**: you store a **value** under a **key**. Every command is atomic (never half-done). The template gives auth, match and chat a connected client:
+Redis is **one big dictionary in memory shared by services**: you store a **value** under a **key**. Every command is atomic (never half-done). The template gives auth and match a connected client:
 
 ```js
 const { client: redis } = require('../lib/redis');
@@ -834,7 +833,7 @@ sub.on('message', (channel, message) => {
 ```
 Messages are **fire-and-forget**: a subscriber that isn't connected at that moment never sees them. That's right for live ticks, wrong for important business events (use RabbitMQ).
 
-**Why pub/sub matters for WebSockets:** if you run two copies of chat-service, a user connected to copy A and a user on copy B can't talk, because each copy only knows its own connections. If each copy publishes incoming messages to Redis and subscribes to the same channel, all copies deliver messages to all their clients.
+**Why pub/sub matters for WebSockets:** if you run two copies of match-service, a viewer connected to copy A never sees a goal recorded on copy B, because each copy only knows its own connections. If each copy publishes its events to Redis and subscribes to the same channel, all copies deliver every event to all their clients.
 
 ## 7.9 Looking inside Redis
 
