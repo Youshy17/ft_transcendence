@@ -26,10 +26,10 @@ export function target(href: string | undefined, message: string): ActionTarget 
   return href ? { href } : { message };
 }
 
-export const ORGANIZER_INVITE = 'PITCH administrators run the tournaments: contact one if you want to organize. '
+export const ORGANIZER_INVITE = 'Organizers create the tournaments: contact a PITCH administrator to become one. '
   + 'Meanwhile, join a tournament with your team or build your own.';
 
-// Only admins create tournaments.
+// Admins and organizers create tournaments.
 export function organizeTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
   if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
   if (viewer.kind === 'guest' || !viewer.canOrganize) return { message: ORGANIZER_INVITE };

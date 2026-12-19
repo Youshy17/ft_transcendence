@@ -225,7 +225,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
             {isLeader && open && !enough && (
               <p className="workspace-panel-copy">You need at least {team.minPlayers} players before you can submit.</p>
             )}
-            {isLeader && team.status === 'pending' && <p className="workspace-panel-copy">An administrator is reviewing the team. Withdraw it to change the roster.</p>}
+            {isLeader && team.status === 'pending' && <p className="workspace-panel-copy">The organizer is reviewing the team. Withdraw it to change the roster.</p>}
             {isMember && !isLeader && open && (
               <div className="workspace-button-row"><Button variant="danger" pending={remove.isPending} onClick={leave}>Leave team</Button></div>
             )}

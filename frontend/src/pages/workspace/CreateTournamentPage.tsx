@@ -161,15 +161,15 @@ function CreateTournamentForm() {
   );
 }
 
-// Only admins create tournaments for now; everyone else is pointed to them.
+// Players need the organizer role, which an administrator gives.
 function OrganizeByAdmin() {
   return (
     <>
       <PageHeader eyebrow="Organize" title="Organize a tournament"
-        subtitle="Tournaments on PITCH are set up and run by administrators." />
+        subtitle="Tournaments on PITCH are created by organizers." />
       <Panel title="How to organize a tournament" icon={ShieldCheck} className="workspace-panel--narrow">
         <EmptyState icon={ShieldCheck}>
-          <p>Contact a PITCH administrator with your idea: the format, the dates and how many teams you expect.</p>
+          <p>Contact a PITCH administrator and tell them about your idea. They can make you an organizer: you then create and run your own tournaments here.</p>
         </EmptyState>
         <p className="workspace-panel-copy">In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
         <div className="workspace-button-row">

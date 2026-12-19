@@ -191,9 +191,9 @@ function MoreMenu({ isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendReq
 
 type WorkspaceShellProps = {
   displayName: string;
-  // organizer pages (admins only for now)
+  // organizer pages (admins and organizers)
   isOrganizer: boolean;
-  // may create tournaments (admins only for now)
+  // may create tournaments (admins and organizers)
   canOrganize: boolean;
   // manages users (admin role)
   isAdmin: boolean;

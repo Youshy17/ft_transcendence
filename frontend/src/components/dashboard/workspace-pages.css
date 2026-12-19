@@ -350,9 +350,10 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-leaders ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 .workspace-leaders li { display: flex; justify-content: space-between; gap: 8px; }
 .workspace-leaders li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-role-select { display: inline-flex; align-items: center; gap: 6px; }
-.workspace-role-select select { min-height: 36px; padding: 0 10px; border: 1px solid var(--workspace-border); border-radius: 8px; background: #fff; font: inherit; font-size: 0.8125rem; }
-.workspace-role-select select:focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
+.workspace-roles { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.workspace-roles label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; font-size: 0.8125rem; cursor: pointer; }
+.workspace-roles input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.workspace-roles input:focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-button, .workspace-button:hover, .workspace-button:active,

@@ -3,14 +3,14 @@ import { CalendarDays, Plus, Search, Trophy, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { useTournaments } from '../../api/competitionQueries';
 import type { TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
-import { useIsAdmin } from '../../api/queryHelpers';
+import { useCanOrganize } from '../../api/queryHelpers';
 import { formatDate, formatLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader } from '../../components/dashboard/WorkspaceUi';
 
 const statusOptions: readonly TournamentStatus[] = ['registration_open', 'registration_closed', 'in_progress', 'completed', 'cancelled'];
 
 export default function TournamentsPage() {
-  const isAdmin = useIsAdmin();
+  const canOrganize = useCanOrganize();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<TournamentStatus | ''>('');
   const [format, setFormat] = useState<TournamentFormat | ''>('');
@@ -27,7 +27,7 @@ export default function TournamentsPage() {
         eyebrow="Compete"
         title="Tournaments"
         subtitle="Find a competition, then create a team or ask to join one."
-        actions={isAdmin && <ButtonLink variant="primary" to="/account/tournaments/new"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
+        actions={canOrganize && <ButtonLink variant="primary" to="/account/tournaments/new"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
       />
 
       <form className="workspace-card workspace-filters" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -40,7 +40,7 @@ export default function TournamentsPage() {
           <span>Status</span>
           <select value={status} onChange={(event) => { setStatus(event.target.value as TournamentStatus | ''); resetPage(); }}>
             <option value="">All statuses</option>
-            {isAdmin && <option value="draft">{tournamentStatusLabels.draft}</option>}
+            {canOrganize && <option value="draft">{tournamentStatusLabels.draft}</option>}
             {statusOptions.map((value) => <option key={value} value={value}>{tournamentStatusLabels[value]}</option>)}
           </select>
         </label>
