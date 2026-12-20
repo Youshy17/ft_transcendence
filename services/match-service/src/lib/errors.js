@@ -1,6 +1,6 @@
 'use strict';
 
-class ApiError extends Error {
+class AppError extends Error {
   constructor(statusCode, code, message, details = {}) {
     super(message);
     this.statusCode = statusCode;
@@ -9,32 +9,29 @@ class ApiError extends Error {
   }
 }
 
-function invalidInput(fields) {
-  return new ApiError(400, 'invalid_input', 'Invalid request input.', { fields });
+function errorBody(statusCode, error, message, details = {}) {
+  return { statusCode, error, message, details };
+}
+
+// 400 with a map of { field: reason }.
+function invalid(fields) {
+  return new AppError(400, 'invalid_input', 'Invalid request input.', { fields });
 }
 
 function notFound(_req, res) {
-  return res.status(404).json({
-    statusCode: 404, error: 'not_found', message: 'Route not found.', details: {},
-  });
+  return res.status(404).json(errorBody(404, 'not_found', 'Route not found.'));
 }
 
 function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
-  if (err instanceof ApiError) {
-    return res.status(err.statusCode).json({
-      statusCode: err.statusCode, error: err.code, message: err.message, details: err.details,
-    });
+  if (err instanceof AppError) {
+    return res.status(err.statusCode).json(errorBody(err.statusCode, err.code, err.message, err.details));
   }
   if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({
-      statusCode: 400, error: 'invalid_input', message: 'Invalid JSON body.', details: { fields: { body: 'Invalid JSON' } },
-    });
+    return res.status(400).json(errorBody(400, 'invalid_input', 'Invalid JSON body.', { fields: { body: 'Invalid JSON' } }));
   }
   if (req.log) req.log.error({ err }, 'unhandled error');
-  return res.status(500).json({
-    statusCode: 500, error: 'internal_error', message: 'Internal server error.', details: {},
-  });
+  return res.status(500).json(errorBody(500, 'internal_error', 'Internal server error.'));
 }
 
-module.exports = { ApiError, invalidInput, notFound, errorHandler };
+module.exports = { AppError, errorBody, invalid, notFound, errorHandler };

@@ -4,10 +4,7 @@
 *.crt
 *.pem
 !.env.example
-services/auth-service/migrations
 
-infra/nginx/certs/*
-!infra/nginx/certs/.gitkeep
 backups/*
 !backups/.gitkeep
 

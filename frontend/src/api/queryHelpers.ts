@@ -13,10 +13,18 @@ export function useIsAdmin(): boolean {
   return auth.status === 'authenticated' && auth.identity.roles.includes('admin');
 }
 
-// competition-service lets only admins create and run tournaments (it does not use the organizer role yet).
-// Kept apart from useIsAdmin so organizers can be added here once the service supports them.
+// May create tournaments: admins and organizers.
 export function useCanOrganize(): boolean {
-  return useIsAdmin();
+  const { auth } = useSession();
+  return auth.status === 'authenticated' && auth.identity.roles.some((role) => role === 'admin' || role === 'organizer');
+}
+
+// May run this tournament (same rule as competition-service): an admin, or the organizer who created it.
+export function useCanManage(tournament: { createdById: string } | undefined): boolean {
+  const isAdmin = useIsAdmin();
+  const canOrganize = useCanOrganize();
+  const accountId = useAccountId();
+  return !!tournament && (isAdmin || (canOrganize && tournament.createdById === accountId));
 }
 
 export function dataOf<T>(response: ApiResponse<T>): T {

@@ -15,9 +15,8 @@ x-service-urls: &service-urls      # addresses of the other services (inside the
   COMPETITION_SERVICE_URL: http://competition-service:3003
   MATCH_SERVICE_URL: http://match-service:3004
   STATS_SERVICE_URL: http://stats-service:3005
-  CHAT_SERVICE_URL: http://chat-service:3006
 
-x-node-service: &node-service      # settings shared by the 6 back-end services
+x-node-service: &node-service      # settings shared by the 5 back-end services
   restart: unless-stopped
   init: true
   networks: [ft-net]
@@ -41,6 +40,8 @@ networks:
 # Volumes: data that survives restarts
 # ------------------------------------------------------------------
 volumes:
+  caddy_data:
+  caddy_config:
   postgres_data:
   redis_data:
   rabbitmq_data:
@@ -51,23 +52,24 @@ volumes:
   competition-service_node_modules:
   match-service_node_modules:
   stats-service_node_modules:
-  chat-service_node_modules:
 
 services:
   # ===============================================================
   #  THE FRONT DOOR
   # ===============================================================
-  nginx:
-    image: nginx:1.27-alpine
+  caddy:
+    image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-443}     # used to build the HTTP -> HTTPS redirect address
     volumes:
-      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./infra/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
-      - ./infra/nginx/certs:/etc/nginx/certs:ro
-      - ./tests-ui:/usr/share/nginx/test:ro
+      - ./infra/caddy:/etc/caddy:ro       # Caddyfile + certs/ (a folder mount survives git checkouts)
+      - ./tests-ui:/srv/test:ro
+      - caddy_data:/data                 # Caddy's local CA and HTTPS certificates: keep it
+      - caddy_config:/config
     networks: [ft-net]
     logging: *logging
     healthcheck:
@@ -77,10 +79,10 @@ services:
       retries: 5
 
   # ===============================================================
-  #  FRONT-END (React dev server, or a placeholder page)
+  #  FRONT-END (React + Vite dev server)
   # ===============================================================
   frontend:
-    build: ./infra/frontend
+    build: ./infra/node-service
     restart: unless-stopped
     volumes:
       - ./frontend:/app                            # your code (shared with the container)
@@ -92,7 +94,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 180s       # first npm install + Angular compile can be slow
+      start_period: 180s       # first npm install + Vite start can be slow
 
   # ===============================================================
   #  BACK-END SERVICES (Express.js), one container each
@@ -115,6 +117,14 @@ services:
       JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
       JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      PUBLIC_URL: ${PUBLIC_URL:-https://localhost:8443}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }
@@ -197,23 +207,6 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
-  chat-service:
-    <<: *node-service
-    build: ./infra/node-service
-    volumes: ["./services/chat-service:/app", "chat-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
-    environment:
-      <<: *service-urls
-      NODE_ENV: development
-      SERVICE_NAME: chat-service
-      PORT: "3006"
-      ROUTE_PREFIX: /api/chat
-      DATABASE_URL: postgresql://chat_svc:${CHAT_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
-      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
 
   # ===============================================================
   #  DATA & MESSAGING
@@ -230,7 +223,6 @@ services:
       COMPETITION_DB_PASSWORD: ${COMPETITION_DB_PASSWORD}
       MATCHES_DB_PASSWORD: ${MATCHES_DB_PASSWORD}
       STATS_DB_PASSWORD: ${STATS_DB_PASSWORD}
-      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD}
       EXPORTER_DB_PASSWORD: ${EXPORTER_DB_PASSWORD}
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD}
     volumes:

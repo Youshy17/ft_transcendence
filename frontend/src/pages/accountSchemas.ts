@@ -6,14 +6,30 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password.'),
 });
 
+// auth-service limit, in bytes: accents and emojis count for more than one
+const newPassword = z.string().min(8, 'Use at least 8 characters.')
+  .refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a shorter password (72 characters at most).');
+
 export const registrationSchema = z.object({
   email: z.string().trim().regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
-  password: z.string().min(8, 'Use at least 8 characters.'),
+  password: newPassword,
   confirmPassword: z.string().min(1, 'Confirm your password.'),
 }).refine(({ password, confirmPassword }) => password === confirmPassword, {
   path: ['confirmPassword'],
   message: 'Passwords do not match.',
 }).transform(({ email, password }) => ({ email, password }));
+
+// Settings. An account made with Google has no current password the first time.
+export const passwordSchema = (hasPassword: boolean) => z.object({
+  currentPassword: hasPassword ? z.string().min(1, 'Enter your current password.') : z.string(),
+  newPassword,
+  confirmPassword: z.string().min(1, 'Confirm your new password.'),
+}).refine((values) => values.newPassword === values.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' });
+
+// The code sent by email. Spaces from a copy and paste are ignored.
+export const twoFactorSchema = z.object({
+  code: z.string().transform((value) => value.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.')),
+});
 
 const profileFields = z.object({
   firstName: z.string().trim().min(1, 'Enter your first name.').max(100, 'Use 100 characters or fewer.'),

@@ -4,6 +4,7 @@ const { DataTypes, UniqueConstraintError } = require('sequelize');
 const { DEFAULT_ROLE, validRoles } = require('./roles');
 const { sequelize } = require('./db');
 const { AppError } = require('./errors');
+const refreshTokens = require('./refreshTokens');
 
 // An ORM model describes the table once. Sequelize uses this description to
 // generate SQL for create/find/update operations and validates values in JS.
@@ -28,7 +29,7 @@ const User = sequelize.define('User', {
     type: DataTypes.ARRAY(DataTypes.TEXT),
     allowNull: false,
     defaultValue: DEFAULT_ROLE,
-    // admin | manager | player. Every account starts as a player.
+    // admin | player | organizer. Every account starts as a player.
     validate: {
       valid(value) {
         if (!validRoles(value)) throw new Error('Invalid roles');
@@ -47,18 +48,11 @@ const User = sequelize.define('User', {
     defaultValue: false,
     field: 'two_factor_enabled',
   },
-  disabledAt: { type: DataTypes.DATE, 
-    allowNull: true, 
-    field: 'disabled_at',
- },
-  lastLoginAt: { type: DataTypes.DATE, 
-    allowNull: true, 
-    field: 'last_login_at' ,
-},
-  updatedAt: { type: DataTypes.DATE,
-     allowNull: false, 
-     defaultValue: DataTypes.NOW, 
-     field: 'updated_at' },
+  rolesEventAt: { type: DataTypes.DATE, allowNull: true, field: 'roles_event_at' },
+  lifecycleEventAt: { type: DataTypes.DATE, allowNull: true, field: 'lifecycle_event_at' },
+  disabledAt: { type: DataTypes.DATE, allowNull: true, field: 'disabled_at' },
+  lastLoginAt: { type: DataTypes.DATE, allowNull: true, field: 'last_login_at' },
+  updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: 'updated_at' },
   createdAt: {
     type: DataTypes.DATE,
     allowNull: false,
@@ -114,34 +108,53 @@ async function createUser({ email, passwordHash }) {
   }
 }
 
-async function setRole(id, role, actorId) {
-  if (id === actorId && !role.includes('admin')) {
-    throw new AppError(409, 'cannot_remove_own_admin', 'Cannot remove your own admin role.');
-  }
+// All global role updates now originate in user-service, not an auth HTTP route.
+async function applyUserEvent(key, event) {
   return sequelize.transaction(async (transaction) => {
-    const users = await User.findAll({
-      where: { id: [...new Set([id, actorId])] },
-      order: [['id', 'ASC']],
+    // A unique event id and the account update are committed together.
+    const [, created] = await ProcessedEvent.findOrCreate({
+      where: { eventId: event.eventId },
       transaction,
-      lock: transaction.LOCK.UPDATE,
     });
-    const actor = users.find((user) => user.id === actorId);
-    if (!actor || actor.disabledAt || !actor.role.includes('admin')) {
-      throw new AppError(403, 'forbidden', 'Admin permission required.');
+    if (!created) return 'duplicate';
+
+    // Self-deletion removes only the profile; the auth account remains usable.
+    if (key === 'user.user_deleted' && event.deletedById === event.userId) {
+      return 'ignored_self_deletion';
     }
-    const user = users.find((user) => user.id === id);
-    if (!user) return null;
-    user.role = role;
-    await user.save({ transaction });
-    return user;
+
+    const user = await User.findByPk(event.userId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!user) throw new AppError(400, 'unknown_event_user', 'Event user does not exist.');
+
+    const occurredAt = new Date(event.occurredAt);
+    if (key === 'user.roles_changed') {
+      // A delayed older event must not undo a more recent role change.
+      if (user.rolesEventAt && occurredAt < user.rolesEventAt) return 'stale';
+      await user.update({ role: event.roles, rolesEventAt: occurredAt }, { transaction });
+    } else if (key === 'user.user_deleted' || key === 'user.user_restored') {
+      if (user.lifecycleEventAt && occurredAt < user.lifecycleEventAt) return 'stale';
+      if (key === 'user.user_deleted') {
+        await user.update({ disabledAt: occurredAt, lifecycleEventAt: occurredAt }, { transaction });
+        // A Redis failure rolls the SQL transaction back; RabbitMQ retries the event.
+        await refreshTokens.revokeAllSessions(user.id);
+      } else {
+        await user.update({ disabledAt: null, lifecycleEventAt: occurredAt }, { transaction });
+      }
+    } else {
+      throw new AppError(400, 'unknown_event_type', 'Unsupported user event.');
+    }
+
+    return 'applied';
   });
 }
 
 async function withAccount(id, operation) {
   return sequelize.transaction(async (transaction) => {
     const user = await User.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
-    if (!user) throw new AppError(404, 'user_not_found', 'Account not found.');
-    if (user.disabledAt) throw new AppError(403, 'account_disabled', 'Account is disabled.');
+    if (!user) 
+      throw new AppError(404, 'user_not_found', 'Account not found.');
+    if (user.disabledAt)
+      throw new AppError(403, 'account_disabled', 'Account is disabled.');
     return operation(user, transaction);
   });
 }
@@ -189,7 +202,7 @@ module.exports = {
   findById,
   findByIds,
   normalizeEmail,
-  setRole,
+  applyUserEvent,
   User,
   ProcessedEvent,
   withAccount,

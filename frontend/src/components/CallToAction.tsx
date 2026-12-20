@@ -14,7 +14,9 @@ export function CallToAction({ join, organize, onUnavailable }: CallToActionProp
         </HomeAction>
         <p className="call-to-action-note">
           Want to run your own tournament?{' '}
-          <HomeAction action={organize} onUnavailable={onUnavailable} className="call-to-action-link">Talk to an administrator</HomeAction>
+          <HomeAction action={organize} onUnavailable={onUnavailable} className="call-to-action-link">
+            {'href' in organize ? 'Create one' : 'Become an organizer'}
+          </HomeAction>
         </p>
       </div>
     </section>

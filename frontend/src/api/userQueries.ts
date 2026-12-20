@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { GlobalRole } from '../auth';
 import { useSession } from '../session/sessionContext';
 import { profileKey } from './accountQueries';
 import type { ProfileResult } from './accountQueries';
@@ -126,7 +127,7 @@ export function usePublicUsers(ids: readonly string[]) {
       queryKey: [...usersKey(accountId), 'public', chunk.join(',')],
       enabled: accountId !== null,
       staleTime: 5 * 60_000,
-      // nginx forwards /api/users/ (with the slash) to user-service; /api/users alone is not routed.
+      // Caddy forwards /api/users/ (with the slash) to user-service; /api/users alone only gets a redirect.
       queryFn: async ({ signal }: { signal: AbortSignal }) => dataOf(await request<Paginated<PublicUser>>(
         `/api/users/${queryString({ ids: chunk.join(','), limit: MAX_IDS })}`,
         { signal },
@@ -228,7 +229,7 @@ export function useFriendAction() {
 export type UserListStatus = 'active' | 'deleted';
 export type AdminUserFilters = { search?: string; status: UserListStatus; page: number };
 // auth-service's view of an account
-export type AuthAccount = { id: string; email: string; role: 'admin' | 'player' | 'organizer'; createdAt: string };
+export type AuthAccount = { id: string; email: string; roles: GlobalRole[]; createdAt: string };
 
 export function useAdminUsers(filters: AdminUserFilters) {
   const { request } = useSession();
@@ -244,7 +245,7 @@ export function useAdminUsers(filters: AdminUserFilters) {
   });
 }
 
-// email and role of the listed accounts (auth-service, admins only)
+// email and roles of the listed accounts (auth-service, admins only)
 export function useAuthAccounts(ids: readonly string[]) {
   const { request } = useSession();
   const accountId = useAccountId();
@@ -261,7 +262,8 @@ export function useAuthAccounts(ids: readonly string[]) {
 
 export type AdminUserAction =
   | { kind: 'disable' | 'restore'; userId: string }
-  | { kind: 'role'; userId: string; role: AuthAccount['role'] };
+  // the full new list, which replaces the saved one
+  | { kind: 'roles'; userId: string; roles: GlobalRole[] };
 
 export function useAdminUserAction() {
   const { request } = useSession();
@@ -274,10 +276,17 @@ export function useAdminUserAction() {
           return request(`/api/users/${action.userId}`, { method: 'DELETE' });
         case 'restore':
           return request(`/api/users/${action.userId}/restore`, { method: 'PATCH' });
-        case 'role':
-          return request<unknown, { role: AuthAccount['role'] }>(`/api/auth/users/${action.userId}/role`, { method: 'POST', body: { role: action.role } });
+        case 'roles':
+          return request<unknown, { roles: GlobalRole[] }>(`/api/users/${action.userId}/roles`, { method: 'PATCH', body: { roles: action.roles } });
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...usersKey(accountId), 'admin'] }),
+    onSuccess: (_answer, action) => {
+      if (action.kind !== 'roles') return queryClient.invalidateQueries({ queryKey: [...usersKey(accountId), 'admin'] });
+      // auth-service copies the roles a moment later: show the saved ones instead of reading its old copy.
+      queryClient.setQueriesData<Map<string, AuthAccount>>({ queryKey: [...usersKey(accountId), 'admin', 'accounts'] }, (accounts) => {
+        const account = accounts?.get(action.userId);
+        return accounts && account ? new Map(accounts).set(account.id, { ...account, roles: action.roles }) : accounts;
+      });
+    },
   });
 }

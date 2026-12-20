@@ -204,6 +204,29 @@
   text-underline-offset: 3px;
 }
 
+.account-field .account-code { font-size: 1.375rem; font-weight: 600; letter-spacing: 0.3em; }
+.account-link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.account-link-button:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+.account-restart { margin-top: 18px; }
+
+.account-google { display: grid; gap: 14px; margin-top: 18px; }
+.account-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.8125rem; }
+.account-divider::before, .account-divider::after { content: ''; flex: 1; height: 1px; background: var(--account-field-border); }
+.account-google-button { width: 100%; min-height: 46px; gap: 10px; border-color: var(--account-field-border); background: var(--white); color: var(--ink); }
+.account-google-button:hover { background: #f4f7ef; }
+.account-google-button:disabled { opacity: 0.65; cursor: wait; }
+
 .account-onboarding { flex: 1; padding: 42px var(--gutter); background: var(--sage); }
 
 .account-profile-card {

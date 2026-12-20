@@ -11,6 +11,7 @@ import { SiteLayout } from './components/SiteLayout';
 import { HomePage } from './pages/HomePage';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const TwoFactorPage = lazy(() => import('./pages/TwoFactorPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ProfileOnboardingPage = lazy(() => import('./pages/ProfileOnboardingPage'));
 const WorkspaceLayout = lazy(() => import('./pages/workspace/WorkspaceLayout'));
@@ -46,7 +47,10 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
       <Route element={<AccountLayout />}>
         <Route element={<GuestAccountRoutes auth={auth} accountPath={destinations.account} />}>
           <Route path={destinations.login} element={<LoginPage />} />
+          <Route path="/login/2fa" element={<TwoFactorPage />} />
           <Route path={destinations.signUp} element={<RegisterPage />} />
+          {/* Google log-ins come back here with the refresh cookie set: restoring the session signs them in */}
+          <Route path="/auth/callback" element={<Navigate to="/login?error=oauth_failed" replace />} />
         </Route>
         <Route element={<RequireAccess auth={auth} signInPath={destinations.login} />}>
           <Route element={<RequireProfile expect="missing" redirectTo={destinations.account} />}>

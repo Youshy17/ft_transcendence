@@ -1,25 +1,82 @@
 'use strict';
-const { ApiError } = require('../lib/errors');
-const jwt = require('../lib/jwt');
-function createAuth(verify = jwt.verifyAccessToken) {
-  function authenticate(required) {
-    return (req, _res, next) => {
-      const header = req.get('authorization');
-      if (header === undefined) return required ? next(new ApiError(401, 'missing_token', 'Access token required.')) : next();
-      const parts = header.trim().split(/\s+/);
-      if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') return next(new ApiError(401, 'invalid_token', 'Invalid access token.'));
-      try { req.auth = { payload: verify(parts[1]) }; }
-      catch (_error) { return next(new ApiError(401, 'invalid_token', 'Invalid or expired access token.')); }
-      return next();
-    };
-  }
-  function requireRole(...roles) {
-    return (req, _res, next) => {
-      if (!req.auth) return next(new ApiError(401, 'missing_token', 'Access token required.'));
-      if (!roles.some(role => req.auth.payload.roles.includes(role))) return next(new ApiError(403, 'forbidden', 'Insufficient permissions.'));
-      return next();
-    };
-  }
-  return { requireAuth: authenticate(true), optionalAuth: authenticate(false), requireRole };
+const { AppError } = require('../lib/errors');
+const { verifyAccessToken } = require('../lib/jwt');
+const competition = require('../lib/competition');
+
+function getBearerToken(req) {
+  const header = req.get('authorization');
+  if (!header) return null;
+
+  const parts = header.trim().split(/\s+/);
+  if (parts.length !== 2) return null;
+  if (parts[0].toLowerCase() !== 'bearer') return null;
+
+  return parts[1];
 }
-module.exports = { createAuth, ...createAuth() };
+
+// Reads and verifies the token. Puts { payload } on req.auth. Throws 401 on a bad token.
+function readToken(req) {
+  const token = getBearerToken(req);
+  if (!token) throw new AppError(401, 'invalid_token', 'Invalid access token.');
+  try {
+    return { payload: verifyAccessToken(token) };
+  } catch (_error) {
+    throw new AppError(401, 'invalid_token', 'Invalid or expired access token.');
+  }
+}
+
+// Writes: a token is required.
+function requireAuth(req, _res, next) {
+  if (req.get('authorization') === undefined) {
+    return next(new AppError(401, 'missing_token', 'Access token required.'));
+  }
+  try {
+    req.auth = readToken(req);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// Reads: guests are fine, but a token that IS sent must be valid.
+function optionalAuth(req, _res, next) {
+  if (req.get('authorization') === undefined) return next();
+  try {
+    req.auth = readToken(req);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+function requireRole(...allowedRoles) {
+  return (req, _res, next) => {
+    if (!req.auth) return next(new AppError(401, 'missing_token', 'Access token required.'));
+    const roles = req.auth.payload.roles;
+    if (!allowedRoles.some((role) => roles.includes(role))) {
+      return next(new AppError(403, 'forbidden', 'Insufficient permissions.'));
+    }
+    return next();
+  };
+}
+
+// Per-tournament permission: admin always; otherwise competition-service must say the user
+// moderates this tournament. Call it AFTER loading the match (we need match.tournamentId).
+// Throws 403 if not allowed, 503 if competition-service can't answer (fail closed).
+async function assertCanOrganize(payload, tournamentId) {
+  if (payload.roles.includes('admin')) return;
+  const allowed = await competition.isModerator(tournamentId, payload.sub);
+  if (!allowed) throw new AppError(403, 'forbidden', 'Only an admin or a moderator of this tournament can do this.');
+}
+
+// Same check, but never throws: used for the canOrganize flag in GET /:id.
+async function canOrganize(payload, tournamentId) {
+  try {
+    await assertCanOrganize(payload, tournamentId);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+module.exports = { getBearerToken, requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize };

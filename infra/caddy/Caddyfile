@@ -1,0 +1,109 @@
+# Caddy: the only entrance to the website. HTTPS, routes to the services, test pages.
+# Docs: https://caddyserver.com/docs/caddyfile
+{
+	auto_https disable_redirects # we redirect HTTP ourselves (the public port is 8443, not 443)
+	default_sni localhost # clients that send no hostname get the localhost certificate
+	skip_install_trust # don't install Caddy's CA inside the container (make ca-cert exports it)
+	admin off # nobody needs Caddy's admin API
+	servers {
+		protocols h1 h2 # Docker publishes TCP only, so no HTTP/3
+	}
+	# Before making a certificate for a new hostname, Caddy asks this URL.
+	# /healthz always says yes: fine for a local CA.
+	on_demand_tls {
+		ask http://127.0.0.1:80/healthz
+	}
+}
+
+# JSON access logs on stdout -> Filebeat -> Logstash -> Elasticsearch.
+# Caddy already hides cookies and Authorization; we also hide Google login codes.
+(access_log) {
+	log_skip /healthz
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete code
+					delete state
+				}
+			}
+		}
+	}
+}
+
+# ---------- HTTP: only /healthz, everything else goes to HTTPS ----------
+http://:80 {
+	import access_log
+	header -Server
+	handle /healthz {
+		respond "ok"
+	}
+	handle {
+		redir https://{host}:{$HTTPS_PORT:443}{uri} permanent
+	}
+}
+
+# ---------- HTTPS: certificates come from Caddy's own local CA ----------
+https:// {
+	import access_log
+	tls internal {
+		on_demand # any hostname gets a certificate on first visit
+		protocols tls1.2 tls1.3
+	}
+	request_body {
+		max_size 5MB # max upload (avatars)
+	}
+	header {
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-Via
+	}
+
+	handle /healthz {
+		respond "ok"
+	}
+
+	# /api/users -> /api/users/ (same for every service prefix)
+	@no_slash path_regexp ^/(api/(auth|users|competitions|matches|stats)|ws/matches)$
+	redir @no_slash {path}/{?query} permanent
+
+	# API and WebSockets: the path is forwarded unchanged
+	handle /api/auth/* {
+		reverse_proxy auth-service:3001
+	}
+	handle /api/users/* {
+		reverse_proxy user-service:3002
+	}
+	handle /api/competitions/* {
+		reverse_proxy competition-service:3003
+	}
+	handle /api/matches/* {
+		reverse_proxy match-service:3004
+	}
+	handle /api/stats/* {
+		reverse_proxy stats-service:3005
+	}
+	handle /ws/matches/* {
+		reverse_proxy match-service:3004
+	}
+	handle /api/* {
+		header Content-Type application/json
+		respond `{"error":"unknown_api_route"}` 404
+	}
+
+	# Plain HTML test pages
+	redir /test /test/ permanent
+	handle_path /test/* {
+		root * /srv/test
+		header Cache-Control "no-store"
+		file_server
+	}
+
+	# Everything else: the React front-end
+	handle {
+		reverse_proxy frontend:4200
+	}
+}

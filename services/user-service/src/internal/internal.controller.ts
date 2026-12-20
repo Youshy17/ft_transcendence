@@ -5,7 +5,7 @@ import { PlayersService } from '../players/players.service.js'
 
 /**
  * Service-to-service routes. NO JWT: they are excluded from the /api/users
- * prefix (see main.ts), and nginx only forwards /api/..., so only containers
+ * prefix (see main.ts), and Caddy only forwards /api/..., so only containers
  * on the Docker network can reach them.
  */
 @Controller('internal')

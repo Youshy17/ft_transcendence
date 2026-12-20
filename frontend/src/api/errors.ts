@@ -11,6 +11,18 @@ export function apiErrorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+// auth-service adds { details: { ... } }, such as retryAfter or attemptsLeft.
+export function apiErrorDetail(error: unknown, name: string): unknown {
+  const details = detailsOf(error)?.details;
+  return details && typeof details === 'object' ? (details as Record<string, unknown>)[name] : undefined;
+}
+
+// HTTP 429: how many seconds to wait.
+export function retryAfter(error: unknown): number | undefined {
+  const seconds = Number(apiErrorDetail(error, 'retryAfter'));
+  return apiStatus(error) === 429 && seconds > 0 ? Math.ceil(seconds) : undefined;
+}
+
 // NestJS answers { message: string | string[] } (user-service validation sends a list).
 export function apiErrorMessages(error: unknown): string[] {
   const message = detailsOf(error)?.message;

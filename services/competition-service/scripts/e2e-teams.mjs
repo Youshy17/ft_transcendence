@@ -1,5 +1,5 @@
 // End-to-end checks for tournaments + tournament teams + invites/join requests + admin review.
-// Goes through nginx; the stack must be running. Creates fresh users/tournaments on every run.
+// Goes through Caddy; the stack must be running. Creates fresh users/tournaments on every run.
 // Run from anywhere: node services/competition-service/scripts/e2e-teams.mjs
 import { randomUUID } from 'node:crypto';
 import { api, C, check, docker, finish, inDays, internal, show, tag, token } from './e2e-lib.mjs';

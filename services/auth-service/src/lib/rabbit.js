@@ -2,52 +2,93 @@
 const amqp = require('amqplib');
 
 const enabled = Boolean(process.env.RABBITMQ_URL);
-const EXCHANGE = 'ft.events'; // one topic exchange for the whole platform
+const EXCHANGE = 'ft.events';
 let connection = null;
 let channel = null;
+let consumer = null;
 let closing = false;
+let loop = null;
 let markReady;
-const ready = new Promise((resolve) => { markReady = resolve; }); // `await rabbit.ready` in consumers
+const ready = new Promise(resolve => { markReady = resolve; });
 
-async function connect() {
-  if (!enabled) return;
-  for (;;) {
-    try {
-      connection = await amqp.connect(process.env.RABBITMQ_URL);
-      connection.on('error', () => {});
-      connection.on('close', () => {
-        connection = null;
+function connect(registerConsumer) {
+  if (!enabled || closing) return Promise.resolve();
+  if (loop) return loop;
+  loop = (async () => {
+    while (!closing) {
+      let conn;
+      try {
+        conn = await amqp.connect(process.env.RABBITMQ_URL, { timeout: 5000 });
+        connection = conn;
+        conn.on('error', error => console.error('RabbitMQ connection error:', error.code || error.name));
+        const disconnected = new Promise(resolve => conn.once('close', resolve));
+        if (closing) break;
+
+        let channelClosed = false;
+        function watchChannel(ch) {
+          ch.on('error', error => console.error('RabbitMQ channel error:', error.code || error.name));
+          ch.once('close', () => {
+            channelClosed = true;
+            channel = null;
+            consumer = null;
+            if (!closing) void conn.close().catch(() => {});
+          });
+          return ch;
+        }
+
+        const pub = watchChannel(await conn.createConfirmChannel());
+        const sub = watchChannel(await conn.createChannel());
+        await pub.assertExchange(EXCHANGE, 'topic', { durable: true });
+        if (registerConsumer) await registerConsumer(sub);
+        if (closing) break;
+        if (channelClosed) throw new Error('RabbitMQ channel closed during setup');
+        channel = pub;
+        consumer = sub;
+        markReady();
+        console.log('RabbitMQ connected');
+        await disconnected;
+      } catch (error) {
+        console.error('RabbitMQ setup failed:', error.code || error.name);
+      } finally {
         channel = null;
-        if (!closing) setTimeout(connect, 3000);
-      });
-      channel = await connection.createChannel();
-      await channel.assertExchange(EXCHANGE, 'topic', { durable: true });
-      markReady();
-      return;
-    } catch (_err) {
-      await new Promise((r) => setTimeout(r, 3000)); // broker not ready yet -> retry
+        consumer = null;
+        connection = null;
+        if (conn) await conn.close().catch(() => {});
+      }
+      if (!closing) await new Promise(resolve => setTimeout(resolve, 3000));
     }
-  }
+  })();
+  return loop;
 }
 
 async function check() {
   if (!enabled) return 'disabled';
-  return connection && channel ? 'up' : 'down';
+  return connection && channel && consumer ? 'up' : 'down';
 }
 
-// publish('match.goal_scored', { matchId: 1, ... })
-function publish(routingKey, payload) {
-  if (!channel) throw new Error('RabbitMQ channel not ready');
-  return channel.publish(EXCHANGE, routingKey, Buffer.from(JSON.stringify(payload)), {
-    persistent: true,
-    contentType: 'application/json',
-  });
+// A publisher confirm indicates broker acceptance, not consumer processing.
+async function publish(routingKey, payload) {
+  const ch = channel;
+  if (!ch) throw new Error('RabbitMQ publisher not ready');
+  let timer;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('RabbitMQ confirm timeout')), 3000);
+      ch.publish(EXCHANGE, routingKey, Buffer.from(JSON.stringify(payload)), {
+        persistent: true,
+        contentType: 'application/json',
+        messageId: payload.eventId,
+      }, error => error ? reject(error) : resolve());
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function close() {
   closing = true;
-  try { if (channel) await channel.close(); } catch (_e) { /* ignore */ }
-  try { if (connection) await connection.close(); } catch (_e) { /* ignore */ }
+  const conn = connection;
+  if (conn) await conn.close().catch(() => {});
 }
 
 module.exports = { enabled, EXCHANGE, ready, connect, check, publish, close, getChannel: () => channel };

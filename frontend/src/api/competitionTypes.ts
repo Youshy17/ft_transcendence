@@ -36,7 +36,6 @@ export type Tournament = {
   createdById: string;
   createdAt: string;
   updatedAt: string;
-  // GET /tournaments/:id with a token: what the caller may do (organizer or admin / + moderators)
 };
 
 export type TournamentListItem = Tournament;

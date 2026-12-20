@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { AccountInput } from '../components/account/AccountField';
 import { AccountForm } from '../components/account/AccountForm';
 import { AuthSplit } from '../components/account/AuthSplit';
+import { GoogleButton } from '../components/account/GoogleButton';
 import { apiErrorCode, apiStatus, describeApiError } from '../api/errors';
 import { useSession } from '../session/sessionContext';
 import { registrationSchema } from './accountSchemas';
@@ -62,6 +63,7 @@ export default function RegisterPage() {
           placeholder="Repeat your password" autoComplete="new-password" error={errors.confirmPassword?.message}
         />
       </AccountForm>
+      <GoogleButton />
       <p className="account-alternate">Already have an account? <Link to="/login" state={location.state}>Log in</Link></p>
     </AuthSplit>
   );

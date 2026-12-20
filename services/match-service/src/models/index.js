@@ -5,6 +5,7 @@ const Match = require('./match');
 const Lineup = require('./lineup');
 const MatchEvent = require('./match-event');
 const ProcessedEvent = require('./processed-event');
+const OutboxMessage = require('./outbox-message');
 
 // One match contains many lineup entries.
 Match.hasMany(Lineup, {
@@ -36,4 +37,5 @@ module.exports = {
   Lineup,
   MatchEvent,
   ProcessedEvent,
+  OutboxMessage,
 };

@@ -1,7 +1,7 @@
 import type { Viewer } from './homeNavigation';
 
-// The account roles auth-service puts in the access token (`roles` claim). Every account is a player;
-// an admin gives 'organizer', but competition-service does not use it yet: only admins run tournaments.
+// The account roles in the access token (`roles` claim). user-service owns them and an admin changes them;
+// auth-service copies them into the next token. An organizer runs the tournaments they created, an admin all of them.
 export type GlobalRole = 'admin' | 'player' | 'organizer';
 
 // Read from the access token for display only. Every service verifies the token itself.
@@ -20,6 +20,6 @@ export function viewerFor(auth: AuthState): Viewer {
   return {
     kind: admin ? 'admin' : 'registered',
     displayName: auth.displayName?.trim() || 'Account',
-    canOrganize: admin,
+    canOrganize: admin || auth.identity.roles.includes('organizer'),
   };
 }

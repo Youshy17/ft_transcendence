@@ -4,7 +4,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import type { AuthState } from '../../auth';
 import { PageStatus } from '../PageStatus';
 import { PitchLogo } from '../PitchLogo';
-import { returnPath } from '../returnPath';
+import { signInReturnPath } from '../returnPath';
 import './account.css';
 
 export function AccountLayout() {
@@ -41,6 +41,11 @@ export function GuestAccountRoutes({ auth, accountPath }: { auth: AuthState; acc
   if (auth.status === 'loading') {
     return <PageStatus title="Checking access" message="Checking your account status…" loading />;
   }
-  if (auth.status === 'authenticated') return <Navigate to={returnPath(location.state) ?? accountPath} replace />;
+  if (auth.status === 'authenticated') {
+    // Linking Google from Settings failed: auth-service always sends errors to the log-in page.
+    const googleError = location.pathname === '/login' && new URLSearchParams(location.search).get('error');
+    if (googleError) return <Navigate to={`/account/settings?${new URLSearchParams({ googleError })}`} replace />;
+    return <Navigate to={signInReturnPath(location) ?? accountPath} replace />;
+  }
   return <Outlet />;
 }

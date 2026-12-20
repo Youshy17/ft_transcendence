@@ -81,7 +81,7 @@ console.log('\n# documentation');
 r = await api('GET', `${C}/public/docs`);
 check('the page opens without a key', r.status === 200 && String(r.body).includes('swagger-ui'));
 r = await api('GET', `${C}/public/docs/swagger-ui-bundle.js`);
-check('its script loads through nginx', r.status === 200 && String(r.body).length > 100000);
+check('its script loads through Caddy', r.status === 200 && String(r.body).length > 100000);
 r = await api('GET', `${C}/public/docs-json`);
 const doc = r.body;
 const ops = Object.entries(doc.paths ?? {}).flatMap(([p, o]) => Object.keys(o).map((m) => `${m} ${p}`));

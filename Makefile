@@ -1,90 +1,71 @@
-.RECIPEPREFIX := >
+# ft_transcendence - every command the team needs. Run "make" to list them.
 .DEFAULT_GOAL := help
 
-BASE_FILE  := -f docker-compose.yml
-EXTRA      := $(foreach f,$(sort $(wildcard docker-compose.*.yml)),-f $(f))
-DC         := docker compose $(BASE_FILE)
-DC_ALL     := docker compose $(BASE_FILE) $(EXTRA)
+CORE := docker compose -f docker-compose.yml
+ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+                       -f docker-compose.logging.yml -f docker-compose.ops.yml
 
-.PHONY: help init up up-all down restart build ps logs test psql redis-cli reset fclean
+.PHONY: help init up up-all down ps logs restart build reset fclean \
+        psql redis-cli ca-cert backup-now backup-test restore urls
 
 help: ## Show this help
-> @echo "ft_transcendence - available commands:"
-> @grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
+	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
 
-init: ## First-time setup: .env, HTTPS certificate, JWT keys, service folders
-> @./scripts/gen-env.sh
-> @./scripts/gen-certs.sh
-> @./scripts/gen-keys.sh
-> @./scripts/detect-docker.sh || echo "(Docker not reachable now: run  bash scripts/detect-docker.sh  later)"
-> @./scripts/init-services.sh
+init: ## First-time setup: .env with random passwords, JWT keys
+	@./scripts/gen-env.sh
+	@./scripts/gen-keys.sh
 
-up: ## Build and start the 11 core containers
-> $(DC) up -d --build --wait --wait-timeout 600
+up: ## Start the 10 core containers (website, services, database...)
+	$(CORE) up -d --build --wait --wait-timeout 600
 
-up-all: ## Start core + every docker-compose.<name>.yml you added (monitoring...)
-> $(DC_ALL) up -d --build --wait --wait-timeout 600
+up-all: ## Start core + monitoring + logging + status page and backups
+	$(ALL) up -d --build --wait --wait-timeout 600
 
-down: ## Stop everything (your database data is kept)
-> $(DC_ALL) down --remove-orphans
-
-restart: ## Restart one service:  make restart s=auth-service
-> $(DC_ALL) restart $(s)
-
-build: ## Rebuild an image (after changing package.json):  make build s=auth-service
-> $(DC_ALL) build $(s)
+down: ## Stop everything (data is kept)
+	$(ALL) down --remove-orphans
 
 ps: ## Show containers and their health
-> $(DC_ALL) ps
+	$(ALL) ps
 
 logs: ## Follow logs:  make logs s=auth-service   (without s= : all)
-> $(DC_ALL) logs -f --tail=100 $(s)
+	$(ALL) logs -f --tail=100 $(s)
 
-test: ## Run the automatic checks (stack must be running)
-> ./scripts/smoke-test.sh
+restart: ## Restart one container:  make restart s=auth-service
+	$(ALL) restart $(s)
 
-psql: ## Open a SQL shell in the database (as superuser)
-> $(DC) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+build: ## Rebuild an image:  make build s=auth-service
+	$(ALL) build $(s)
 
-redis-cli: ## Open a Redis shell (already logged in)
-> $(DC) exec redis redis-cli
-
-reset: ## DELETE ALL DATA and start again
-> $(DC_ALL) down -v --remove-orphans
-> $(MAKE) up
+reset: ## DELETE ALL DATA and start the core again
+	$(ALL) down -v --remove-orphans
+	$(MAKE) up
 
 fclean: ## Stop everything and delete containers, data and built images
-> $(DC_ALL) down -v --remove-orphans --rmi local
+	$(ALL) down -v --remove-orphans --rmi local
 
-# ---------- monitoring, logging, operations ----------
-.PHONY: up-monitoring up-logging up-ops test-infra backup-now backup-test restore urls
+psql: ## Open a SQL shell in the database (as superuser)
+	$(CORE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-up-monitoring: ## Core + monitoring (Prometheus, Grafana, Alertmanager, exporters)
-> $(DC) -f docker-compose.monitoring.yml up -d --build --wait --wait-timeout 300
+redis-cli: ## Open a Redis shell (already logged in)
+	$(CORE) exec redis redis-cli
 
-up-logging: ## Core + logging (Filebeat, Logstash, Elasticsearch, Kibana)
-> $(DC) -f docker-compose.logging.yml up -d --build --wait --wait-timeout 600
+ca-cert: ## Export Caddy's CA to caddy-root-ca.crt (import it once: no more browser warning)
+	$(CORE) cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root-ca.crt
+	@echo "Saved caddy-root-ca.crt. Windows: double-click > Install > Local Machine > Trusted Root Certification Authorities."
 
-up-ops: ## Core + operations (status page, backup cron)
-> $(DC) -f docker-compose.ops.yml up -d --build --wait --wait-timeout 300
+backup-now: ## Make a database backup now (restarting the backup container dumps immediately)
+	$(ALL) restart backup
 
-test-infra: ## Check monitoring, logging and ops (needs: make up-all)
-> bash ./scripts/smoke-test-infra.sh
-
-backup-now: ## Run a database backup right now
-> $(DC_ALL) exec backup-cron /usr/local/bin/backup.sh
-
-backup-test: ## Restore the latest backup into a scratch database and verify it
-> bash ./scripts/backup-test.sh
+backup-test: ## Restore the latest backup into a scratch database and check it
+	./scripts/backup-test.sh
 
 restore: ## DISASTER RECOVERY: make restore f=backups/<file>.sql.gz
-> bash ./scripts/restore-backup.sh $(f)
+	./scripts/restore-backup.sh $(f)
 
 urls: ## Show the address of every web interface
-> @echo "Website         https://localhost:8443"
-> @echo "Status page     http://localhost:8081"
-> @echo "Grafana         http://localhost:3000        (user/password: grep GRAFANA .env)"
-> @echo "Prometheus      http://localhost:9090"
-> @echo "Alertmanager    http://localhost:9093"
-> @echo "Kibana          http://localhost:5601        (user elastic, password: grep ELASTIC_PASSWORD .env)"
-> @echo "RabbitMQ        http://localhost:15672"
+	@echo "Website       https://localhost:8443"
+	@echo "Status page   http://localhost:8081"
+	@echo "Grafana       http://localhost:3000    (login: grep GRAFANA .env)"
+	@echo "Prometheus    http://localhost:9090    (alerts: /alerts)"
+	@echo "Kibana        http://localhost:5601    (user elastic, password: grep ELASTIC_PASSWORD .env)"
+	@echo "RabbitMQ      http://localhost:15672"

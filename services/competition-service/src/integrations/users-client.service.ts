@@ -4,7 +4,7 @@ import { errorBody } from '../common/errors.js';
 const TIMEOUT_MS = 3000;
 
 /**
- * HTTP calls to user-service, inside the Docker network (never through nginx).
+ * HTTP calls to user-service, inside the Docker network (never through Caddy).
  * Any failure (down, timeout, odd answer) becomes 503 dependency_unavailable.
  */
 @Injectable()

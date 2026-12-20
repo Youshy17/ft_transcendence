@@ -21,20 +21,20 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 
 ```bash
 git clone <repo> && cd ft_transcendence
-make init          # creates your private .env (random passwords), the HTTPS certificate and the JWT key pair
+make init          # creates your private .env (random passwords) and the JWT key pair
 make up            # starts everything (first start: several minutes, each service runs npm install once)
-make test          # must end with "0 failed"
+make ps            # every container should say "healthy"
 ```
 
 | URL | What |
 |---|---|
-| https://localhost:8443 | The website (React). Placeholder page until the React project exists |
+| https://localhost:8443 | The website (React) |
 | https://localhost:8443/test/ | Plain HTML test pages for the API (no design) |
 | https://localhost:8443/api/auth/ping | Example API call |
 | http://localhost:15672 | RabbitMQ admin (login in `.env`) |
 | `localhost:5432` | PostgreSQL (DBeaver, psql) |
 
-The browser warns about the certificate the first time: **Advanced → Proceed**.
+The browser warns about the certificate the first time: **Advanced → Proceed**. To remove the warning for good, run `make ca-cert` and import `caddy-root-ca.crt` in your browser as a trusted authority (Chrome: Settings → Privacy and security → Security → Manage certificates → Authorities → Import; Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import). Do it again after `make fclean` or `make reset`, which delete Caddy's authority. Use `https://localhost:8443`, not `127.0.0.1` (the certificate is made for a name, not an IP address).
 
 **Ports:** the defaults are 8080 (HTTP) and 8443 (HTTPS), set in `.env` (`HTTP_PORT`, `HTTPS_PORT`). They work with rootless Docker, which cannot use ports below 1024.
 
@@ -55,25 +55,32 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 | File / folder | What it is |
 |---|---|
 | `.env` | Your private settings and random passwords |
-| `infra/nginx/certs/` | HTTPS certificate (`selfsigned.crt`, `selfsigned.key`) |
+| `caddy_data` volume | HTTPS certificates, made by Caddy's own local authority (`make ca-cert` exports its root) |
 | `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
-**Containers (11):** `nginx`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `chat-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only nginx (and a few admin ports on `127.0.0.1`) are reachable from your computer.
+**Containers (10):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
 ## 2. Daily commands
 
+Run `make` alone to list every command.
+
 | Command | What it does |
 |---|---|
-| `make up` | Start everything (also after a reboot) |
+| `make up` | Start the 10 core containers (also after a reboot) |
+| `make up-all` | Core + monitoring + logging + status page and backups (needs a lot of RAM) |
 | `make down` | Stop everything. **Data is kept** |
 | `make ps` | Containers and their health |
-| `make logs s=match-service` | Follow one service's logs (`make logs` = all) |
-| `make restart s=match-service` | Restart one service |
-| `make psql` | SQL shell (superuser) |
-| `make redis-cli` | Redis shell |
-| `make test` | Check that the platform works |
-| `make build s=<service>` | Rebuild an image (rarely needed: only if `infra/` changes) |
+| `make logs s=match-service` | Follow one container's logs (`make logs` = all) |
+| `make restart s=match-service` | Restart one container |
+| `make psql` / `make redis-cli` | SQL shell (superuser) / Redis shell |
+| `make ca-cert` | Export Caddy's certificate authority (see Quick start) |
+| `make backup-now` / `make backup-test` | Backup the database now / check the latest backup restores |
+| `make restore f=backups/<file>.sql.gz` | ⚠️ Replace the database with a backup |
+| `make urls` | Addresses of Grafana, Prometheus, Kibana, status page... |
+| `make build s=<service>` | Rebuild an image (rarely needed) |
 | `make reset` | ⚠️ Deletes **all data** and starts fresh |
+
+DevOps details (HTTPS, monitoring, logs, backups) are explained in [DEVOPS.md](DEVOPS.md).
 
 ## 3. Who works where
 
@@ -89,7 +96,7 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 
 ### 4.1 Express or Nest: how it works
 
-Every service can be **either**. All six containers run the same startup script, which looks at the service folder:
+Every service can be **either**. All five containers run the same startup script, which looks at the service folder:
 
 | If the folder contains | The container runs | Reload on save |
 |---|---|---|
@@ -131,23 +138,22 @@ Every service owns one **prefix**. All its routes must live under it:
 | competition-service | `/api/competitions` | 3003 | `http://competition-service:3003` |
 | match-service | `/api/matches` | 3004 | `http://match-service:3004` |
 | stats-service | `/api/stats` | 3005 | `http://stats-service:3005` |
-| chat-service | `/api/chat` | 3006 | `http://chat-service:3006` |
 
-nginx forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
+Caddy forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
 
 Whatever the framework, a service must provide:
 
 | Requirement | Why |
 |---|---|
-| Listen on `PORT` (env) on `0.0.0.0` | nginx / Docker |
-| Routes under `ROUTE_PREFIX` (env) | nginx routing |
-| `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, `make test`, test pages |
-| `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | `make test` |
+| Listen on `PORT` (env) on `0.0.0.0` | Caddy / Docker |
+| Routes under `ROUTE_PREFIX` (env) | Caddy routing |
+| `GET /health` and `GET <prefix>/health` → `200` JSON with a `checks` object, `503` if a dependency is down | Docker healthcheck, status page, test pages |
+| `GET <prefix>/ping` → `{"pong":true,"service":"<SERVICE_NAME>"}` | quick manual check |
 | `GET /metrics` (Prometheus format) | monitoring, later |
 | Settings only from environment variables | compose |
 | JSON logs on stdout | log tools, later |
 
-The Express template and the Nest template already do all of this. **Don't delete those parts.** `make test` expects `redis` in the `checks` of auth-service's `/health` and `rabbitmq` in stats-service's.
+The Express template and the Nest template already do all of this. **Don't delete those parts.**
 
 ### 4.3 Writing an endpoint
 
@@ -227,7 +233,7 @@ Then add `TeamsModule` to `imports: [...]` in `src/app.module.ts`.
 |---|---|
 | `SERVICE_NAME`, `PORT`, `ROUTE_PREFIX` | identity |
 | `DATABASE_URL` | Postgres connection **with your own user** |
-| `REDIS_URL` | only auth, match, chat |
+| `REDIS_URL` | only auth, competition, match |
 | `RABBITMQ_URL` | only competition, match, stats |
 | `JWT_ALGORITHM` | `RS256` |
 | `JWT_PUBLIC_KEY_PATH` | file with the public key, in **every** service (verify tokens) |
@@ -253,13 +259,13 @@ Look at the data:
 ```bash
 make psql        # then:  SELECT * FROM competition.teams;     (schema = your service's schema)
 ```
-Schemas: `auth`, `users`, `competition`, `matches`, `stats`, `chat`. GUI: `localhost:5432`, db `transcendence`, user = your role (`matches_svc`…), password in `.env` (e.g. `MATCHES_DB_PASSWORD`).
+Schemas: `auth`, `users`, `competition`, `matches`, `stats`. GUI: `localhost:5432`, db `transcendence`, user = your role (`matches_svc`…), password in `.env` (e.g. `MATCHES_DB_PASSWORD`).
 
 ### 4.6 Redis
 
 Prefix every key with your service name.
 ```js
-// Express (auth, match, chat)
+// Express (auth, match)
 const redis = require('../lib/redis').client;
 await redis.set(`auth:session:${userId}`, token, 'EX', 900);     // expires in 900 s
 ```
@@ -268,7 +274,7 @@ await redis.set(`auth:session:${userId}`, token, 'EX', 900);     // expires in 9
 import Redis from 'ioredis';
 const redis = new Redis(process.env.REDIS_URL);
 ```
-Suggested keys: `auth:session:<userId>`, `presence:<userId>` (60 s expiry), `ws:chat:<roomId>` (pub/sub channel).
+Suggested keys: `auth:session:<userId>`, `presence:<userId>` (60 s expiry), `ws:match:<matchId>` (pub/sub channel).
 
 ### 4.7 RabbitMQ (events)
 
@@ -316,10 +322,10 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 
 ### 4.9 WebSockets
 
-Chat → `/ws/chat/…`, matches → `/ws/matches/…` (the only WebSocket paths nginx forwards). Test with `tests-ui/ws.html`.
+Live matches → `/ws/matches/…` (the only WebSocket path Caddy forwards). Test with `tests-ui/ws.html`.
 
-- Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/chat')`; with Socket.IO use `path: '/ws/chat/socket.io'`.
-- Nest: `@WebSocketGateway({ path: '/ws/chat/' })`.
+- Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/matches')`; with Socket.IO use `path: '/ws/matches/socket.io'`.
+- Nest: `@WebSocketGateway({ path: '/ws/matches/' })`.
 
 ### 4.10 Adding a library (no rebuild needed)
 
@@ -340,7 +346,7 @@ rm -rf services/$s/src services/$s/package.json services/$s/package-lock.json se
 cp -r services/_template-nest/. services/$s/
 make restart s=$s
 make logs s=$s            # should print "NestJS project detected" then the Nest start-up lines
-make test
+make ps                   # the service should become "healthy"
 ```
 
 **Your own project:** put it in `services/<name>/` and check:
@@ -384,16 +390,14 @@ Only auth-service has the private key, so no other service can create a token.
 | What | Host (your computer) | Inside the containers | Who gets it |
 |---|---|---|---|
 | Private key | `infra/keys/jwt_private.pem` | `/run/keys/jwt_private.pem` | **auth-service only** |
-| Public key | `infra/keys/jwt_public.pem` | `/run/keys/jwt_public.pem` | all six services |
+| Public key | `infra/keys/jwt_public.pem` | `/run/keys/jwt_public.pem` | all five services |
 
 - `make init` creates them (`bash scripts/gen-keys.sh` does the same on its own). Existing keys are never overwritten.
 - They are git-ignored. **Never commit, paste or send the private key.** Every machine has its own pair, so a token created on one machine is not valid on another.
 - The container gets the **paths** as environment variables (`JWT_PUBLIC_KEY_PATH`, and `JWT_PRIVATE_KEY_PATH` in auth-service). Read the files at startup.
 - Check what a container has: `docker compose exec auth-service ls /run/keys` (both files) and `docker compose exec user-service ls /run/keys` (public only).
 
-**Token content (agreed convention):** `{ "sub": <userId>, "email": ..., "role": ["admin" | "player" | "organizer"], "roles": [same], "iss": "auth-service", "aud": "transcendence-api", "iat": ..., "exp": ... }`. There are three roles: every account starts as `player`, and an admin can make it `organizer` or `admin`. `role` and `roles` hold the same one-item list: user-service and competition-service read `role`, the frontend reads `roles`. Lifetime: `JWT_EXPIRES_IN` (15 minutes). The browser keeps the session through an HttpOnly `ft_refresh` cookie (7 days, path `/api/auth`): `POST /api/auth/refresh` answers a new `{ accessToken, user }` and replaces the cookie; `POST /api/auth/logout` revokes it. The payload is readable by anyone, so **never put secrets in it**. Permissions that depend on a tournament (moderator of tournament 5) are checked with competition-service, not stored in the token. `organizer` can be given by an admin (`POST /api/auth/users/:userId/role`), but competition-service does not use it yet: only admins create and run tournaments.
-
-> **Known mismatch: `organizer` vs `manager`.** auth-service and the frontend name the middle role `organizer`, but user-service and competition-service still call it `manager` (their `UserRole` enum, and user-service's `users.users_role_enum` column type). They do not recognise `organizer`: when an admin makes someone an organizer, user-service receives `auth.user_role_changed` but stores `player` instead. auth-service itself is correct, and the user's next token carries `organizer`. Fix: rename `manager` to `organizer` in user-service and competition-service, including a migration of the Postgres enum.
+**Token content (agreed convention):** `{ "sub": <userId>, "email": ..., "roles": ["admin" | "player" | "organizer"], "iss": "auth-service", "aud": "transcendence-api", "iat": ..., "exp": ... }`. There are three roles, and an account can have several: every account starts as `player`, and an admin can add `organizer` and `admin`. user-service owns them (`PATCH /api/users/:id/roles`); auth-service copies them from the `user.roles_changed` event into the next token. Lifetime: `JWT_EXPIRES_IN` (15 minutes). The browser keeps the session through an HttpOnly `ft_refresh` cookie (7 days, path `/api/auth`): `POST /api/auth/refresh` answers a new `{ accessToken, user }` and replaces the cookie; `POST /api/auth/logout` revokes it. The payload is readable by anyone, so **never put secrets in it**. Permissions that depend on a tournament (moderator of tournament 5) are checked with competition-service, not stored in the token. An `organizer` creates tournaments and runs the ones they created; an `admin` runs all of them.
 
 **Express** (`npm install jsonwebtoken` in the service). Create `src/lib/jwt.js`:
 ```js
@@ -491,14 +495,14 @@ node -e "console.log(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base
 ```bash
 rm infra/keys/jwt_*.pem
 bash scripts/gen-keys.sh
-docker compose restart auth-service user-service competition-service match-service stats-service chat-service
+docker compose restart auth-service user-service competition-service match-service stats-service
 ```
 
 ---
 
 ## 5. Front end (React + Vite)
 
-nginx sends `/` to the `frontend` container (dev server on port 4200). Until `frontend/` has a project you see a placeholder.
+Caddy sends `/` to the `frontend` container (Vite dev server on port 4200).
 
 ### 5.1 Create the project (once, one person)
 
@@ -600,8 +604,9 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | `Permission denied` running `./scripts/…` | Missing execute bit | `chmod +x scripts/*.sh infra/*/*.sh`, commit it; the Makefile also calls scripts through `bash` |
 | `make: *** missing separator` | Very old `make` (< 3.82) | Update make (macOS: `brew install make`, use `gmake`) |
 | `variable … is not set` | `.env` lacks a line from `.env.example` | Add the line, or delete `.env` and `make init` |
-| nginx unhealthy | Config error | `docker compose logs nginx`; a `"…" directive is duplicate` error means a directive is set twice (e.g. `proxy_read_timeout` in both `proxy.inc` and a `location`) |
-| nginx: `cannot load certificate` | Certificate missing | `bash scripts/gen-certs.sh && docker compose restart nginx` |
+| caddy unhealthy | Caddyfile error | `docker compose logs caddy` shows the file and line; check it with `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` |
+| Browser warns about the certificate | Caddy's local authority is not trusted by your browser | `make ca-cert`, then import `caddy-root-ca.crt` as a trusted authority (or click **Advanced → Proceed**) |
+| caddy: `error mounting ... /etc/caddy` | Container created before a config change | `docker compose up -d --force-recreate caddy` |
 | Roles/schemas missing | DB volume already existed when the init script changed | `make reset` |
 | `password authentication failed` | `.env` passwords changed after the DB was created | `make reset` |
 | Services `unhealthy` right after start | Database still booting, `npm install` running, or Nest compiling | Wait (up to ~90 s), `make ps`, `make logs s=<service>` |
@@ -634,121 +639,7 @@ docker network inspect ft-net                # who is on the network
 
 ## Appendix A — How a service container works (DevOps)
 
-All six services use one shared image definition in `infra/node-service/`. The service folder is shared with the container (`./services/<name>:/app`), its libraries live in a named volume (`<name>_node_modules`), and the JWT keys are mounted read-only.
-
-**`infra/node-service/Dockerfile`**
-```dockerfile
-FROM node:24-alpine
-WORKDIR /app
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-EXPOSE 3000
-ENTRYPOINT ["/entrypoint.sh"]
-```
-The front-end image (`infra/frontend/Dockerfile`) is also based on `node:24-alpine`.
-
-**`infra/node-service/entrypoint.sh`** (`chmod +x`)
-```sh
-#!/bin/sh
-set -e
-cd /app
-
-if [ ! -f package.json ]; then
-  echo "[service] no package.json in this service folder"
-  exit 1
-fi
-
-# node_modules lives in a Docker volume. Install if empty, or if package.json changed.
-if [ ! -f node_modules/.package-lock.json ] || [ package.json -nt node_modules/.package-lock.json ]; then
-  echo "[service] installing dependencies (npm install)..."
-  npm install --no-audit --no-fund
-  touch node_modules/.package-lock.json
-fi
-
-if [ -f nest-cli.json ]; then
-  echo "[service] NestJS project detected -> npm run start:dev"
-  export TSC_WATCHFILE=PriorityPollingInterval TSC_WATCHDIRECTORY=DynamicPriorityPolling
-  exec npm run start:dev
-else
-  echo "[service] Express project detected -> npm run dev"
-  exec npm run dev
-fi
-```
-
-**`docker-compose.yml`** (shape of the service entries):
-```yaml
-# (x-logging, ft-net, ... are defined at the top of the real file)
-x-node-service: &node-service        # shared by the six services
-  restart: unless-stopped
-  init: true
-  networks: [ft-net]
-  logging: *logging
-  healthcheck:
-    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PORT}/health >/dev/null || exit 1"]
-    interval: 10s
-    timeout: 3s
-    retries: 5
-    start_period: 90s                # Nest compiles at start-up
-
-services:
-  auth-service:                      # the only service with the private key
-    <<: *node-service
-    build: ./infra/node-service
-    volumes:
-      - ./services/auth-service:/app
-      - auth-service_node_modules:/app/node_modules
-      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
-      - ./infra/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro
-    environment:
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
-      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
-      JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
-      # ... other variables unchanged
-
-  user-service:                      # the other five look like this
-    <<: *node-service
-    build: ./infra/node-service
-    volumes:
-      - ./services/user-service:/app
-      - user-service_node_modules:/app/node_modules
-      - ./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
-    environment:
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
-      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
-      # ... other variables unchanged
-
-volumes:
-  auth-service_node_modules:         # one volume per service
-  user-service_node_modules:
-```
-The Express template's `package.json` must have a `dev` script (`nodemon --legacy-watch src/index.js`); Nest projects use `start:dev`.
-
-**`.env.example`** contains `JWT_ALGORITHM=RS256` and `JWT_EXPIRES_IN=15m` (no secret: the keys are files).
-
-**`scripts/gen-keys.sh`** (`chmod +x`; called by `make init`, which also calls `gen-env.sh`, `gen-certs.sh` and `init-services.sh`)
-```bash
-#!/usr/bin/env bash
-# Generates the RS256 key pair for JWT (once). Never overwrites existing keys.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-DIR=infra/keys
-if [ -f "$DIR/jwt_private.pem" ] && [ -f "$DIR/jwt_public.pem" ]; then
-  echo "[gen-keys] keys already exist -> leaving them untouched."
-  exit 0
-fi
-
-mkdir -p "$DIR"
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$DIR/jwt_private.pem" 2>/dev/null
-openssl rsa -pubout -in "$DIR/jwt_private.pem" -out "$DIR/jwt_public.pem" 2>/dev/null
-chmod 600 "$DIR/jwt_private.pem"
-chmod 644 "$DIR/jwt_public.pem"
-echo "[gen-keys] created $DIR/jwt_private.pem and $DIR/jwt_public.pem"
-```
-The key files must exist **before** `make up`: if a mounted file is missing, Docker creates an empty folder with that name and the service fails.
-
-**Makefile:** `up` / `up-all` use `--wait-timeout 600` (first start installs libraries for every service).
+The five services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).
 
 ## Appendix B — Creating the Nest template (DevOps, once)
 
@@ -883,7 +774,7 @@ import { Controller, Get } from '@nestjs/common';
 
 @Controller()
 export class AppController {
-  // GET <ROUTE_PREFIX>/ping  -> proves nginx -> service routing works
+  // GET <ROUTE_PREFIX>/ping  -> proves Caddy -> service routing works
   @Get('ping')
   ping() {
     return { pong: true, service: process.env.SERVICE_NAME };

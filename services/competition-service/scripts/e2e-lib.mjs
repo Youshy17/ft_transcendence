@@ -1,4 +1,4 @@
-// Shared helpers for the end-to-end scripts. They go through nginx, so the stack must be running.
+// Shared helpers for the end-to-end scripts. They go through Caddy, so the stack must be running.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';

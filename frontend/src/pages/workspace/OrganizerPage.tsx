@@ -1,7 +1,7 @@
 import { CalendarDays, CheckCircle2, ClipboardList, Flag, Plus, Trophy, Users } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { useOrganizedTournaments, useTournamentAction } from '../../api/competitionQueries';
-import { useCanOrganize } from '../../api/queryHelpers';
+import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
 import type { Tournament, TournamentStatus } from '../../api/competitionTypes';
 import {
   confirmAction, formatDate, formatLabels, tournamentStatusLabels, tournamentTone,
@@ -91,13 +91,14 @@ function CreatedNotice() {
 export default function OrganizerPage() {
   const organized = useOrganizedTournaments();
   const canOrganize = useCanOrganize();
+  const isAdmin = useIsAdmin();
   const items = organized.data?.items ?? [];
   const drafts = items.filter((t) => t.status === 'draft');
   const running = items.filter((t) => RUNNING.includes(t.status));
   const finished = items.filter((t) => FINISHED.includes(t.status));
   const pending = running.reduce((sum, t) => sum + t.teams.pending, 0);
 
-  // only admins run tournaments; the create page explains how to organize one
+  // the create page explains how to become an organizer
   if (!canOrganize) return <Navigate to="/account/tournaments/new" replace />;
 
   return (
@@ -105,7 +106,9 @@ export default function OrganizerPage() {
       <PageHeader
         eyebrow="Organizer"
         title="Organizing"
-        subtitle="Every tournament on PITCH, from draft to final whistle. As an administrator you run them all."
+        subtitle={isAdmin
+          ? 'Every tournament on PITCH, from draft to final whistle. As an administrator you run them all.'
+          : 'The tournaments you created, from draft to final whistle.'}
         actions={<ButtonLink to="/account/tournaments/new" variant="primary"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
       />
       <CreatedNotice />
@@ -132,7 +135,7 @@ export default function OrganizerPage() {
               <Section title="Finished" icon={CalendarDays} items={finished} empty="Finished and cancelled tournaments appear here." />
             </div>
             <div className="workspace-right-stack">
-              <Section title="Drafts" icon={ClipboardList} items={drafts} empty="No drafts. Only administrators see a draft until registration opens." />
+              <Section title="Drafts" icon={ClipboardList} items={drafts} empty="No drafts. Players do not see a draft until registration opens." />
               <Panel title="How it works" icon={Users}>
                 <ol className="workspace-steps">
                   <li><strong>Open registration.</strong> Teams find the tournament and register.</li>

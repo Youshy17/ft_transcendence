@@ -13,7 +13,7 @@ import {
 import type { TournamentAction } from '../../api/competitionQueries';
 import type { Fixture, TeamSummary, Tournament, TournamentStatus } from '../../api/competitionTypes';
 import { apiErrorText, apiStatus } from '../../api/errors';
-import { useAccountId, useIsAdmin } from '../../api/queryHelpers';
+import { useAccountId, useCanManage } from '../../api/queryHelpers';
 import { useTournamentStats } from '../../api/statsQueries';
 import type { LeaderboardRow } from '../../api/statsTypes';
 import { publicName, usePlayerProfile, usePublicUsers, useUserSearch } from '../../api/userQueries';
@@ -568,10 +568,11 @@ export default function TournamentDetailPage() {
   const tournament = useTournament(tournamentId);
   const teams = useTournamentTeams(tournamentId);
   const accountId = useAccountId();
-  // competition-service lets only admins manage a tournament and enter its results.
-  const isAdmin = useIsAdmin();
-  const mine = tournament.data?.createdById === accountId;
-  const back = isAdmin ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'All tournaments' };
+  const canManage = useCanManage(tournament.data);
+  const creatorId = tournament.data?.createdById;
+  const mine = !!creatorId && creatorId === accountId;
+  const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
+  const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'All tournaments' };
 
   if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><LoadingText>Loading the tournament…</LoadingText></>;
   if (tournament.isError) {
@@ -584,8 +585,6 @@ export default function TournamentDetailPage() {
   }
 
   const t = tournament.data;
-  const canManage = isAdmin;
-  const canModerate = isAdmin;
   const winner = t.winnerTeamId ? teams.data?.items.find((team) => team.id === t.winnerTeamId)?.name : undefined;
   const details: [string, string][] = [
     ['Format', formatLabels[t.format]],
@@ -594,7 +593,7 @@ export default function TournamentDetailPage() {
     ['Ends', formatDate(t.endDate)],
     ['Teams', `${t.minTeams}–${t.maxTeams} (${t.teams.approved} approved, ${t.teams.pending} pending)`],
     ['Players per team', `${t.minPlayersPerTeam}–${t.maxPlayersPerTeam}`],
-    ['Organizer', mine ? 'You' : 'A PITCH administrator'],
+    ['Organizer', mine ? 'You' : publicName(creators.get(t.createdById), 'PITCH')],
   ];
   if (t.status === 'completed') details.unshift(['Champion', winner ?? '—']);
   if (t.format === 'round_robin') {
@@ -626,7 +625,7 @@ export default function TournamentDetailPage() {
             {t.description && <p className="workspace-description">{t.description}</p>}
             <DetailList items={details} />
           </Panel>
-          <CompetitionPanel tournament={t} canModerate={canModerate} />
+          <CompetitionPanel tournament={t} canModerate={canManage} />
           {STARTED.includes(t.status) && <StatisticsPanel tournament={t} />}
         </div>
         <div className="workspace-right-stack">

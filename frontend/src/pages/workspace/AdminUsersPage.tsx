@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { GlobalRole } from '../../auth';
 import { Search, ShieldCheck, UsersRound } from 'lucide-react';
 import { Navigate } from 'react-router';
 import { useAccountId, useIsAdmin } from '../../api/queryHelpers';
@@ -9,28 +10,34 @@ import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Badge, Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 
-const roleLabels: Record<AuthAccount['role'], string> = { player: 'Player', organizer: 'Organizer', admin: 'Administrator' };
-const roles = Object.keys(roleLabels) as AuthAccount['role'][];
+const roleLabels: Record<GlobalRole, string> = { player: 'Player', organizer: 'Organizer', admin: 'Administrator' };
+const extraRoles: readonly GlobalRole[] = ['organizer', 'admin'];
+// every account is a player; an admin adds the other roles
+const allRoles = (extras: readonly GlobalRole[]): GlobalRole[] => ['player', ...extraRoles.filter((role) => extras.includes(role))];
 
 type Act = { run: (action: AdminUserAction) => void; busy: (action: AdminUserAction) => boolean; pending: boolean };
 
 function RoleControl({ user, account, act }: { user: PublicUser; account: AuthAccount; act: Act }) {
-  const [role, setRole] = useState(account.role);
-  const changed = role !== account.role;
-  const action: AdminUserAction = { kind: 'role', userId: user.id, role };
+  const [chosen, setChosen] = useState<GlobalRole[]>(account.roles);
+  const changed = extraRoles.some((role) => chosen.includes(role) !== account.roles.includes(role));
+  const action: AdminUserAction = { kind: 'roles', userId: user.id, roles: allRoles(chosen) };
 
+  const toggle = (role: GlobalRole, on: boolean) => setChosen((now) => (on ? [...now, role] : now.filter((r) => r !== role)));
   const save = () => {
-    if (role === 'admin' && !confirmAction(`Make ${publicName(user)} an administrator? They can manage every user and tournament.`)) return;
+    const newAdmin = chosen.includes('admin') && !account.roles.includes('admin');
+    if (newAdmin && !confirmAction(`Make ${publicName(user)} an administrator? They can manage every user and tournament.`)) return;
     act.run(action);
   };
 
   return (
-    <span className="workspace-role-select">
-      <label className="visually-hidden" htmlFor={`role-${user.id}`}>Role of {publicName(user)}</label>
-      <select id={`role-${user.id}`} value={role} disabled={act.pending} onChange={(event) => setRole(event.target.value as AuthAccount['role'])}>
-        {roles.map((r) => <option key={r} value={r}>{roleLabels[r]}</option>)}
-      </select>
-      {changed && <Button variant="primary" pending={act.busy(action)} disabled={act.pending} onClick={save}>Save role</Button>}
+    <span className="workspace-roles" role="group" aria-label={`Roles of ${publicName(user)}`}>
+      {extraRoles.map((role) => (
+        <label key={role}>
+          <input type="checkbox" checked={chosen.includes(role)} disabled={act.pending} onChange={(event) => toggle(role, event.target.checked)} />
+          {roleLabels[role]}
+        </label>
+      ))}
+      {changed && <Button variant="primary" pending={act.busy(action)} disabled={act.pending} onClick={save}>Save roles</Button>}
     </span>
   );
 }
@@ -44,7 +51,7 @@ function UserRow({ user, account, status, isMe, act }: {
 }) {
   const disable: AdminUserAction = { kind: 'disable', userId: user.id };
   const restore: AdminUserAction = { kind: 'restore', userId: user.id };
-  const details = account ? `${account.email} · ${roleLabels[account.role]}` : undefined;
+  const details = account ? `${account.email} · ${account.roles.map((role) => roleLabels[role]).join(', ')}` : undefined;
 
   if (isMe) return <PersonRow user={user} details={details} actions={<Badge tone="positive">You</Badge>} />;
 
@@ -52,11 +59,11 @@ function UserRow({ user, account, status, isMe, act }: {
     <PersonRow user={user} details={details}
       actions={status === 'active' ? (
         <>
-          {/* the key resets the select when the saved role changes */}
-          {account && <RoleControl key={account.role} user={user} account={account} act={act} />}
+          {/* the key resets the checkboxes when the saved roles change */}
+          {account && <RoleControl key={account.roles.join()} user={user} account={account} act={act} />}
           <Button variant="danger" pending={act.busy(disable)} disabled={act.pending}
             onClick={() => {
-              if (confirmAction(`Disable ${publicName(user)}? Their profile is hidden everywhere and they cannot use the dashboard until you restore them.`)) act.run(disable);
+              if (confirmAction(`Disable ${publicName(user)}? Their profile is hidden everywhere and they are logged out and cannot log in until you restore them.`)) act.run(disable);
             }}>Disable</Button>
         </>
       ) : (
@@ -101,8 +108,8 @@ export default function AdminUsersPage() {
         </label>
       </div>
       <ErrorText error={action.error} />
-      {action.isSuccess && action.variables?.kind === 'role' && (
-        <p className="workspace-card workspace-notice" role="status">Role saved. It applies when that user next signs in, or within 15 minutes.</p>
+      {action.isSuccess && action.variables?.kind === 'roles' && (
+        <p className="workspace-card workspace-notice" role="status">Roles saved. They apply when that user reloads the page, or within 15 minutes.</p>
       )}
       <Panel title={users.data ? `${status === 'active' ? 'Active users' : 'Disabled or deleted'} (${users.data.total})` : 'Users'} icon={UsersRound}>
         {users.isPending ? <LoadingText>Loading users…</LoadingText> : users.isError ? <ErrorText error={users.error} fallback="The users could not be loaded." /> : items.length === 0 ? (
@@ -128,7 +135,7 @@ export default function AdminUsersPage() {
       <Panel title="What each role can do" icon={ShieldCheck}>
         <ul className="workspace-steps">
           <li><strong>Player.</strong> Every account: builds teams, joins tournaments, adds friends.</li>
-          <li><strong>Organizer.</strong> Saved now; tournaments still need an administrator until competition-service supports organizers.</li>
+          <li><strong>Organizer.</strong> Also creates tournaments, and runs the ones they created.</li>
           <li><strong>Administrator.</strong> Creates and runs every tournament and manages the users on this page.</li>
         </ul>
       </Panel>

@@ -20,11 +20,13 @@ async function initialize() {
     const options = { transaction };
     await sequelize.query('SELECT pg_advisory_xact_lock(1764603001)', options);
     await sequelize.query('CREATE TABLE IF NOT EXISTS auth.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())', options);
-    const [rows] = await sequelize.query("SELECT version FROM auth.schema_migrations WHERE version='001-accounts'", options);
-    if (!rows.length) {
-      const sql = fs.readFileSync(path.join(__dirname, '../../migrations/001-accounts.sql'), 'utf8');
-      await sequelize.query(sql, options);
-      await sequelize.query("INSERT INTO auth.schema_migrations(version) VALUES ('001-accounts')", options);
+    for (const version of ['001-accounts', '002-user-role-events']) {
+      const [rows] = await sequelize.query('SELECT version FROM auth.schema_migrations WHERE version = $1', { ...options, bind: [version] });
+      if (!rows.length) {
+        const sql = fs.readFileSync(path.join(__dirname, '../../migrations/', version + '.sql'), 'utf8');
+        await sequelize.query(sql, options);
+        await sequelize.query('INSERT INTO auth.schema_migrations(version) VALUES ($1)', { ...options, bind: [version] });
+      }
     }
   });
 }

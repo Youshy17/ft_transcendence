@@ -1,37 +1,35 @@
 #!/bin/bash
-set -euo pipefail
+# Runs once, when the database is created (empty volume).
+# Each service gets its own login and its own schema, and can't touch the others'.
+# "exporter" (monitoring) and "backup" can only read.
+# Passwords come from .env.
+set -e
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<SQL
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
 
-psql_admin() {
-  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" "$@"
-}
+CREATE ROLE auth_svc LOGIN PASSWORD '$AUTH_DB_PASSWORD';
+CREATE SCHEMA auth AUTHORIZATION auth_svc;
+ALTER ROLE auth_svc SET search_path TO auth;
 
-# create_service <schema> <role> <password>
-create_service() {
-  local schema="$1" role="$2" password="$3"
-  echo ">> schema '${schema}' owned by role '${role}'"
-  psql_admin <<EOSQL
-CREATE ROLE ${role} LOGIN PASSWORD '${password}';
-CREATE SCHEMA ${schema} AUTHORIZATION ${role};
-ALTER ROLE ${role} SET search_path TO ${schema};
-EOSQL
-}
+CREATE ROLE users_svc LOGIN PASSWORD '$USERS_DB_PASSWORD';
+CREATE SCHEMA users AUTHORIZATION users_svc;
+ALTER ROLE users_svc SET search_path TO users;
 
-# Nobody gets implicit rights on the default 'public' schema.
-psql_admin -c "REVOKE ALL ON SCHEMA public FROM PUBLIC;"
+CREATE ROLE competition_svc LOGIN PASSWORD '$COMPETITION_DB_PASSWORD';
+CREATE SCHEMA competition AUTHORIZATION competition_svc;
+ALTER ROLE competition_svc SET search_path TO competition;
 
-create_service auth        auth_svc        "$AUTH_DB_PASSWORD"
-create_service users       users_svc       "$USERS_DB_PASSWORD"
-create_service competition competition_svc "$COMPETITION_DB_PASSWORD"
-create_service matches     matches_svc     "$MATCHES_DB_PASSWORD"
-create_service stats       stats_svc       "$STATS_DB_PASSWORD"
-create_service chat        chat_svc        "$CHAT_DB_PASSWORD"
+CREATE ROLE matches_svc LOGIN PASSWORD '$MATCHES_DB_PASSWORD';
+CREATE SCHEMA matches AUTHORIZATION matches_svc;
+ALTER ROLE matches_svc SET search_path TO matches;
 
-echo ">> tooling roles"
-psql_admin <<EOSQL
-CREATE ROLE exporter LOGIN PASSWORD '${EXPORTER_DB_PASSWORD}';
+CREATE ROLE stats_svc LOGIN PASSWORD '$STATS_DB_PASSWORD';
+CREATE SCHEMA stats AUTHORIZATION stats_svc;
+ALTER ROLE stats_svc SET search_path TO stats;
+
+CREATE ROLE exporter LOGIN PASSWORD '$EXPORTER_DB_PASSWORD';
 GRANT pg_monitor TO exporter;
-CREATE ROLE backup LOGIN PASSWORD '${BACKUP_DB_PASSWORD}';
-GRANT pg_read_all_data TO backup;
-EOSQL
 
-echo ">> init done"
+CREATE ROLE backup LOGIN PASSWORD '$BACKUP_DB_PASSWORD';
+GRANT pg_read_all_data TO backup;
+SQL

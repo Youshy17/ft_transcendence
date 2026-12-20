@@ -1,4 +1,5 @@
-export type UserRole = 'admin' | 'player' | 'manager';
+import type { GlobalRole } from '../auth';
+
 export type PlayerPosition = 'goalkeeper' | 'defender' | 'midfielder' | 'forward';
 export type PreferredFoot = 'left' | 'right' | 'both';
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
@@ -27,7 +28,7 @@ export type PublicUser = Pick<CreateUser, 'firstName' | 'lastName' | 'username' 
 export type UserProfile = PublicUser & {
   email: string;
   dateOfBirth: string;
-  role: UserRole[];
+  roles: GlobalRole[];
   isVerified: boolean;
   createdAt: string;
 };

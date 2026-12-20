@@ -8,19 +8,18 @@ const client = require('prom-client');
 const db = require('./lib/db');
 const redis = require('./lib/redis');
 const rabbit = require('./lib/rabbit');
-const routes = require('./routes');
-const wiring = require('./lib/wiring');
+const outbox = require('./lib/outbox');
 const jwt = require('./lib/jwt');
-const { createMatchesService } = require('./services/matches');
+const routes = require('./routes');
+const { createCompetitionConsumer } = require('./consumers/competition-events');
 const { createRealtime } = require('./realtime/io');
-const { initializeBroadcast } = require('./realtime/broadcast');
 const { notFound, errorHandler } = require('./lib/errors');
 
 const SERVICE = process.env.SERVICE_NAME || 'unnamed-service';
 const PORT = Number(process.env.PORT || 3000);
 const PREFIX = process.env.ROUTE_PREFIX || '/api/unnamed';
 
-const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization','req.headers.cookie','res.headers["set-cookie"]'] });
+const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'] });
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json());
@@ -70,7 +69,7 @@ async function health(_req, res) {
 app.get('/health', health);
 app.get(`${PREFIX}/health`, health);
 
-// ---- Business routes (devs: work in ./routes)
+// ---- Business routes (all in ./routes/index.js)
 app.use(PREFIX, routes);
 
 // ---- 404 + error handlers
@@ -78,42 +77,34 @@ app.use(notFound);
 app.use(errorHandler);
 
 // ---- Start / stop
-let server, realtime;
+let server;
+let realtime;
 let stopping = false;
 
-async function start() {
-  try {
-    jwt.initialize();
-    await db.initialize();
-
-    logger.info('PostgreSQL connection established');
-
-    server = http.createServer(app);
-    realtime = await createRealtime(server, {
-      redis, verifyAccessToken: jwt.verifyAccessToken,
-      getMatch: createMatchesService(wiring.models).getMatch, logger,
+function listen(httpServer) {
+  return new Promise((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(PORT, () => {
+      httpServer.removeListener('error', reject);
+      resolve();
     });
-    initializeBroadcast(realtime.io);
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(PORT, () => {
-        server.removeListener('error', reject);
-        resolve();
-      });
-    });
-    logger.info(
-      { port: PORT, prefix: PREFIX },
-      'service listening'
-    );
-
-    rabbit.connect(wiring.registerCompetitionConsumer);
-  } catch (error) {
-    logger.error({ err: error }, 'Service startup failed');
-    process.exit(1);
-  }
+  });
 }
 
-start();
+async function start() {
+  jwt.initialize();            // fail fast if the public key is missing
+  await db.initialize();
+  logger.info('PostgreSQL connection established');
+
+  // Express and Socket.IO share one HTTP server.
+  server = http.createServer(app);
+  realtime = await createRealtime(server, { redis, logger });
+  await listen(server);
+  logger.info({ port: PORT, prefix: PREFIX }, 'service listening');
+
+  rabbit.connect(createCompetitionConsumer({ exchange: rabbit.EXCHANGE, logger })); // no-op without RABBITMQ_URL
+  outbox.start(logger); // retries match.finished messages that could not be published yet
+}
 
 async function shutdown(signal) {
   if (stopping) return;
@@ -121,11 +112,11 @@ async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   setTimeout(() => process.exit(1), 10000).unref();
   try {
+    outbox.stop();
     await rabbit.close();
-    initializeBroadcast(null);
-    // Socket.IO closes its transports and the shared HTTP server.
+    // Socket.IO also closes the HTTP server it is attached to.
     if (realtime) await realtime.close();
-    else if (server?.listening) await new Promise(resolve => server.close(resolve));
+    else if (server?.listening) await new Promise((resolve) => server.close(resolve));
     await db.close();
     if (redis.client) redis.client.disconnect();
     process.exit(0);
@@ -134,6 +125,10 @@ async function shutdown(signal) {
     process.exit(1);
   }
 }
-
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+start().catch((error) => {
+  logger.error({ err: error }, 'Service startup failed');
+  process.exit(1);
+});

@@ -3,19 +3,32 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { isUUID } = require('../middleware/validate');
-let key;
+
+// match-service only VERIFIES tokens with auth-service's public key; it never signs.
+let publicKey = null;
+
 function initialize() {
   if (!process.env.JWT_PUBLIC_KEY_PATH) throw new Error('JWT_PUBLIC_KEY_PATH must be set');
-  key = crypto.createPublicKey(fs.readFileSync(process.env.JWT_PUBLIC_KEY_PATH));
-  if (key.asymmetricKeyType !== 'rsa' || key.asymmetricKeyDetails.modulusLength < 2048) throw new Error('Expected RSA public key of at least 2048 bits');
+  publicKey = crypto.createPublicKey(fs.readFileSync(process.env.JWT_PUBLIC_KEY_PATH));
+  if (publicKey.asymmetricKeyType !== 'rsa' || publicKey.asymmetricKeyDetails.modulusLength < 2048) {
+    throw new Error('Expected RSA public key of at least 2048 bits');
+  }
 }
+
 function verifyAccessToken(token) {
-  if (!key) initialize();
-  const p = jwt.verify(token, key, {
-    algorithms: ['RS256'], issuer: process.env.JWT_ISSUER || 'auth-service',
+  if (!publicKey) initialize();
+
+  const payload = jwt.verify(token, publicKey, {
+    algorithms: ['RS256'],
+    issuer: process.env.JWT_ISSUER || 'auth-service',
     audience: process.env.JWT_AUDIENCE || 'transcendence-api',
   });
-  if (!p || !isUUID(p.sub) || !Array.isArray(p.roles) || !p.roles.every(r => typeof r === 'string') || !Number.isFinite(p.exp)) throw new Error('Invalid token claims');
-  return { ...p, sub: p.sub.toLowerCase() };
+
+  const rolesOk = Array.isArray(payload.roles) && payload.roles.every((r) => typeof r === 'string');
+  if (!isUUID(payload.sub) || !rolesOk || !Number.isFinite(payload.exp)) {
+    throw new Error('Invalid token claims');
+  }
+  return { ...payload, sub: payload.sub.toLowerCase() };
 }
+
 module.exports = { initialize, verifyAccessToken };

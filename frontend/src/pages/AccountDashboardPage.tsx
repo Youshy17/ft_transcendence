@@ -3,7 +3,7 @@ import { CalendarDays, ChartNoAxesColumn, CircleUserRound, ClipboardList, Compas
 import { Link } from 'react-router';
 import { useMyProfile, useMyTeams } from '../api/accountQueries';
 import { useAnswerRequest, useIsOrganizer, useMyRequests, useMyUpcomingFixtures, useOrganizedTournaments } from '../api/competitionQueries';
-import { useAccountId, useCanOrganize } from '../api/queryHelpers';
+import { useAccountId, useCanOrganize, useIsAdmin } from '../api/queryHelpers';
 import { usePlayerStats } from '../api/statsQueries';
 import { usePlayerProfile } from '../api/userQueries';
 import {
@@ -217,6 +217,7 @@ export default function AccountDashboardPage() {
   const teams = useMyTeams();
   const isOrganizer = useIsOrganizer();
   const canOrganize = useCanOrganize();
+  const isAdmin = useIsAdmin();
 
   if (profile.data?.status !== 'ready') return <LoadingText>Loading your dashboard…</LoadingText>;
 
@@ -250,7 +251,7 @@ export default function AccountDashboardPage() {
           <div className="workspace-profile-identity">
             <ProfileAvatar name={view.user.displayName} url={view.user.avatarUrl} />
             <div className="workspace-profile-copy">
-              <strong>{view.user.displayName}{canOrganize && <> <Badge tone="positive">Admin</Badge></>}</strong>
+              <strong>{view.user.displayName}{canOrganize && <> <Badge tone="positive">{isAdmin ? 'Admin' : 'Organizer'}</Badge></>}</strong>
               <span>@{view.user.username}</span>
               <span>{view.user.email}</span>
             </div>

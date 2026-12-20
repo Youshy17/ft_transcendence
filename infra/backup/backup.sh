@@ -1,13 +1,21 @@
 #!/bin/sh
-# Dumps the whole database to /backups/<db>-<date>.sql.gz and deletes dumps older than N days.
-set -eu
-. /etc/backup.env
+# Makes a database backup now, then one every 24 hours, and deletes backups
+# older than KEEP_DAYS days. Connection settings come from PGHOST, PGUSER,
+# PGPASSWORD and PGDATABASE (set in docker-compose.ops.yml).
+set -o pipefail   # make "pg_dump | gzip" fail if pg_dump fails
 
-ts=$(date +%Y%m%d-%H%M%S)
-base="/backups/${PGDATABASE}-${ts}.sql"
+while true; do
+  file="/backups/$PGDATABASE-$(date +%Y%m%d-%H%M%S).sql.gz"
 
-echo "[backup] start -> ${base}.gz"
-pg_dump > "${base}"            # connection settings come from the PG* variables in /etc/backup.env
-gzip -f "${base}"
-find /backups -name '*.sql.gz' -mtime +"${RETENTION_DAYS}" -delete
-echo "[backup] done ($(du -h "${base}.gz" | cut -f1)); dumps older than ${RETENTION_DAYS} days are deleted"
+  # write to a temporary name first, so a failed dump never looks like a good backup
+  if pg_dump | gzip > "$file.tmp"; then
+    mv "$file.tmp" "$file"
+    echo "[backup] saved $file"
+  else
+    rm -f "$file.tmp"
+    echo "[backup] FAILED"
+  fi
+
+  find /backups -name '*.sql.gz' -mtime +"$KEEP_DAYS" -delete
+  sleep 86400
+done

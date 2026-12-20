@@ -1,6 +1,5 @@
 'use strict';
 
-const { validRoles } = require('../lib/roles');
 const { AppError, invalid } = require('../lib/errors');
 const refreshTokens = require('../lib/refreshTokens');
 
@@ -31,17 +30,6 @@ function validateLogin(req, res, next) {
 
   if (Buffer.byteLength(password) > 72) return next(invalid({ password: 'Maximum 72 UTF-8 bytes' }));
   req.validated = { email, password };
-  return next();
-}
-
-function validateRole(req, res, next) {
-  const role = req.body?.role;
-
-  if (!validRoles(role)) {
-    return next(invalid({ role: 'Expected a nonempty unique array of admin, manager, player' }));
-  }
-
-  req.validated = { role };
   return next();
 }
 
@@ -116,4 +104,4 @@ async function loginRateLimit(req, res, next) {
   }
 }
 
-module.exports = { UUID, validateRegister, validateLogin, validateRole, validateIds, validateUserId, validatePassword, validateChallenge, validateResend, loginRateLimit };
+module.exports = { UUID, validateRegister, validateLogin, validateIds, validateUserId, validatePassword, validateChallenge, validateResend, loginRateLimit };

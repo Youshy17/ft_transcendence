@@ -4,7 +4,7 @@ import type {
   Bracket, CreateTeam, CreateTournament, Fixture, FixtureResult, Moderator, MyTeam, Paged, StandingRow, TeamDetail,
   TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentStatus, UpdateTeam, UpdateTournament,
 } from './competitionTypes';
-import { dataOf, queryString, useAccountId, useCanOrganize } from './queryHelpers';
+import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
 const BASE = '/api/competitions';
@@ -34,22 +34,35 @@ export function useTournaments(filters: TournamentFilters) {
   });
 }
 
-// The tournaments an admin runs: every tournament, drafts included (only admins get drafts),
-// newest first. competition-service lets admins manage all of them. Up to 50, the service's page limit.
+const MAX_ORGANIZED_PAGES = 10;
+
+// The tournaments the caller runs, drafts included, newest first: all of them for an admin, their own for an organizer.
+// competition-service cannot filter by creator, so this reads its pages (50 each, at most 500) and filters here.
 export function useOrganizedTournaments() {
-  const { request, base, enabled } = useCompetitionRead();
+  const { request, accountId, base, enabled } = useCompetitionRead();
   const canOrganize = useCanOrganize();
+  const isAdmin = useIsAdmin();
   return useQuery({
-    queryKey: [...base, 'tournaments', 'organized'],
+    queryKey: [...base, 'tournaments', 'organized', isAdmin],
     enabled: enabled && canOrganize,
-    queryFn: async ({ signal }) => dataOf(await request<Paged<Tournament>>(
-      `${BASE}/tournaments${queryString({ limit: 50, sort: 'createdAt', order: 'desc' })}`,
-      { signal },
-    )),
+    queryFn: async ({ signal }) => {
+      // by id: a tournament created between two reads moves the others to the next page
+      const found = new Map<string, Tournament>();
+      for (let page = 1; page <= MAX_ORGANIZED_PAGES; page++) {
+        const { items, total, limit } = dataOf(await request<Paged<Tournament>>(
+          `${BASE}/tournaments${queryString({ limit: 50, sort: 'createdAt', order: 'desc', page })}`,
+          { signal },
+        ));
+        for (const t of items) found.set(t.id, t);
+        if (page * limit >= total) break;
+      }
+      const items = [...found.values()];
+      return { items: isAdmin ? items : items.filter((t) => t.createdById === accountId) };
+    },
   });
 }
 
-// The organizer pages show for admins only, the accounts competition-service lets run tournaments.
+// The organizer pages show for admins and organizers.
 export function useIsOrganizer(): boolean {
   return useCanOrganize();
 }

@@ -2,7 +2,7 @@
 
 PITCH is the React + TypeScript homepage for the ft_transcendence football tournament platform. The app entry renders the V9 homepage. Its tournament cards and feature previews use local sample data.
 
-Run the project through Docker and open the HTTPS address configured in the root environment. See the [team handbook](../README-SIMPLE.md) for stack setup. NGINX serves the frontend and the API on the same origin. The Vite server listens on internal port 4200.
+Run the project through Docker and open the HTTPS address configured in the root environment. See the [team handbook](../README-SIMPLE.md) for stack setup. Caddy serves the frontend and the API on the same origin. The Vite server listens on internal port 4200.
 
 For frontend-only work, run the following from this directory with Node 24 and npm.
 
@@ -30,7 +30,7 @@ Guests can visit `/login` and `/register` from the homepage. `/account/onboardin
 
 [AuthState](src/auth.ts) lets a future session provider pass loading, guest, or authenticated state into the app. An authenticated state carries a bearer access token and the user service's `sub`, `email`, and `role[]` identity. The entry point defaults to guest. The frontend guards control which page is shown. The backend remains responsible for authorization.
 
-Use [requestJson](src/api/request.ts) and the [user service wire types](src/api/userTypes.ts) for future API calls. Send requests through NGINX with relative paths such as `/api/users/me` or `/api/users/` for the user collection. Pass a bearer token only when one is available from the session provider. A successful request returns `data` or `empty`. Failures expose an `ApiError` kind and an HTTP status when available. The session provider will decide how to respond to `unauthorized` once the session contract exists.
+Use [requestJson](src/api/request.ts) and the [user service wire types](src/api/userTypes.ts) for future API calls. Send requests through Caddy with relative paths such as `/api/users/me` or `/api/users/` for the user collection. Pass a bearer token only when one is available from the session provider. A successful request returns `data` or `empty`. Failures expose an `ApiError` kind and an HTTP status when available. The session provider will decide how to respond to `unauthorized` once the session contract exists.
 
 ## Server state
 
