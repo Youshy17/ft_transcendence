@@ -72,6 +72,10 @@ export class Tournament {
   @Column({ type: 'smallint', default: 1 })
   legs: number;
 
+  // each half of a match, in minutes; match-service gets it with every fixture
+  @Column({ name: 'half_duration_minutes', type: 'smallint', default: 45 })
+  halfDurationMinutes: number;
+
   @Column({ name: 'points_win', type: 'smallint', default: 3 })
   pointsWin: number;
 

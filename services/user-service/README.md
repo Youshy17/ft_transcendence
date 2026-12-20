@@ -57,6 +57,17 @@ user-service owns the global roles: `admin`, `player` and `organizer`, saved in 
 | `pending_outgoing`, `pending_incoming` | `requestId` |
 | `friends`, `blocked_by_me` | |
 
+## Online status
+
+`GET /friends` gives each friend `online`: `true` or `false`. user-service keeps it in memory: someone is online when they called user-service in the last 90 s.
+
+- `PUT /me/presence` (204) is the heartbeat. The app calls it every 30 s while someone is logged in.
+- `DELETE /me/presence` (204) is for logout, so friends see "offline" at once.
+- Any other call with a valid token counts too. A call refused for its token does not.
+- Only friends see it: public profiles don't show it.
+- After a restart of user-service, people show as offline until their next call, 30 s at most.
+- This works because one copy of user-service runs. With several copies, keep it in Redis instead (keys that expire after 90 s).
+
 ## Avatars
 
 `PUT /me/avatar` takes multipart form data with one field, `file`: png, jpeg or webp, at most 2 MB. The type is read from the bytes, not from the file name. Every profile has an `avatarUrl`; without a picture it is the default one.
@@ -73,7 +84,7 @@ Files are in the Docker volume `user-avatars`. Caddy refuses requests over 5 MB 
 | `friendships/` | Requests, friends, blocks. `relationship.ts` is a pure function |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
 | `internal/` | Routes for other services; Caddy does not expose them |
-| `integrations/` | HTTP calls to chat-service |
+| `presence/` | Who is online: the heartbeat routes and the in-memory list |
 | `auth/`, `common/` | JWT check, errors, validation |
 
 Three rules to keep when you change something:
@@ -119,18 +130,17 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 
 **Events consumed:** none. `auth.user_role_changed` is no longer read: user-service owns the roles. A stack started before keeps the old, unread queue; delete it once with `docker compose exec rabbitmq rabbitmqctl delete_queue users.auth_events`.
 
-**Calls made:** `GET /internal/presence?userIds=a,b` on chat-service, for `online` in `GET /friends`.
+**Calls made:** none.
 
 ## Without one of its dependencies
 
 | Down | What happens |
 |---|---|
 | RabbitMQ | Requests still work, but the events of that time are **lost** (logged as `not published`) |
-| chat-service | `online` is `null` in the friends list |
 
 ## Settings
 
-Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `AVATAR_DIR`, `AVATAR_MAX_BYTES`, `CHAT_SERVICE_URL`, `JWT_PUBLIC_KEY_PATH`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
+Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `AVATAR_DIR`, `AVATAR_MAX_BYTES`, `JWT_PUBLIC_KEY_PATH`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
 
 With `NODE_ENV=production`, TypeORM no longer creates the tables. **Migrations are not written yet**, so they are needed before a production start.
 

@@ -23,6 +23,7 @@ export function emitFixtureReady(
       awayTeamId: f.awayTeamId,
       scheduledAt: f.scheduledAt ?? null,
       knockout: t.format === TournamentFormat.SINGLE_ELIMINATION,
+      halfDurationMinutes: t.halfDurationMinutes,   // minutes in each half, for the match clock
     },
   });
 }

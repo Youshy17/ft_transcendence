@@ -29,11 +29,9 @@ export class PlayerProfile {
   @Column({ name: 'preferred_foot', type: 'enum', enum: PreferredFoot })
   preferredFoot: PreferredFoot;
 
-  // centimeters
   @Column({ type: 'real' })
   height: number;
 
-  // kilograms
   @Column({ type: 'real' })
   weight: number;
 

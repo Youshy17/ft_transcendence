@@ -27,7 +27,7 @@ const notified = (e) => [...e.notify].sort().join();
 let r;
 
 console.log('\n# tournaments');
-const base = { name: `Events ${tag}`, format: 'single_elimination', startDate: inDays(9), registrationDeadline: inDays(5), maxPlayersPerTeam: 3 };
+const base = { name: `Events ${tag}`, format: 'single_elimination', startDate: inDays(9), registrationDeadline: inDays(5), maxPlayersPerTeam: 3, halfDurationMinutes: 25 };
 const draft = (await post('/tournaments', admin, base)).body;
 await expectEvents('tournament_created, with the full envelope', ['tournament_created'], (e) =>
   e.tournamentId === draft.id && e.name === base.name && e.v === 1 && e.eventId && e.occurredAt && e.actorId === admin.id && notified(e) === ids(admin));
@@ -100,7 +100,7 @@ await post(`${T}/start`, admin);
 const fx = (await get(`${T}/fixtures`)).body;
 const semi = fx.find((f) => f.status === 'scheduled'), final = fx.find((f) => f.round === 2);
 await expectEvents('start: tournament_started, then fixture_ready for the one playable match', ['tournament_started', 'fixture_ready'], (s, f) =>
-  notified(s) === ids(p1, p2, p3, p4) && f.fixtureId === semi.id && f.knockout === true && f.round === 1 && f.homeTeamId === semi.homeTeamId && f.scheduledAt === null && notified(f) === ids(p3, p4));
+  notified(s) === ids(p1, p2, p3, p4) && f.fixtureId === semi.id && f.knockout === true && f.round === 1 && f.homeTeamId === semi.homeTeamId && f.scheduledAt === null && f.halfDurationMinutes === 25 && notified(f) === ids(p3, p4));
 const when = inDays(12);
 await patch(`/fixtures/${final.id}/schedule`, admin, { scheduledAt: when });
 await expectEvents('fixture_scheduled', ['fixture_scheduled'], (e) => e.fixtureId === final.id && e.scheduledAt === when && notified(e) === ids(p1, p2));

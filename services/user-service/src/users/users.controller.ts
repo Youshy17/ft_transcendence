@@ -20,11 +20,10 @@ import { Roles } from '../common/decorators/roles.decorator.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js'
 
-// private: full data, only for the owner (/me) and admins
 const toResponse = (user: User) =>
     plainToInstance(UserResponseDto, user, { excludeExtraneousValues: true });
 
-// public: safe fields only, for viewing other people
+
 const toPublic = (user: User) =>
     plainToInstance(PublicUserResponseDto, user, { excludeExtraneousValues: true });
 
@@ -32,8 +31,6 @@ const toPublic = (user: User) =>
 @Controller()
 export class UsersController {
     constructor(private readonly usersService: UsersService) {}
-
-    // ---------- MY data (id and email come from the token) ----------
 
     @Post('me')
     async createMe(
@@ -98,7 +95,6 @@ export class UsersController {
         return toResponse(await this.usersService.update(id, adminId, dto));
     }
 
-    // user-service owns the roles: this is the only place they change
     @Patch(':id/roles')
     @Roles(UserRole.ADMIN)
     async setRoles(

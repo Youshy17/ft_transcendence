@@ -3,7 +3,7 @@ import { CreateTournamentDto } from './create-tournament.dto.js';
 
 /**
  * draft: every field can change.
- * registration open/closed: only name, description, dates and seeding.
+ * registration open/closed: only name, description, dates, seeding and halfDurationMinutes.
  * later: nothing.
  */
 export class UpdateTournamentDto extends PartialType(CreateTournamentDto) {}
