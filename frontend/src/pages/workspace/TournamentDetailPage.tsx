@@ -423,7 +423,10 @@ function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canM
   const [mode, setMode] = useState<'view' | 'result' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
   const canScore = canModerate && (fixture.status === 'scheduled' || fixture.status === 'live');
-  const canDate = canModerate && (fixture.status === 'waiting' || fixture.status === 'scheduled');
+  // Not while the teams are unknown: match-service has no such match yet, and the date blocks its queue.
+  const canDate = canModerate && fixture.status === 'scheduled';
+  // match-service has the match, with the same id, once both teams are known
+  const hasMatch = ['scheduled', 'live', 'finished'].includes(fixture.status);
   const awaitingResult = canScore && mode === 'view';
 
   return (
@@ -436,10 +439,11 @@ function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canM
         {fixture.awayTeam?.name ?? (fixture.status === 'bye' ? 'Bye' : 'To be decided')}
       </span>
       <small>{fixtureStatusLabels[fixture.status]}{fixture.scheduledAt && fixture.status !== 'finished' ? ` · ${formatDateTime(fixture.scheduledAt)}` : ''}{fixture.decidedBy === 'penalties' ? ' · Penalties' : ''}</small>
-      {mode === 'view' && (canScore || canDate) && (
+      {mode === 'view' && (canScore || canDate || hasMatch) && (
         <div className="workspace-fixture-actions">
           {canScore && <Button variant="primary" onClick={() => setMode('result')}>Enter result</Button>}
           {canDate && <Button variant="ghost" onClick={() => setMode('date')}><CalendarClock size={14} aria-hidden="true" />{fixture.scheduledAt ? 'Change date' : 'Set date'}</Button>}
+          {hasMatch && <ButtonLink variant="ghost" to={`/matches/${fixture.id}`}>View match</ButtonLink>}
         </div>
       )}
       {mode === 'result' && <ResultForm fixture={fixture} knockout={knockout} onDone={() => setMode('view')} />}

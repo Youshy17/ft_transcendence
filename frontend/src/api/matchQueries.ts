@@ -1,0 +1,124 @@
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import type { Bracket, Paged, Tournament } from './competitionTypes';
+import type { Lineups, Match, MatchEvent, MatchStatus } from './matchTypes';
+import { dataOf, queryString } from './queryHelpers';
+import { requestJson } from './request';
+import type { ApiPath } from './request';
+import type { PublicUser } from './userTypes';
+
+const BASE = '/api/matches';
+
+// Everyone sees the same matches, so these reads send no token and share one cache.
+export const matchKeys = {
+  all: ['public', 'matches'] as const,
+  list: ['public', 'matches', 'list'] as const,
+  one: (id: string) => ['public', 'matches', 'one', id] as const,
+  events: (id: string) => ['public', 'matches', 'one', id, 'events'] as const,
+  lineups: (id: string) => ['public', 'matches', 'one', id, 'lineups'] as const,
+};
+
+async function read<T>(path: ApiPath, signal: AbortSignal): Promise<T> {
+  return dataOf(await requestJson<T>(path, { signal }));
+}
+
+const PAGE_SIZE = 50;
+const MAX_PAGES = 4;
+
+async function readByStatus(status: MatchStatus, sort: 'scheduledAt' | 'startedAt', order: 'asc' | 'desc', signal: AbortSignal) {
+  const items: Match[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const answer = await read<Paged<Match>>(`${BASE}/${queryString({ status, sort, order, page, limit: PAGE_SIZE })}`, signal);
+    items.push(...answer.items);
+    if (page * PAGE_SIZE >= answer.total) break;
+  }
+  return items;
+}
+
+// Live, upcoming and finished matches, at most 200 of each. Read by status and not by day: the service can only filter on
+// the planned date, which many matches do not have. The socket keeps them fresh; the interval finds new tournaments.
+export function useMatches() {
+  return useQuery({
+    queryKey: matchKeys.list,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    queryFn: async ({ signal }) => {
+      const found = await Promise.all([
+        readByStatus('live', 'startedAt', 'desc', signal),
+        readByStatus('scheduled', 'scheduledAt', 'asc', signal),
+        readByStatus('finished', 'startedAt', 'desc', signal),
+      ]);
+      // by id: a match can change status between two reads
+      return [...new Map(found.flat().map((match) => [match.id, match])).values()];
+    },
+  });
+}
+
+export function useMatch(id: string) {
+  return useQuery({ queryKey: matchKeys.one(id), queryFn: ({ signal }) => read<Match>(`${BASE}/${encodeURIComponent(id)}`, signal) });
+}
+
+export function useMatchEvents(id: string | undefined) {
+  return useQuery({
+    queryKey: matchKeys.events(id ?? 'none'),
+    enabled: !!id,
+    queryFn: ({ signal }) => read<MatchEvent[]>(`${BASE}/${id}/events`, signal),
+  });
+}
+
+export function useMatchLineups(id: string | undefined) {
+  return useQuery({
+    queryKey: matchKeys.lineups(id ?? 'none'),
+    enabled: !!id,
+    queryFn: ({ signal }) => read<Lineups>(`${BASE}/${id}/lineups`, signal),
+  });
+}
+
+export type TeamInfo = { name: string; logoUrl: string | null };
+export type MatchTournament = { name: string; league: boolean; rounds: Map<number, string>; teams: Map<string, TeamInfo> };
+
+// match-service only knows ids. The bracket has the names of the teams and rounds.
+export function useMatchTournaments(ids: readonly string[]): Map<string, MatchTournament | undefined> {
+  const unique = [...new Set(ids)];
+  return useQueries({
+    queries: unique.map((id) => ({
+      queryKey: ['public', 'match-tournament', id],
+      staleTime: 5 * 60_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<MatchTournament> => {
+        const path = `/api/competitions/tournaments/${id}` as const;
+        const [tournament, bracket] = await Promise.all([read<Tournament>(path, signal), read<Bracket>(`${path}/bracket`, signal)]);
+        const teams = new Map<string, TeamInfo>();
+        for (const { homeTeam, awayTeam } of bracket.rounds.flatMap((round) => round.fixtures)) {
+          for (const team of [homeTeam, awayTeam]) if (team) teams.set(team.id, { name: team.name, logoUrl: team.logoUrl });
+        }
+        return {
+          name: tournament.name,
+          league: tournament.format === 'round_robin',
+          rounds: new Map(bracket.rounds.map((round) => [round.round, round.name])),
+          teams,
+        };
+      },
+    })),
+    combine: (results) => new Map(unique.map((id, index) => [id, results[index]?.data])),
+  });
+}
+
+const MAX_IDS = 50;
+
+// Public profiles of the players in a match, by id.
+export function useMatchPlayers(ids: readonly string[]) {
+  const unique = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: ['public', 'match-players', unique.join(',')],
+    enabled: unique.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const chunks: string[][] = [];
+      for (let i = 0; i < unique.length; i += MAX_IDS) chunks.push(unique.slice(i, i + MAX_IDS));
+      const pages = await Promise.all(chunks.map((chunk) => read<Paged<PublicUser>>(
+        `/api/users/${queryString({ ids: chunk.join(','), limit: MAX_IDS })}`, signal,
+      )));
+      return new Map(pages.flatMap((page) => page.items).map((user) => [user.id, user]));
+    },
+  });
+}

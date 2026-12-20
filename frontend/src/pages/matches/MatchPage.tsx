@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp } from 'lucide-react';
+import { Link, useParams } from 'react-router';
+import { apiStatus } from '../../api/errors';
+import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTournaments } from '../../api/matchQueries';
+import type { MatchTournament } from '../../api/matchQueries';
+import { useLiveMatches } from '../../api/matchSocket';
+import type { Lineup, Match, MatchEvent } from '../../api/matchTypes';
+import { publicName } from '../../api/userQueries';
+import {
+  formatKickOff, formatTime, marksOf, matchDate, resultNote, roundName, scorersOf, sidesOf, statusTag,
+} from '../../components/matches/matchModel';
+import type { PlayerMarks, Side, Sides } from '../../components/matches/matchModel';
+import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
+import { PageStatus } from '../../components/PageStatus';
+
+const BANNER_MS = 4_500;
+type NameOf = (id: string) => string;
+
+function BallIcon({ label }: { label: string }) {
+  return (
+    <svg className="match-icon" viewBox="0 0 26 26" role="img" aria-label={label}>
+      <circle cx="13" cy="13" r="11.5" fill="#fff" stroke="#172019" strokeWidth="1.8" />
+      <path d="M13 8L17.8 11.5L16 17H10L8.2 11.5Z" fill="#172019" />
+      <path d="M13 8V2M17.8 11.5L23.5 9.5M16 17L19.5 22M10 17L6.5 22M8.2 11.5L2.5 9.5" stroke="#172019" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function CardIcon({ red = false }: { red?: boolean }) {
+  return (
+    <svg className="match-icon match-icon--card" viewBox="0 0 14 20" role="img" aria-label={red ? 'Red card' : 'Yellow card'}>
+      <rect x="0.5" y="0.5" width="13" height="19" rx="2" fill={red ? '#c62828' : '#f2c400'} stroke={red ? '#8e1c1c' : '#8a6f00'} />
+    </svg>
+  );
+}
+
+function EventIcon({ event }: { event: MatchEvent }) {
+  if (event.type === 'goal') return <BallIcon label={event.ownGoal ? 'Own goal' : 'Goal'} />;
+  if (event.type === 'card') return <CardIcon red={event.card === 'red'} />;
+  return <span className="match-swap" role="img" aria-label="Substitution"><ArrowUp size={17} aria-hidden="true" /><ArrowDown size={17} aria-hidden="true" /></span>;
+}
+
+function eventText(event: MatchEvent, nameOf: NameOf): { who: string; detail: string } {
+  if (event.type === 'substitution') return { who: nameOf(event.playerInId ?? ''), detail: `For ${nameOf(event.playerId)}` };
+  if (event.type === 'card') return { who: nameOf(event.playerId), detail: event.card === 'red' ? 'Red card' : 'Yellow card' };
+  const detail = event.ownGoal ? 'Own goal' : event.assistPlayerId ? `Assist: ${nameOf(event.assistPlayerId)}` : 'Goal';
+  return { who: nameOf(event.playerId), detail };
+}
+
+function Scorers({ events, team, nameOf }: { events: readonly MatchEvent[]; team: Side; nameOf: NameOf }) {
+  return (
+    <ul role="list">
+      {scorersOf(events, team.id).map((scorer) => (
+        <li key={`${scorer.playerId}${scorer.ownGoal}`}>
+          {nameOf(scorer.playerId)}{scorer.ownGoal && ' (own goal)'} {scorer.minutes.map((minute) => `${minute}'`).join(', ')}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
+  match: Match; sides: Sides; tournament: MatchTournament | undefined; events: readonly MatchEvent[]; nameOf: NameOf; goal: MatchEvent | null;
+}) {
+  const played = match.status === 'live' || match.status === 'finished';
+  const note = resultNote(match, sides);
+  const scorer = goal && sides[goal.teamId === sides.home.id ? 'home' : 'away'];
+  return (
+    <section className="match-board match-pitch" aria-label="Score">
+      <PitchLines />
+      <div className="match-goal" aria-live="polite">
+        {goal && scorer && <p key={goal.id}>Goal! {scorer.name}, {nameOf(goal.playerId)} {goal.minute}'</p>}
+      </div>
+      <div className="wrap match-board-inner">
+        <Link className="match-back" to="/matches"><ArrowLeft size={16} aria-hidden="true" />All matches</Link>
+        <p className="match-board-meta">
+          {match.status === 'live' ? <LiveTag>{statusTag(match, events.at(-1)?.minute)}</LiveTag>
+            : <span className="match-tag">{{ finished: 'Full time', cancelled: 'Cancelled', scheduled: 'Not started' }[match.status]}</span>}
+          <span>{[tournament?.name, roundName(match, tournament)].filter(Boolean).join(', ')}</span>
+        </p>
+        <h1 className="match-versus match-versus--large">
+          <span className="match-versus-team"><Crest team={sides.home} letter /><span>{sides.home.name}</span></span>
+          <span className="match-versus-score">{played ? <><Score value={match.homeScore} />–<Score value={match.awayScore} /></> : 'vs'}</span>
+          <span className="match-versus-team"><Crest team={sides.away} letter /><span>{sides.away.name}</span></span>
+        </h1>
+        {(note || !played) && <p className="match-board-note">{note || formatKickOff(matchDate(match))}</p>}
+        {match.homeScore + match.awayScore > 0 && (
+          <div className="match-scorers">
+            <Scorers events={events} team={sides.home} nameOf={nameOf} /><Scorers events={events} team={sides.away} nameOf={nameOf} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Timeline({ match, sides, events, nameOf, freshId }: {
+  match: Match; sides: Sides; events: readonly MatchEvent[]; nameOf: NameOf; freshId: string | null;
+}) {
+  return (
+    <section className="match-panel match-timeline" aria-labelledby="timeline-title">
+      <h2 id="timeline-title">Timeline</h2>
+      {events.length > 0 && (
+        <ol role="list">
+          {/* the latest first, so that a goal appears at the top */}
+          {events.toReversed().map((event) => {
+            const { who, detail } = eventText(event, nameOf);
+            const home = event.teamId === sides.home.id;
+            return (
+              <li key={event.id} data-side={home ? 'home' : 'away'} data-fresh={event.id === freshId || undefined}>
+                <span className="match-minute" data-goal={event.type === 'goal' || undefined}>{event.minute}'</span>
+                <div>
+                  <EventIcon event={event} />
+                  <p><strong>{who}</strong><span>{detail}</span><span className="visually-hidden">, {(home ? sides.home : sides.away).name}</span></p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="match-panel-note">
+        {match.startedAt ? `${events.length === 0 ? 'No goals, cards or substitutions yet. ' : ''}Kick-off ${formatTime(new Date(match.startedAt))}`
+          : match.status === 'cancelled' ? 'This match was not played.' : 'Goals, cards and substitutions appear here once the match starts.'}
+      </p>
+    </section>
+  );
+}
+
+function PlayerRow({ name, marks }: { name: string; marks: PlayerMarks | undefined }) {
+  return (
+    <li>
+      <span>{name}</span>
+      {marks && (
+        <span className="match-marks">
+          {marks.goals > 0 && <><BallIcon label="Goals:" />{marks.goals > 1 && marks.goals}{marks.goals === 1 && <span className="visually-hidden">1</span>}</>}
+          {Array.from({ length: marks.yellow }, (_, index) => <CardIcon key={index} />)}
+          {marks.red && <CardIcon red />}
+          {marks.on !== undefined && <span data-move="on">On {marks.on}'</span>}
+          {marks.off !== undefined && <span data-move="off">Off {marks.off}'</span>}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function TeamLineup({ team, lineup, marks, nameOf }: { team: Side; lineup: Lineup; marks: Map<string, PlayerMarks>; nameOf: NameOf }) {
+  const list = (ids: string[]) => (
+    <ul role="list">
+      {ids.map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
+        .map(({ id, name }) => <PlayerRow key={id} name={name} marks={marks.get(id)} />)}
+    </ul>
+  );
+  return (
+    <div>
+      <h3 style={{ background: team.color }}>{team.name}</h3>
+      {lineup.starters.length === 0 ? <p>Not announced yet.</p> : <><h4>Starting</h4>{list(lineup.starters)}</>}
+      {lineup.bench.length > 0 && <><h4>Bench</h4>{list(lineup.bench)}</>}
+    </div>
+  );
+}
+
+export default function MatchPage() {
+  const { matchId = '' } = useParams();
+  const match = useMatch(matchId);
+  const events = useMatchEvents(match.data && matchId).data ?? [];
+  const lineups = useMatchLineups(match.data && matchId).data;
+  const tournament = useMatchTournaments(match.data ? [match.data.tournamentId] : []).get(match.data?.tournamentId ?? '');
+  const players = useMatchPlayers([
+    ...(lineups ? [lineups.home, lineups.away].flatMap((lineup) => [...lineup.starters, ...lineup.bench]) : []),
+    ...events.flatMap((event) => [event.playerId, event.assistPlayerId, event.playerInId]).filter((id) => id !== null),
+  ]);
+  const [goal, setGoal] = useState<MatchEvent | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
+
+  useLiveMatches({
+    matchId: match.data && matchId,
+    onEvent: (event) => {
+      setFreshId(event.id);
+      if (event.type === 'goal') setGoal(event);
+    },
+  });
+  useEffect(() => {
+    if (!goal) return;
+    const timer = window.setTimeout(() => setGoal(null), BANNER_MS);
+    return () => window.clearTimeout(timer);
+  }, [goal]);
+
+  if (match.isPending) return <PageStatus title="Match" message="Loading the match…" loading />;
+  if (!match.data) {
+    const unknown = [400, 404].includes(apiStatus(match.error) ?? 0);
+    return unknown ? <PageStatus title="Match not found" message="This match does not exist." />
+      : <PageStatus title="Match unavailable" message="The match could not be loaded. Please try again later." />;
+  }
+
+  const sides = sidesOf(match.data, tournament);
+  const nameOf: NameOf = (id) => publicName(players.data?.get(id), players.isPending ? '…' : 'Unknown player');
+  const marks = marksOf(events);
+
+  return (
+    <div className="matches-page">
+      <Scoreboard match={match.data} sides={sides} tournament={tournament} events={events} nameOf={nameOf} goal={goal} />
+      <div className="wrap match-details">
+        <div>
+          <Timeline match={match.data} sides={sides} events={events} nameOf={nameOf} freshId={freshId} />
+          <section className="match-panel" aria-labelledby="match-tournament-title">
+            <h2 id="match-tournament-title">The tournament</h2>
+            <p>{tournament?.name ?? 'Tournament'}, {match.data.knockout ? 'knockout: the winner goes through.' : 'league: every match counts for the table.'}</p>
+            <Link className="button match-outline" to={`/account/tournaments/${match.data.tournamentId}`}>{match.data.knockout ? 'See the bracket' : 'See the table'}</Link>
+          </section>
+        </div>
+        <section className="match-panel" aria-labelledby="lineups-title">
+          <h2 id="lineups-title">Lineups</h2>
+          {lineups ? (
+            <div className="match-lineups">
+              <TeamLineup team={sides.home} lineup={lineups.home} marks={marks} nameOf={nameOf} />
+              <TeamLineup team={sides.away} lineup={lineups.away} marks={marks} nameOf={nameOf} />
+            </div>
+          ) : <p role="status">Loading the lineups…</p>}
+        </section>
+      </div>
+    </div>
+  );
+}

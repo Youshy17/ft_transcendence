@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import type { ActionTarget, HomeDestinations, ShowNotice } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
 import { PitchLogo } from './PitchLogo';
@@ -28,6 +29,7 @@ export function Footer({ organize, destinations, onUnavailable, onHome }: Footer
           <nav className="footer-links" aria-label="Discover">
             <h2>Discover</h2>
             <a href={`${homePrefix}#tournaments`}>Tournaments</a>
+            <Link to="/matches">Matches</Link>
             <a href={`${homePrefix}#features`}>Platform features</a>
             <HomeAction action={organize} onUnavailable={onUnavailable}>Organize an event</HomeAction>
           </nav>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NavLink } from 'react-router';
 import { target } from '../homeNavigation';
 import type { HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
@@ -41,6 +42,7 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
           <a href={`${homePrefix}#top`} aria-current={onHome ? 'page' : undefined} ref={firstMenuLink} onClick={closeMenu}>Home</a>
           <a href={`${homePrefix}#features`} onClick={closeMenu}>Features</a>
           <a href={`${homePrefix}#tournaments`} onClick={closeMenu}>Tournaments</a>
+          <NavLink to="/matches" onClick={closeMenu}>Matches</NavLink>
           {viewer.kind === 'registered' && (
             <HomeAction
               action={target(destinations.myTournaments, 'My tournaments is not connected yet.')}

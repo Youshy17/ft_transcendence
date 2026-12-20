@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { joinTarget, organizeTarget } from '../homeNavigation';
 import type { ActionTarget, HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
+import { PageStatus } from './PageStatus';
 
 export type SiteOutlet = { organize: ActionTarget; join: ActionTarget; destinations: HomeDestinations; onUnavailable: ShowNotice };
 
@@ -21,7 +22,9 @@ export function SiteLayout({ viewer, destinations, onLogout }: SiteLayoutProps) 
       <a className="skip-link" href="#main-content">Skip to content</a>
       <Navbar viewer={viewer} destinations={destinations} onUnavailable={setNotice} onHome={onHome} onLogout={onLogout} />
       <main id="main-content" tabIndex={-1}>
-        <Outlet context={outlet} />
+        <Suspense fallback={<PageStatus title="Loading" message="Loading the page…" loading />}>
+          <Outlet context={outlet} />
+        </Suspense>
       </main>
       <Footer organize={organize} destinations={destinations} onUnavailable={setNotice} onHome={onHome} />
       <div className="home-notice" data-visible={Boolean(notice)}>

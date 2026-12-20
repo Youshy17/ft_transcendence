@@ -521,7 +521,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: 1.375rem;
 }
 
-@media (max-width: 720px) {
+/* five links and the account buttons need this much room */
+@media (max-width: 900px) {
   :root { --nav-height: 64px; }
 
   .nav-inner { padding-block: 8px; }

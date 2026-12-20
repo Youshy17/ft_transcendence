@@ -10,6 +10,8 @@ import { CREATE_TOURNAMENT_PATH } from './components/returnPath';
 import { SiteLayout } from './components/SiteLayout';
 import { HomePage } from './pages/HomePage';
 
+const MatchesPage = lazy(() => import('./pages/matches/MatchesPage'));
+const MatchPage = lazy(() => import('./pages/matches/MatchPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const TwoFactorPage = lazy(() => import('./pages/TwoFactorPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -85,6 +87,9 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
       </Route>
       <Route element={<SiteLayout viewer={viewerFor(auth)} destinations={destinations} onLogout={onLogout} />}>
         <Route index element={<HomePage />} />
+        {/* open to everyone, with or without an account */}
+        <Route path="/matches" element={<MatchesPage />} />
+        <Route path="/matches/:matchId" element={<MatchPage />} />
         <Route element={<RequireAccess auth={auth} signInPath={destinations.login} adminOnly />}>
           {/* older links: the admin tools live in the dashboard */}
           <Route path="/admin" element={<Navigate to={destinations.adminDashboard} replace />} />

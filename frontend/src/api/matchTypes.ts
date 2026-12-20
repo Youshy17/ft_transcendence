@@ -1,0 +1,41 @@
+// Wire types for match-service (services/match-service/src/lib/matchStore.js). Dates arrive as ISO strings.
+export type MatchStatus = 'scheduled' | 'live' | 'finished' | 'cancelled';
+
+// A match has the same id as its fixture in competition-service.
+export type Match = {
+  id: string;
+  tournamentId: string;
+  round: number | null;
+  knockout: boolean;
+  homeTeamId: string;
+  awayTeamId: string;
+  status: MatchStatus;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  homeScore: number;
+  awayScore: number;
+  decidedBy: 'regular' | 'extra_time' | 'penalties' | null;
+  penaltiesHome: number | null;
+  penaltiesAway: number | null;
+  winnerTeamId: string | null;
+};
+
+export type MatchEvent = {
+  id: string;
+  matchId: string;
+  type: 'goal' | 'card' | 'substitution';
+  // for an own goal, the team that gets the goal
+  teamId: string;
+  minute: number;
+  // the scorer, the booked player, or the player going off
+  playerId: string;
+  assistPlayerId: string | null;
+  ownGoal: boolean;
+  card: 'yellow' | 'red' | null;
+  playerInId: string | null;
+  createdAt: string;
+};
+
+export type Lineup = { teamId: string; starters: string[]; bench: string[] };
+export type Lineups = { home: Lineup; away: Lineup };
