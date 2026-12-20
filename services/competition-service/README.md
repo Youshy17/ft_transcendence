@@ -42,6 +42,8 @@ An organizer on someone else's tournament gets 403 `not_tournament_organizer`. D
 
 The admin or the organizer can cancel at any point before the end. Results are final.
 
+**Match length:** `halfDurationMinutes`, the minutes in each half, from 1 to 45 (45 when left out). It can change until the start, like the name, the dates and the seeding; after that it is locked (409 `tournament_locked`). match-service gets it with every fixture.
+
 ## Code
 
 | Folder | What it holds |
@@ -78,9 +80,9 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 | `GET /internal/teams/:id` | id, name, tournamentId, leaderId, status, isActive |
 | `GET /internal/teams/:id/members` | teamId, tournamentId, playerIds (leader first) |
 | `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }`: a moderator, or the person who created the tournament. Admins are checked by the caller, from the token |
-| `GET /internal/fixtures/:id` | teams, round, date, status, knockout |
+| `GET /internal/fixtures/:id` | teams, round, date, status, knockout, halfDurationMinutes |
 
-**Events published:** 22 `competition.*` events on `ft.events`, each with `eventId`, `v`, `occurredAt`, `actorId` and `notify` (who to tell). The names are listed in `src/messaging/events.service.ts`. The one match-service needs is `competition.fixture_ready`: create the match with **id = `fixtureId`**.
+**Events published:** 22 `competition.*` events on `ft.events`, each with `eventId`, `v`, `occurredAt`, `actorId` and `notify` (who to tell). The names are listed in `src/messaging/events.service.ts`. The one match-service needs is `competition.fixture_ready`: create the match with **id = `fixtureId`**. It carries fixtureId, tournamentId, round, homeTeamId, awayTeamId, scheduledAt, knockout and halfDurationMinutes.
 
 **Events consumed:** queue `competition.match_events`.
 

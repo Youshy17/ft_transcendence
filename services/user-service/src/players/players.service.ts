@@ -30,7 +30,7 @@ export class PlayersService {
         const [items, total] = await this.profileRepository.findAndCount({
             where: nameSearch(search).map((name) => ({
                 ...(position && { position }),
-                user: { isActive: true, ...name },   // hide players of soft-deleted users
+                user: { isActive: true, ...name },
             })),
             order: { [sort]: order, id: 'ASC' },
             skip: (page - 1) * limit,
@@ -82,7 +82,6 @@ export class PlayersService {
         });
     }
 
-    // for other services (/internal): who is this player, or null without an active player profile
     async findInternal(userId: string) {
         const profile = await this.profileRepository.findOne({
             where: { userId, user: { isActive: true } },

@@ -49,6 +49,10 @@ export class CreateTournamentDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(2)
   legs?: number;
 
+  /** minutes in each half of a match, 1 to 45 (45 when left out) */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(45)
+  halfDurationMinutes?: number;
+
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10)
   pointsWin?: number;
 

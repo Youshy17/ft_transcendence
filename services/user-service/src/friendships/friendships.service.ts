@@ -9,8 +9,8 @@ import { FriendshipStatus } from '../common/enums/friendship-status.enum.js'
 import { PaginationDto } from '../common/dto/pagination.dto.js'
 import { badRequest, conflict, notFound } from '../common/errors.js'
 import { nameSearch } from '../common/name-search.js'
-import { ChatClient } from '../integrations/chat-client.service.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
+import { PresenceService } from '../presence/presence.service.js'
 
 // always the same answer: someone who was blocked must not be able to tell it from an unknown user
 const userNotFound = () => notFound('user_not_found', 'User not found.');
@@ -29,7 +29,7 @@ export class FriendshipsService {
         @InjectRepository(Friendship)
         private readonly friendshipRepository: Repository<Friendship>,
         private readonly events: EventsService,
-        private readonly chat: ChatClient,
+        private readonly presence: PresenceService,
     ) {}
 
     // ---------- SEND ----------
@@ -185,7 +185,7 @@ export class FriendshipsService {
     async findFriends(
         userId: string,
         query: PaginationDto,
-    ): Promise<{ items: { friend: User; since: Date | null; online: boolean | null }[]; total: number }> {
+    ): Promise<{ items: { friend: User; since: Date | null; online: boolean }[]; total: number }> {
         const { page, limit, search } = query;
 
         // every filter is repeated for both sides (I'm the requester OR the addressee)
@@ -211,11 +211,11 @@ export class FriendshipsService {
         });
 
         const friends = rows.map((row) => (row.requesterId === userId ? row.addressee : row.requester));
-        const online = await this.chat.online(friends.map((friend) => friend.id));
+        const online = this.presence.onlineAmong(friends.map((friend) => friend.id));
         const items = rows.map((row, i) => ({
             friend: friends[i],
             since: row.respondedAt,
-            online: online && online.has(friends[i].id),   // null = chat-service did not answer
+            online: online.has(friends[i].id),
         }));
 
         return { items, total };

@@ -36,7 +36,7 @@ export class UsersService {
 
         const [items, total] = await this.userRepository.findAndCount({
             where: nameSearch(search).map((name) => ({ ...filters, ...name })),
-            order: { [sort]: order, id: 'ASC' },   // the id keeps pages stable when values are equal
+            order: { [sort]: order, id: 'ASC' },
             skip: (page - 1) * limit,
             take: limit,
         });
@@ -50,8 +50,7 @@ export class UsersService {
         return user;
     }
 
-    // id and email come from the token; a new profile is a player (only an admin adds roles),
-    // and a profile I deleted myself comes back with the roles it had
+
     async create(caller: JwtUser, dto: CreateUserDto): Promise<User> {
         const id = caller.sub;
 
@@ -73,14 +72,12 @@ export class UsersService {
         });
     }
 
-    /** admins only (PATCH /:id/roles). The roles are saved in a fixed order, so equal lists compare equal. */
     async setRoles(id: string, admin: JwtUser, wanted: UserRole[]): Promise<User> {
         const roles = Object.values(UserRole).filter((r) => wanted.includes(r));
         return this.write(async (m, emit) => {
             const user = await this.lock(m, id);
             const previousRoles = user.roles;
             if (previousRoles.join() === roles.join()) return user;
-            // so there is always an admin left: the last one can't lock everybody out
             if (id === admin.sub && !roles.includes(UserRole.ADMIN)) {
                 throw conflict('cannot_remove_own_admin', 'You cannot remove your own admin role: ask another admin.');
             }
@@ -122,7 +119,6 @@ export class UsersService {
     private async insertOrReactivate(m: EntityManager, id: string, data: CreateUserDto & Pick<User, 'email'>) {
         const existing = await m.findOne(User, { where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!existing) {
-            // insert, not save: two requests at the same moment must not update each other's row
             await m.insert(User, { ...data, id, roles: [UserRole.PLAYER] });
             return m.findOneByOrFail(User, { id });
         }
@@ -141,7 +137,6 @@ export class UsersService {
         user.deletedById = null;
     }
 
-    // the row stays locked until the commit, so an edit can't undo a deletion made at the same moment
     private async lock(m: EntityManager, id: string): Promise<User> {
         const user = await m.findOne(User, { where: { id, isActive: true }, lock: { mode: 'pessimistic_write' } });
         if (!user) throw userNotFound(id);

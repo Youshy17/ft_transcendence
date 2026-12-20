@@ -171,6 +171,7 @@ export class BracketsService {
       scheduledAt: f.scheduledAt,
       status: f.status,
       knockout: f.tournament.format === TournamentFormat.SINGLE_ELIMINATION,
+      halfDurationMinutes: f.tournament.halfDurationMinutes,
     };
   }
 

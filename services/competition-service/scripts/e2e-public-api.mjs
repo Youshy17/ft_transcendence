@@ -45,15 +45,17 @@ r = await call('POST', P, writer.key, { ...dto, legs: 3 });
 check('invalid body -> 400 with the field', is(r, 400, 'invalid_input') && r.body.details.fields.legs);
 r = await call('POST', P, writer.key, dto);
 const t = r.body;
-check('POST -> 201 draft, created as the admin of the key', r.status === 201 && t.status === 'draft' && t.createdById === admin.id && t.legs === 2, show(r));
+check('POST -> 201 draft, created as the admin of the key', r.status === 201 && t.status === 'draft' && t.createdById === admin.id && t.legs === 2 && t.halfDurationMinutes === 45, show(r));
 r = await call('GET', `${P}/${t.id}`, writer.key);
 check('drafts are not readable -> 404', is(r, 404, 'tournament_not_found'));
 r = await call('GET', `${P}?search=${tag}`, writer.key);
 check('nor listed', r.body.total === 0);
 r = await call('PUT', `${P}/${t.id}`, writer.key, { name: 'Half' });
 check('PUT needs the full body -> 400', is(r, 400, 'invalid_input'));
+r = await call('PUT', `${P}/${t.id}`, writer.key, { ...dto, halfDurationMinutes: 30 });
+check('PUT sets halfDurationMinutes', r.status === 200 && r.body.halfDurationMinutes === 30, show(r));
 r = await call('PUT', `${P}/${t.id}`, writer.key, { ...dto, name: `Api2 ${tag}`, legs: undefined });
-check('PUT replaces; a field left out goes back to its default', r.status === 200 && r.body.name === `Api2 ${tag}` && r.body.legs === 1, show(r));
+check('PUT replaces; a field left out goes back to its default', r.status === 200 && r.body.name === `Api2 ${tag}` && r.body.legs === 1 && r.body.halfDurationMinutes === 45, show(r));
 r = await call('PUT', `${P}/${randomUUID()}`, writer.key, dto);
 check('PUT unknown -> 404', is(r, 404, 'tournament_not_found'));
 r = await call('DELETE', `${P}/${t.id}`, reader.key);
@@ -88,6 +90,8 @@ check('uses GET, POST, PUT and DELETE', ['get', 'post', 'put', 'delete'].every((
 check('describes the key header', doc.components.securitySchemes['api-key'].name === 'X-API-Key');
 const schema = doc.components.schemas;
 check('describes the body: required fields and limits', schema.CreateTournamentDto.required.sort().join() === 'format,name,registrationDeadline,startDate' && schema.CreateTournamentDto.properties.maxTeams.maximum === 64, JSON.stringify(schema.CreateTournamentDto));
+const half = schema.CreateTournamentDto.properties.halfDurationMinutes;
+check('describes halfDurationMinutes: optional, 1 to 45, in the answer too', half?.minimum === 1 && half?.maximum === 45 && !schema.CreateTournamentDto.required.includes('halfDurationMinutes') && schema.TournamentDto.properties.halfDurationMinutes, JSON.stringify(half));
 check('describes the answer', schema.TournamentDto.properties.teams && schema.StandingRowDto && schema.ErrorDto, Object.keys(schema).join());
 check('nothing internal in the schemas', !Object.keys(schema).some((s) => /ApiKey|Invite|Moderator/.test(s)), Object.keys(schema).join());
 

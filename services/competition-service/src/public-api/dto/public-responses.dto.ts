@@ -28,6 +28,11 @@ export class TournamentDto {
   maxPlayersPerTeam: number;
   /** 1, or 2 for a home-and-away league */
   legs: number;
+  /**
+   * minutes in each half of a match, 1 to 45
+   * @example 45
+   */
+  halfDurationMinutes: number;
   pointsWin: number;
   pointsDraw: number;
   pointsLoss: number;

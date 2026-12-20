@@ -141,6 +141,14 @@ user-service ignores the roles in the token: an admin here needs a profile that 
   Limit: <input name="limit" type="number" value=""> (1 to 50)<br>
   <button>Send</button>
 </form>
+<form class="api" data-method="PUT" data-path="/api/users/me/presence">
+  <h4>I'm online (the heartbeat; the app sends it every 30 s) — PUT /me/presence</h4>
+  <button>Send</button>
+</form>
+<form class="api" data-method="DELETE" data-path="/api/users/me/presence">
+  <h4>I'm offline (at logout) — DELETE /me/presence</h4>
+  <button>Send</button>
+</form>
 <form class="api" data-method="GET" data-path="/api/users/friends/relationship/{userId}">
   <h4>Me and this person — GET /friends/relationship/{userId}</h4>
   User id: <input name="userId" size="38"><br>

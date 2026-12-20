@@ -17,11 +17,9 @@ import { OptionalAuth } from '../common/decorators/optional-auth.decorator.js'
 import { Roles } from '../common/decorators/roles.decorator.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
 
-// private: full data, for the owner (/me) and admins
 const toResponse = (profile: PlayerProfile) =>
     plainToInstance(PlayerResponseDto, profile, { excludeExtraneousValues: true });
 
-// public: safe fields only, for viewing other players
 const toPublic = (profile: PlayerProfile) =>
     plainToInstance(PublicPlayerResponseDto, profile, { excludeExtraneousValues: true });
 
@@ -29,8 +27,6 @@ const toPublic = (profile: PlayerProfile) =>
 @Controller('players')
 export class PlayersController {
     constructor(private readonly playersService: PlayersService) {}
-
-    // ---------- MY player profile (id comes from the token) ----------
 
     @Post('me')
     async createMe(

@@ -124,7 +124,7 @@ check('both semis finished at once', semis.every((x) => x.status === 200), semis
 r = await get(`/fixtures/${final.id}`);
 check('final: Seed 5 v Seed 2, date kept', r.body.status === 'scheduled' && r.body.homeTeam.name === 'Seed 5' && r.body.awayTeam.name === 'Seed 2' && r.body.scheduledAt, show(r));
 r = internal('match-service', `http://competition-service:3003/internal/fixtures/${final.id}`);
-check('internal fixture has the contract fields', r.status === 200 && r.body.knockout === true && r.body.homeTeamId === ids[4] && r.body.round === 3 && Object.keys(r.body).length === 8, JSON.stringify(r));
+check('internal fixture has the contract fields', r.status === 200 && r.body.knockout === true && r.body.homeTeamId === ids[4] && r.body.round === 3 && r.body.halfDurationMinutes === 45 && Object.keys(r.body).length === 9, JSON.stringify(r));
 r = await get(`${K}/fixtures?status=finished`);
 check('filter fixtures by status', r.body.length === 3 && r.body.every((f) => f.status === 'finished'), show(r));
 r = await get(`${K}/fixtures?round=2`);
@@ -175,5 +175,38 @@ r = await get(`/tournaments/${cx.id}/fixtures`);
 check('the played match keeps its result, the others are cancelled', r.body.map((f) => f.status).sort().join() === 'cancelled,cancelled,finished', show(r));
 r = await result(r.body.find((f) => f.status === 'cancelled'), { homeScore: 1, awayScore: 0 });
 check('result after cancel -> 409', is(r, 409, 'tournament_not_in_progress'));
+
+console.log('\n# half length (halfDurationMinutes)');
+const halves = { name: `Halves ${tag}`, format: 'single_elimination', startDate: inDays(10), registrationDeadline: inDays(5) };
+r = await post('/tournaments', admin, halves);
+check('left out -> 45', r.status === 201 && r.body.halfDurationMinutes === 45, show(r));
+const hid = r.body.id;
+const H = `/tournaments/${hid}`;
+for (const bad of [0, 46, 1.5, 'abc']) {
+  r = await post('/tournaments', admin, { ...halves, halfDurationMinutes: bad });
+  check(`${JSON.stringify(bad)} -> 400 invalid_input`, is(r, 400, 'invalid_input') && r.body.details.fields.halfDurationMinutes, show(r));
+}
+r = await post('/tournaments', admin, { ...halves, name: `Halves 45 ${tag}`, halfDurationMinutes: 45 });
+check('45 is the maximum: accepted', r.status === 201 && r.body.halfDurationMinutes === 45, show(r));
+await api('DELETE', `${C}/tournaments/${r.body.id}`, admin.tok);
+r = await patch(H, admin, { halfDurationMinutes: null });
+check('null -> 400 invalid_input', is(r, 400, 'invalid_input') && r.body.details.fields.halfDurationMinutes, show(r));
+r = await patch(H, admin, { halfDurationMinutes: 1 });
+check('1 is the minimum: accepted', r.status === 200 && r.body.halfDurationMinutes === 1, show(r));
+await post(`${H}/open`, admin);
+r = await patch(H, admin, { halfDurationMinutes: 20 });
+check('can still change while registration is open', r.status === 200 && r.body.halfDurationMinutes === 20, show(r));
+await approvedTeam(admin, hid, p5, 'Half One');
+await approvedTeam(admin, hid, p6, 'Half Two');
+await post(`${H}/close-registration`, admin);
+r = await post(`${H}/start`, admin);
+check('started', r.status === 200, show(r));
+r = await patch(H, admin, { halfDurationMinutes: 30 });
+check('locked once the tournament has started -> 409 tournament_locked', is(r, 409, 'tournament_locked'), show(r));
+const [halfFixture] = (await get(`${H}/fixtures`)).body;
+r = internal('match-service', `http://competition-service:3003/internal/fixtures/${halfFixture.id}`);
+check('the internal fixture gives match-service the value: 20', r.status === 200 && r.body.halfDurationMinutes === 20, JSON.stringify(r));
+r = await get(H);
+check('the tournament still says 20', r.body.halfDurationMinutes === 20 && r.body.status === 'in_progress', show(r));
 
 finish();

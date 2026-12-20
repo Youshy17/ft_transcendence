@@ -30,7 +30,6 @@ export class User {
     @Column({ type: 'varchar', length: 100 })
     nationality: string;
 
-    // a file name in AVATAR_DIR; null = the default picture. Responses show avatarUrl instead
     @Column({ name: 'avatar_file', type: 'varchar', length: 60, nullable: true })
     avatarFile: string | null;
 
@@ -55,7 +54,6 @@ export class User {
     @Column({ name: 'deleted_by_id', type: 'uuid', nullable: true })
     deletedById: string | null;
 
-    // the global roles; user-service owns them and only an admin changes them (PATCH /:id/roles)
     @Column({
       type: 'enum',
       enum: UserRole,

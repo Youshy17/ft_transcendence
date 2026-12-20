@@ -15,7 +15,6 @@ export class PlayerQueryDto extends PaginationDto {
   @IsOptional() @IsEnum(PlayerSort)
   sort: PlayerSort = PlayerSort.CREATED_AT;
 
-  // default: newest first, or the smallest number first
   @IsOptional() @IsEnum(SortOrder)
   order?: SortOrder;
 }

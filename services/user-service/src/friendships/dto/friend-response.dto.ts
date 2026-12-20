@@ -9,6 +9,6 @@ export class FriendResponseDto {
     // when the friendship started (the moment the request was accepted)
     @Expose() since: Date | null;
 
-    // null when chat-service does not answer
-    @Expose() online: boolean | null;
+    // true when the friend called user-service in the last 90 s (the app sends a heartbeat every 30 s)
+    @Expose() online: boolean;
 }

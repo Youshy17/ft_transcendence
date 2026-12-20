@@ -12,15 +12,13 @@ export enum UserSort {
 
 export enum UserStatus {
   ACTIVE = 'active',
-  DELETED = 'deleted',   // admins only
+  DELETED = 'deleted',
 }
 
-// ids=a,b,c -> [a, b, c]; "ids=" -> [] (nobody, not everybody)
 const toList = ({ value }: { value: unknown }) =>
   value === undefined ? value : [value].flat().flatMap((v) => String(v).split(',')).filter(Boolean);
 
 export class UserQueryDto extends PaginationDto {
-  // all the ids fit on one page unless the caller sets a limit
   override limit: number = undefined;
 
   @IsOptional() @Transform(toList) @ArrayMaxSize(MAX_IDS) @IsUUID('all', { each: true })
@@ -32,7 +30,6 @@ export class UserQueryDto extends PaginationDto {
   @IsOptional() @IsEnum(UserSort)
   sort: UserSort = UserSort.CREATED_AT;
 
-  // default: newest first, or A to Z
   @IsOptional() @IsEnum(SortOrder)
   order?: SortOrder;
 

@@ -17,7 +17,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js'
 const toRequestResponse = (friendship: Friendship) =>
     plainToInstance(FriendRequestResponseDto, friendship, { excludeExtraneousValues: true });
 
-const toFriendResponse = (item: { friend: User; since: Date | null; online: boolean | null }) =>
+const toFriendResponse = (item: { friend: User; since: Date | null; online: boolean }) =>
     plainToInstance(FriendResponseDto, item, { excludeExtraneousValues: true });
 
 const toBlockedResponse = (item: { blockedUser: User; blockedAt: Date | null }) =>

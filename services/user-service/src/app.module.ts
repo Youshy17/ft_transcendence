@@ -9,18 +9,18 @@ import { AvatarsModule } from './avatars/avatars.module.js';
 import { FriendshipsModule } from './friendships/friendships.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { PresenceModule } from './presence/presence.module.js';
 
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       useFactory: async () => {
-        await renameRoles(process.env.DATABASE_URL);   // before synchronize, see the file
+        await renameRoles(process.env.DATABASE_URL);
         return {
           type: 'postgres' as const,
           url: process.env.DATABASE_URL,
           uuidExtension: 'pgcrypto' as const,
           autoLoadEntities: true,
-          // development only: production needs migrations (platform contracts)
           synchronize: process.env.NODE_ENV !== 'production',
         };
       },
@@ -28,10 +28,11 @@ import { MessagingModule } from './messaging/messaging.module.js';
     AuthModule,
     MessagingModule,
     AvatarsModule,
+    PresenceModule,
     PlayersModule,
     FriendshipsModule,
     InternalModule,
-    UsersModule,   // keep last: its GET /:id would catch other routes
+    UsersModule,
   ],
   controllers: [AppController],
 })

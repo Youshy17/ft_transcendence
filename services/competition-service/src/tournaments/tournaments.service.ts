@@ -23,8 +23,11 @@ type TeamCounts = Record<'forming' | 'pending' | 'approved' | 'rejected', number
 const emptyCounts = (): TeamCounts => ({ forming: 0, pending: 0, approved: 0, rejected: 0 });
 
 // fields an admin may still change once registration has opened
-// (seeding too: it changes nothing for the players before the start)
-const EDITABLE_AFTER_OPEN = new Set(['name', 'description', 'startDate', 'endDate', 'registrationDeadline', 'seeding']);
+// (seeding and the half length too: they change nothing for the players before the start,
+// and no match exists before the start)
+const EDITABLE_AFTER_OPEN = new Set([
+  'name', 'description', 'startDate', 'endDate', 'registrationDeadline', 'seeding', 'halfDurationMinutes',
+]);
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 const NULLABLE = new Set(['description', 'endDate']);
@@ -121,7 +124,7 @@ export class TournamentsService {
         }
         const locked = changed.filter((k) => !EDITABLE_AFTER_OPEN.has(k));
         if (locked.length) {
-          throw conflict('field_locked', 'Once registration has opened, only name, description, dates and seeding can change.', {
+          throw conflict('field_locked', 'Once registration has opened, only name, description, dates, seeding and halfDurationMinutes can change.', {
             fields: locked,
           });
         }
@@ -281,6 +284,7 @@ export class TournamentsService {
       minPlayersPerTeam: dto.minPlayersPerTeam ?? 1,
       maxPlayersPerTeam: dto.maxPlayersPerTeam ?? 11,
       legs: dto.legs ?? 1,
+      halfDurationMinutes: dto.halfDurationMinutes ?? 45,
       pointsWin: dto.pointsWin ?? 3,
       pointsDraw: dto.pointsDraw ?? 1,
       pointsLoss: dto.pointsLoss ?? 0,
@@ -353,6 +357,7 @@ export class TournamentsService {
       minPlayersPerTeam: t.minPlayersPerTeam,
       maxPlayersPerTeam: t.maxPlayersPerTeam,
       legs: t.legs,
+      halfDurationMinutes: t.halfDurationMinutes,
       pointsWin: t.pointsWin,
       pointsDraw: t.pointsDraw,
       pointsLoss: t.pointsLoss,
