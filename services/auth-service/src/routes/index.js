@@ -219,7 +219,7 @@ router.post('/refresh', async (req, res, next) => {
   } catch (error) {
     if (['invalid_refresh_token', 'account_disabled', 'user_not_found'].includes(error.code)) {
       clearRefreshCookie(req, res);
-      return next(refreshTokens.invalidRefresh());
+     return res.json({ accessToken: null, tokenType: null, expiresIn: null, user: null });
     }
     return next(error);
   }

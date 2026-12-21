@@ -35,6 +35,8 @@ function fixtureData(input) {
     scheduledAt: timestamp(f.scheduledAt, 'scheduledAt', true),
     round: f.round == null ? null : integer(f.round, 'round', 0),
     knockout: f.knockout,
+    // Missing = 45 so an older competition-service still works.
+    halfDurationMinutes: f.halfDurationMinutes == null ? 45 : integer(f.halfDurationMinutes, 'halfDurationMinutes', 1, 45),
   };
   if (data.homeTeamId === data.awayTeamId || typeof data.knockout !== 'boolean') {
     throw new Error('Invalid fixture teams or knockout');

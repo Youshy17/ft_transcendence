@@ -67,7 +67,6 @@ Files: `docker-compose.logging.yml`, `infra/elk/filebeat/filebeat.yml`,
 - **Rootless Docker (42 machines):** Docker's log folder and socket are not in `/var/lib/docker` and
   `/var/run/docker.sock`. The Makefile asks Docker (`docker info`, `docker context inspect`) and passes
   `DOCKER_ROOT_DIR` / `DOCKER_SOCKET` to Compose, so filebeat and cadvisor mount the right paths.
-  `make docker-paths` shows what was found; a value in `.env` overrides it.
 - **Retention policy** (`elk-setup.sh`, ILM policy `ft-logs-policy`): days 0-2 normal; after 2 days
   the index becomes read-only and is compacted; after 14 days it is deleted.
 - **Security:** login required everywhere (`xpack.security.enabled`). Logstash writes with its own

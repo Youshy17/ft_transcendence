@@ -595,7 +595,7 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | Browser warns about the certificate | Caddy's local authority is not trusted by your browser | Normal in development: click **Advanced → Proceed** |
 | caddy: `error mounting ... /etc/caddy` | Container created before a config change | `docker compose up -d --force-recreate caddy` |
 | Roles/schemas missing | DB volume already existed when the init script changed | `make reset` |
-| filebeat or cadvisor: `error while creating mount source path '/var/lib/docker/containers': … permission denied` | Rootless Docker keeps its files elsewhere (42 machines) | The Makefile finds the right folder by itself (`docker info`). Use `make up-all`, not `docker compose up` directly, or set `DOCKER_ROOT_DIR` / `DOCKER_SOCKET` in `.env` |
+| filebeat or cadvisor: `error while creating mount source path '/var/lib/docker/containers': … permission denied` | Rootless Docker keeps its files elsewhere (42 machines) | The Makefile finds the right folder by itself (`docker info`). Use `make up-all`, not `docker compose up` directly |
 | `password authentication failed` | `.env` passwords changed after the DB was created | `make reset` |
 | Services `unhealthy` right after start | Database still booting, `npm install` running, or Nest compiling | Wait (up to ~90 s), `make ps`, `make logs s=<service>` |
 | Service log: `no package.json in this service folder` | Service folder empty or wrong | Restore it from git |

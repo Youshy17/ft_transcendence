@@ -8,7 +8,7 @@ const fixtures = require('../lib/fixtures');
 const outbox = require('../lib/outbox');
 const { AppError } = require('../lib/errors');
 const { makeEvent, publishAll } = require('../lib/events');
-const { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups } = require('../lib/matchRules');
+const { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups, maxMinute } = require('../lib/matchRules');
 const { matchUpdated, matchRoomEvent, broadcastAll } = require('../realtime/broadcast');
 const { requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize } = require('../middleware/auth');
 const {
@@ -218,6 +218,9 @@ async function addMatchEvent(req, kind) {
 
   return store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
     assertTeamInMatch(match, body.teamId);
+    if (body.minute > maxMinute(match)) {
+      throw new AppError(422, 'invalid_minute', `Minute must be between 0 and ${maxMinute(match)} for this match.`);
+    }
     const rows = await store.lineupRows(match.id, transaction);
     const history = await store.activeEvents(match.id, transaction);
 

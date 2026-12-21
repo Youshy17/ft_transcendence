@@ -4,7 +4,7 @@
 *.crt
 *.pem
 !.env.example
-
+services/match-service/migrations
 backups/*
 !backups/.gitkeep
 

@@ -162,7 +162,7 @@ const validateGoal = middleware((req) => {
   rejectUnknownFields(b, ['teamId', 'playerId', 'assistPlayerId', 'minute', 'ownGoal']);
   const result = {
     teamId: uuid(b.teamId, 'teamId'),
-    minute: integer(b.minute, 'minute', 0, 130),
+    minute: integer(b.minute, 'minute', 0, 150),
     playerId: uuid(b.playerId, 'playerId'),
   };
   if (b.ownGoal !== undefined && typeof b.ownGoal !== 'boolean') throw invalid({ ownGoal: 'Expected boolean' });
@@ -176,7 +176,7 @@ const validateCard = middleware((req) => {
   rejectUnknownFields(b, ['teamId', 'playerId', 'card', 'minute']);
   const result = {
     teamId: uuid(b.teamId, 'teamId'),
-    minute: integer(b.minute, 'minute', 0, 130),
+    minute: integer(b.minute, 'minute', 0, 150),
     playerId: uuid(b.playerId, 'playerId'),
   };
   if (!['yellow', 'red'].includes(b.card)) throw invalid({ card: 'Expected yellow or red' });
@@ -189,7 +189,7 @@ const validateSubstitution = middleware((req) => {
   rejectUnknownFields(b, ['teamId', 'playerOutId', 'playerInId', 'minute']);
   const result = {
     teamId: uuid(b.teamId, 'teamId'),
-    minute: integer(b.minute, 'minute', 0, 130),
+    minute: integer(b.minute, 'minute', 0, 150),
     playerOutId: uuid(b.playerOutId, 'playerOutId'),
     playerInId: uuid(b.playerInId, 'playerInId'),
   };

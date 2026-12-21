@@ -168,3 +168,15 @@ function groupLineups(match, rows) {
 }
 
 module.exports = { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups };
+
+// Latest minute an event can have in this match.
+// Normal time = 2 halves. Stoppage time allowance = a third of a half per half.
+// Knockout matches can go to extra time: +2 thirds of a half (30 for 45), stoppage included.
+// Example 45-min halves: league 90 + 30 = 120, knockout 90 + 30 + 30 = 150.
+function maxMinute(match) {
+  const half = match.halfDurationMinutes || 45;
+  const third = Math.ceil(half / 3);
+  const normal = 2 * half + 2 * third;
+  return match.knockout ? normal + 2 * third : normal;
+}
+module.exports.maxMinute = maxMinute;

@@ -17,8 +17,22 @@ const sequelize = new Sequelize(process.env.DATABASE_URL, {
   },
 });
 
+// Creates the schema and every table on startup, so a fresh `make reset` works.
+// sync() only creates MISSING tables: it never drops or changes existing ones.
+// Safe to run on every start, and with several replicas (advisory lock).
 async function initialize() {
   await sequelize.authenticate();
+  require('../models'); // registers every model on this sequelize instance
+
+  await sequelize.transaction(async (transaction) => {
+    await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(\'match-service-schema\'))', { transaction });
+    await sequelize.query('CREATE SCHEMA IF NOT EXISTS matches', { transaction });
+  });
+  await sequelize.sync();
+
+  // Upgrades for databases created by an older version (sync does not add columns).
+  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS half_duration_minutes INTEGER NOT NULL DEFAULT 45');
+  await sequelize.query('CREATE INDEX IF NOT EXISTS outbox_unpublished_idx ON matches.outbox (created_at) WHERE published_at IS NULL');
 }
 
 async function close() {

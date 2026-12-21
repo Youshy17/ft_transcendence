@@ -7,17 +7,7 @@ const { sequelize } = require('../lib/db');
 // The row is written in the same transaction as the change, then lib/outbox.js publishes it
 // and sets publishedAt. If RabbitMQ is down, the row just waits and is retried.
 //
-// SQL (run once on the matches database):
-//   CREATE TABLE IF NOT EXISTS matches.outbox (
-//     id           UUID PRIMARY KEY,               -- = payload.eventId
-//     routing_key  TEXT NOT NULL,
-//     payload      JSONB NOT NULL,
-//     attempts     INTEGER NOT NULL DEFAULT 0,
-//     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-//     published_at TIMESTAMPTZ
-//   );
-//   CREATE INDEX IF NOT EXISTS outbox_unpublished_idx
-//     ON matches.outbox (created_at) WHERE published_at IS NULL;
+// The table and its index are created on startup by lib/db.js initialize().
 const OutboxMessage = sequelize.define('OutboxMessage', {
   id: {
     type: DataTypes.UUID,

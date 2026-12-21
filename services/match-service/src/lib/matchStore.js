@@ -8,7 +8,7 @@ const { AppError } = require('./errors');
 
 // Explicit response shapes: never leak internal fields (createdById, deletedAt, ...).
 const MATCH_FIELDS = [
-  'id', 'tournamentId', 'round', 'knockout', 'homeTeamId', 'awayTeamId',
+  'id', 'tournamentId', 'round', 'knockout', 'halfDurationMinutes', 'homeTeamId', 'awayTeamId',
   'status', 'scheduledAt', 'startedAt', 'finishedAt', 'homeScore', 'awayScore',
   'decidedBy', 'penaltiesHome', 'penaltiesAway', 'winnerTeamId',
 ];

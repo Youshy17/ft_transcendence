@@ -43,10 +43,10 @@ function optionalAuth(req, _res, next) {
   if (req.get('authorization') === undefined) return next();
   try {
     req.auth = readToken(req);
-    return next();
   } catch (error) {
-    return next(error);
+    req.auth = null ;
   }
+  return next();
 }
 
 function requireRole(...allowedRoles) {

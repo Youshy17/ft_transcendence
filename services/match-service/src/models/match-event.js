@@ -36,7 +36,7 @@ const MatchEvent = sequelize.define('MatchEvent', {
     allowNull: false,
     validate: {
       min: 0,
-      max: 130,
+      max: 150, // sanity cap; the real limit depends on the match (lib/matchRules.js maxMinute)
     },
   },
 
