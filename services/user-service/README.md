@@ -27,12 +27,21 @@ The list of users is `GET /api/users/?search=…`, **with the slash before the `
 
 ## How a profile lives
 
-1. After the first login there is no profile: `GET /me` answers 404 `user_not_found`. The frontend shows the onboarding form.
+1. After the first login there is no profile: `GET /me` answers 204, with no body. The frontend shows the onboarding form.
 2. `POST /me` creates it, with the roles `["player"]`. The id and email come from the token. Until then, player and friend routes answer 404 `profile_required`.
 3. `DELETE /me` hides the profile everywhere. `POST /me` brings it back.
 4. When an **admin** deletes a user, only an admin can restore them. `POST /me` then answers 403 `account_disabled_by_admin`.
 
+`GET /players/me` also answers 204 while there is no player profile. "Nothing yet" is a normal state, not an error: Chrome prints every 4xx answer in red in the console.
+
 Guests can read public profiles and player profiles. Only the owner and admins see the email, birth date, roles and weight.
+
+Rules of `POST /me` and `PATCH /me` (400 `invalid_input` otherwise):
+
+- `firstName`, `lastName`: letters of any alphabet, with one hyphen, space or apostrophe (`'` or `’`) between two letters: `Jean-Luc`, `Mary Ann`, `O'Brien`. Spaces at the ends and repeated spaces are cleaned first. At most 100 characters.
+- `dateOfBirth`: `YYYY-MM-DD`, a real day, for an age from 12 to 120 on the day of the request (in UTC). Born on 29 February, the birthday is on 1 March in other years.
+
+Profiles saved before these rules keep their values until they are changed.
 
 ## Roles
 
@@ -85,6 +94,7 @@ Files are in the Docker volume `user-avatars`. Caddy refuses requests over 5 MB 
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
 | `internal/` | Routes for other services; Caddy does not expose them |
 | `presence/` | Who is online: the heartbeat routes and the in-memory list |
+| `migrations/`, `database/` | The changes of the tables, and the code that runs them at start (see [Database](#database)) |
 | `auth/`, `common/` | JWT check, errors, validation |
 
 Three rules to keep when you change something:
@@ -142,9 +152,24 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 
 Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `AVATAR_DIR`, `AVATAR_MAX_BYTES`, `JWT_PUBLIC_KEY_PATH`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
 
-With `NODE_ENV=production`, TypeORM no longer creates the tables. **Migrations are not written yet**, so they are needed before a production start.
+## Database
 
-A database from before December 2026 keeps one unused table. Remove it with `DROP TABLE users.player_stats;` (in `make psql`).
+Tables change only through migrations, in `src/migrations/`: `synchronize` is off, in development too. At every start, before it answers, user-service runs the migrations its database has not run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists those done.
+
+To change an entity:
+
+1. Change the entity. If you deleted or renamed an entity file, restart user-service first, so `dist/` keeps no old copy.
+2. Generate the migration from the difference with the database:
+
+   ```bash
+   docker compose exec user-service npm run migration:generate -- src/migrations/AddNickname
+   ```
+
+3. Read the new file, add its class at the end of `src/migrations/index.ts`, and restart user-service.
+
+`npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
+
+A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded; `DropPlayerStats` then removes the old unused `player_stats` table. `src/database/rename-roles.ts` runs before all of that, for a database older than `roles`.
 
 ## Tests
 

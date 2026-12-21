@@ -54,10 +54,11 @@ export class User {
     @Column({ name: 'deleted_by_id', type: 'uuid', nullable: true })
     deletedById: string | null;
 
+    // The type is users_roles_enum, TypeORM's own name for it. Don't add enumName with that same name:
+    // TypeORM would then see a change on every comparison, and put it in every new migration.
     @Column({
       type: 'enum',
       enum: UserRole,
-      enumName: 'users_roles_enum',
       array: true,
       default: [UserRole.PLAYER],
     })

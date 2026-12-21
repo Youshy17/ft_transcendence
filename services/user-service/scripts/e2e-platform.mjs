@@ -78,7 +78,7 @@ console.log('\n# profile');
 const fresh = { id: randomUUID() };
 fresh.tok = token('player', fresh.id);
 r = await api('GET', `${U}/me`, fresh.tok);
-check('GET /me before onboarding -> 404 user_not_found', is(r, 404, 'user_not_found'), show(r));
+check('GET /me before onboarding -> 204, no body', r.status === 204 && r.body === '', show(r));
 r = await api('POST', `${U}/players/me`, fresh.tok, { position: 'forward', preferredFoot: 'left', height: 180, weight: 75, jerseyNumber: 9 });
 check('player profile before onboarding -> 404 profile_required', is(r, 404, 'profile_required'), show(r));
 r = await api('POST', `${U}/friends/requests`, fresh.tok, { addresseeId: ana.id });
@@ -104,6 +104,22 @@ await bad('position null', '/players/me', { position: null }, 'position');
 await bad('jersey number null', '/players/me', { jerseyNumber: null }, 'jerseyNumber');
 await bad('birth date in the future', '/me', { dateOfBirth: '2090-01-01' }, 'dateOfBirth');
 await bad('birth date that does not exist', '/me', { dateOfBirth: '2001-02-30' }, 'dateOfBirth');
+// the same day n years ago, in UTC like the server: someone who turns n today
+const yearsAgo = (n) => { const d = new Date().toISOString().slice(0, 10); return `${Number(d.slice(0, 4)) - n}${d.slice(4)}`; };
+await bad('aged 11', '/me', { dateOfBirth: yearsAgo(11) }, 'dateOfBirth');
+await bad('aged 121', '/me', { dateOfBirth: yearsAgo(121) }, 'dateOfBirth');
+for (const age of [12, 120]) {
+  r = await api('PATCH', `${U}/me`, ana.tok, { dateOfBirth: yearsAgo(age) });
+  check(`aged ${age} -> 200`, r.status === 200 && r.body.dateOfBirth === yearsAgo(age), show(r));
+}
+for (const [what, firstName] of [['a digit', 'Ana2'], ['an underscore', 'Ana_Maria'], ['two hyphens', 'Ana--Maria'], ['a hyphen at the end', 'Ana-'], ['an emoji', 'Ana 😀']]) {
+  await bad(`firstName with ${what}`, '/me', { firstName }, 'firstName');
+}
+await bad('lastName with a dot', '/me', { lastName: 'St. John' }, 'lastName');
+for (const names of [{ firstName: 'Jean-Luc', lastName: "O'Brien d’Arc" }, { firstName: 'Zoë', lastName: 'محمد' }]) {
+  r = await api('PATCH', `${U}/me`, ana.tok, names);
+  check(`names ${names.firstName} ${names.lastName} -> 200`, r.status === 200 && r.body.firstName === names.firstName && r.body.lastName === names.lastName, show(r));
+}
 await bad('bio over 500 characters', '/me', { bio: 'x'.repeat(501) }, 'bio');
 await bad('NUL character', '/me', { bio: 'a\u0000b' });
 r = await api('PATCH', `${U}/me`, ana.tok, { bio: 'x'.repeat(500), firstName: '  Ana   Maria ' });

@@ -28,16 +28,18 @@ All are `GET` and need no token. Names of players come from user-service; rows c
 |---|---|
 | `/players/:userId?tournamentId` | `{userId, totals, byTournament}`. Unknown player: zeros, not 404 |
 | `/players?tournamentId&teamId&sort&order&page&limit` | `{items, total, page, limit}`. `sort`: `goals`, `assists`, `matchesPlayed`, `yellowCards`, `redCards`. Without a filter: career totals, where `tournamentId`, `teamId` and `teamName` are null |
-| `/teams/:teamId` | one team |
-| `/tournaments/:id` | summary with `goalsPerMatch` and `topScorer` (null before the first goal) |
+| `/teams/:teamId` | one team. Unknown team: zeros, with `tournamentId` and `teamName` null, not 404 |
+| `/tournaments/:id` | summary with `goalsPerMatch` and `topScorer` (null before the first goal). Unknown tournament: zeros, with `name` and `status` null, not 404 |
 | `/tournaments/:id/teams?sort&order` | array of teams. `sort`: `goalsFor`, `goalsAgainst`, `won`, `cleanSheets` |
 | `/tournaments/:id/top-scorers?limit` | array: goals, then assists, then fewer matches |
 | `/tournaments/:id/top-assists?limit` | array: assists, then goals |
 | `/tournaments/:id/discipline?limit` | array: red cards, then yellow cards |
 
-The three top lists leave out players with 0. Players who are equal on every criterion share a `rank` (1, 2, 2, 4).
+The three top lists leave out players with 0. Players who are equal on every criterion share a `rank` (1, 2, 2, 4). For a tournament with no event yet, the lists are empty (`[]`).
 
-Errors are `{ statusCode, error, message, details? }`: `invalid_input` (400), `tournament_not_found` and `team_not_found` (404).
+"No statistics yet" is a normal state, before the first match, so it is never an error: Chrome prints every 4xx answer in red in the console.
+
+Errors are `{ statusCode, error, message, details? }`: `invalid_input` (400), and `not_found` (404) for a route that does not exist.
 
 ## What counts, and when
 
@@ -84,6 +86,7 @@ Queue `stats.events`. Every event needs `eventId` (UUID) and `occurredAt`; ids a
 | `messaging/` | The consumer and the handlers, the only code that writes. `events.ts` checks the messages |
 | `ledger/` | Every goal and card that was counted, so that an undo takes away exactly the same |
 | `players/`, `teams/`, `tournaments/` | Tables and read routes. `players/leaderboard.ts` is the ranking query |
+| `migrations/`, `database/` | The changes of the tables, and the code that runs them at start (see [Database](#database)) |
 | `common/` | Errors, validation, request metrics |
 
 Two rules to keep when you change something:
@@ -91,11 +94,28 @@ Two rules to keep when you change something:
 - **Write only in a handler.** It runs in one transaction with the event id, so an event is applied completely or not at all.
 - **Change counters with `add(…)`** (`SET goals = goals + 1`), never by reading a value and writing it back.
 
-With `NODE_ENV=production`, TypeORM no longer creates the tables. **Migrations are not written yet**, so they are needed before a production start.
+## Database
+
+Tables change only through migrations, in `src/migrations/`: `synchronize` is off, in development too. At every start, before it listens, stats-service runs the migrations its database has not run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists those done.
+
+To change an entity:
+
+1. Change the entity. If you deleted or renamed an entity file, restart stats-service first, so `dist/` keeps no old copy.
+2. Generate the migration from the difference with the database:
+
+   ```bash
+   docker compose exec stats-service npm run migration:generate -- src/migrations/AddShots
+   ```
+
+3. Read the new file, add its class at the end of `src/migrations/index.ts`, and restart stats-service.
+
+`npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
+
+A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded.
 
 ## Tests
 
-They run on an in-memory Postgres (PGlite), so no other container is needed:
+They run on an in-memory Postgres (PGlite), built by the same migrations, so no other container is needed:
 
 ```bash
 docker compose exec -T stats-service npx vitest run

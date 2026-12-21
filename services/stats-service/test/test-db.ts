@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { DataSource } from 'typeorm';
 import { AppliedMatchEvent } from '../src/ledger/applied-match-event.entity.js';
 import { ProcessedEvent } from '../src/messaging/processed-event.entity.js';
+import { MIGRATIONS } from '../src/migrations/index.js';
 import { MatchAppearance } from '../src/players/match-appearance.entity.js';
 import { PlayerTournamentStats } from '../src/players/player-tournament-stats.entity.js';
 import { TeamTournamentStats } from '../src/teams/team-tournament-stats.entity.js';
@@ -27,13 +28,14 @@ function pgliteDriver(db: PGlite) {
   };
 }
 
-/** the real schema, in memory: no container needed */
+/** the real schema, built by the migrations, in memory: no container needed */
 export async function testDb(): Promise<DataSource> {
   return new DataSource({
     type: 'postgres',
     driver: pgliteDriver(new PGlite()),
     installExtensions: false,
-    synchronize: true,
+    migrations: MIGRATIONS,
+    migrationsRun: true,
     entities: [
       Tournament, Team, TeamTournamentStats, PlayerTournamentStats, MatchAppearance, AppliedMatchEvent, ProcessedEvent,
     ],

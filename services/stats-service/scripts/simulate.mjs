@@ -119,14 +119,25 @@ check('player board, page 2', r.body.total === 6 && r.body.items.length === 2 &&
 r = await get('/players');
 check('career board', r.status === 200 && r.body.items.every((p) => p.teamId === null), r);
 
+console.log('\n# no event yet: zeros, not 404');
+const unknown = randomUUID();
+r = await get(`/tournaments/${unknown}`);
+check('tournament summary -> 200 with zeros', r.status === 200 && r.body.tournamentId === unknown && r.body.name === null && r.body.status === null
+  && r.body.teams === 0 && r.body.matchesPlayed === 0 && r.body.goals === 0 && r.body.goalsPerMatch === 0 && r.body.winnerTeamId === null && r.body.topScorer === null, r);
+for (const list of ['teams', 'top-scorers', 'top-assists', 'discipline']) {
+  r = await get(`/tournaments/${unknown}/${list}`);
+  check(`its ${list} -> 200 []`, r.status === 200 && Array.isArray(r.body) && r.body.length === 0, r);
+}
+r = await get(`/teams/${unknown}`);
+check('team stats -> 200 with zeros', r.status === 200 && r.body.teamId === unknown && r.body.tournamentId === null && r.body.teamName === null
+  && r.body.played === 0 && r.body.goalsFor === 0 && r.body.goalDiff === 0, r);
+
 console.log('\n# errors');
 const error = async (path, status, code) => { r = await get(path); check(`${path.slice(0, 40)} -> ${status} ${code}`, r.status === status && r.body.error === code && r.body.statusCode === status, r); };
 await error('/players/10', 400, 'invalid_input');
 await error('/players?sort=salary', 400, 'invalid_input');
 await error('/players?limit=51', 400, 'invalid_input');
 await error(`/tournaments/${tournamentId}/top-scorers?limit=0`, 400, 'invalid_input');
-await error(`/tournaments/${randomUUID()}`, 404, 'tournament_not_found');
-await error(`/teams/${randomUUID()}`, 404, 'team_not_found');
 await error('/nothing-here', 404, 'not_found');
 
 console.log('\n# platform');

@@ -9,7 +9,10 @@
     "start:dev": "nest start --watch",
     "dev": "nest start --watch",
     "start:prod": "node dist/main",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migration:generate": "typeorm migration:generate -d dist/database/data-source.js",
+    "migration:create": "typeorm migration:create",
+    "migration:revert": "typeorm migration:revert -d dist/database/data-source.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

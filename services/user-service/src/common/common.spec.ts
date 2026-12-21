@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { CreateUserDto } from '../users/dto/create-user.dto.js';
 import { isBirthDate } from './decorators/is-birth-date.decorator.js';
 import { knownRoles, savedRoles } from './roles.js';
 
@@ -19,9 +22,28 @@ describe('roles', () => {
 
 describe('isBirthDate', () => {
   const today = new Date('2026-12-10T12:00:00Z');
-  it.each(['1900-01-01', '2000-02-29', '2026-12-10'])('accepts %s', (d) => expect(isBirthDate(d, today)).toBe(true));
-  it.each(['2026-12-11', '1899-12-31', '2001-02-29', '2000-13-01', '2000-W10-1', '01/02/2000', '', null, 20000101])(
+  // 2014-12-10: 12 today; 1905-12-11: 120, and 121 tomorrow
+  it.each(['2014-12-10', '1905-12-11', '2000-02-29'])('accepts %s', (d) => expect(isBirthDate(d, today)).toBe(true));
+  // 2014-12-11: 11, and 12 tomorrow; 1905-12-10: 121 today
+  it.each(['2014-12-11', '1905-12-10', '2026-12-10', '2026-12-11', '1899-12-31', '2001-02-29', '2000-13-01', '2000-W10-1', '01/02/2000', '', null, 20000101])(
     'refuses %s',
     (d) => expect(isBirthDate(d, today)).toBe(false),
+  );
+  it('born on 29 February, the birthday is on 1 March in other years', () => {
+    expect(isBirthDate('1904-02-29', new Date('2025-02-28T12:00:00Z'))).toBe(true); // still 120
+    expect(isBirthDate('1904-02-29', new Date('2025-03-01T12:00:00Z'))).toBe(false); // 121
+  });
+});
+
+describe('names', () => {
+  // the rule of CreateUserDto, read from its metadata so the test follows the code
+  const rule = (name: string) => validateSync(plainToInstance(CreateUserDto, { firstName: name })).some((e) => e.property === 'firstName');
+  it.each(['Ana', 'Jean-Luc', 'Mary Ann', "O'Brien", 'D’Angelo', 'Zoë', 'Nguyễn', 'محمد', 'Ἀλέξανδρος', '  Ana   Maria '])(
+    'accepts %s',
+    (name) => expect(rule(name)).toBe(false),
+  );
+  it.each(['Ana2', 'Ana_Maria', 'Ana--Maria', 'Ana -Maria', "Ana''s", '-Ana', 'Ana-', "'Ana", 'St. John', 'Ana😀', '́Ana', ''])(
+    'refuses %s',
+    (name) => expect(rule(name)).toBe(true),
   );
 });

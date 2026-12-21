@@ -269,88 +269,6 @@ Reading tournaments, teams and matches works without a token.</p>
   Winner (team id): <input name="winnerTeamId" size="38" value=""> only for a knockout that ends level<br>
   <button>Save</button>
 </form>
-<hr>
-<h3>6. API keys (admin)</h3>
-<p>The key is shown once, in the answer of "Create".</p>
-<form class="api" data-method="GET" data-path="/api/competitions/api-keys">
-  <h4>List — GET /api-keys</h4>
-  <button>Send</button>
-</form>
-<form class="api" data-method="POST" data-path="/api/competitions/api-keys">
-  <h4>Create — POST /api-keys</h4>
-  Name: <input name="name" size="30" value="My script"><br>
-  Scopes (JSON): <input name="scopes" data-type="json" size="70" value='["read", "write"]'><br>
-  <button>Create</button>
-</form>
-<form class="api" data-method="DELETE" data-path="/api/competitions/api-keys/{keyId}">
-  <h4>Revoke — DELETE /api-keys/{keyId}</h4>
-  Key id: <input name="keyId" size="38"><br>
-  <button>Revoke</button>
-</form>
-<hr>
-<h3>7. Public API</h3>
-<p>These requests send the key below instead of the token. Documentation: <a href="/api/competitions/public/docs">/api/competitions/public/docs</a></p>
-<p>API key: <input id="apiKey" size="60" autocomplete="off"></p>
-<form class="public" data-method="GET" data-path="/api/competitions/public/tournaments">
-  <h4>List — GET /public/tournaments</h4>
-  Status: <select name="status"><option value="">(any)</option><option>registration_open</option><option>registration_closed</option><option>in_progress</option><option>completed</option><option>cancelled</option></select><br>
-  Search: <input name="search" size="30" value=""><br>
-  Limit: <input name="limit" type="number" value="5"><br>
-  <button>Send</button>
-</form>
-<form class="public" data-method="GET" data-path="/api/competitions/public/tournaments/{tournamentId}">
-  <h4>Read one — GET /public/tournaments/{tournamentId}</h4>
-  Tournament id: <input name="tournamentId" size="38"><br>
-  <button>Send</button>
-</form>
-<form class="public" data-method="POST" data-path="/api/competitions/public/tournaments">
-  <h4>Create a draft — POST /public/tournaments</h4>
-  Name: <input name="name" size="30" value="Summer Cup"><br>
-  Format: <select name="format"><option>single_elimination</option><option>round_robin</option></select><br>
-  Registration deadline: <input name="registrationDeadline" size="26" data-days="5"><br>
-  Start date: <input name="startDate" size="26" data-days="9"><br>
-  End date: <input name="endDate" size="26" data-days="20"> (optional)<br>
-  Min teams: <input name="minTeams" type="number" value="2"><br>
-  Max teams: <input name="maxTeams" type="number" value="8"><br>
-  Min players per team: <input name="minPlayersPerTeam" type="number" value="1"><br>
-  Max players per team: <input name="maxPlayersPerTeam" type="number" value="11"><br>
-  Legs: <input name="legs" type="number" value=""> (1 or 2, league only)<br>
-  Minutes per half: <input name="halfDurationMinutes" type="number" value="45"> (1 to 45)<br>
-  Seeding: <select name="seeding"><option>random</option><option>manual</option></select><br>
-  <button>Create</button>
-</form>
-<form class="public" data-method="PUT" data-path="/api/competitions/public/tournaments/{tournamentId}">
-  <h4>Replace a draft — PUT /public/tournaments/{tournamentId}</h4>
-  Tournament id: <input name="tournamentId" size="38"><br>
-  Name: <input name="name" size="30" value="Summer Cup"><br>
-  Format: <select name="format"><option>single_elimination</option><option>round_robin</option></select><br>
-  Registration deadline: <input name="registrationDeadline" size="26" data-days="5"><br>
-  Start date: <input name="startDate" size="26" data-days="9"><br>
-  End date: <input name="endDate" size="26" data-days="20"> (optional)<br>
-  Min teams: <input name="minTeams" type="number" value="2"><br>
-  Max teams: <input name="maxTeams" type="number" value="8"><br>
-  Min players per team: <input name="minPlayersPerTeam" type="number" value="1"><br>
-  Max players per team: <input name="maxPlayersPerTeam" type="number" value="11"><br>
-  Legs: <input name="legs" type="number" value=""> (1 or 2, league only)<br>
-  Minutes per half: <input name="halfDurationMinutes" type="number" value="45"> (1 to 45)<br>
-  Seeding: <select name="seeding"><option>random</option><option>manual</option></select><br>
-  <button>Replace</button>
-</form>
-<form class="public" data-method="DELETE" data-path="/api/competitions/public/tournaments/{tournamentId}">
-  <h4>Delete a draft — DELETE /public/tournaments/{tournamentId}</h4>
-  Tournament id: <input name="tournamentId" size="38"><br>
-  <button>Delete</button>
-</form>
-<form class="public" data-method="GET" data-path="/api/competitions/public/tournaments/{tournamentId}/teams">
-  <h4>Approved teams — GET /public/tournaments/{tournamentId}/teams</h4>
-  Tournament id: <input name="tournamentId" size="38"><br>
-  <button>Send</button>
-</form>
-<form class="public" data-method="GET" data-path="/api/competitions/public/tournaments/{tournamentId}/standings">
-  <h4>Standings — GET /public/tournaments/{tournamentId}/standings</h4>
-  Tournament id: <input name="tournamentId" size="38"><br>
-  <button>Send</button>
-</form>
 </div>
 <div id="side">
 <h3>Response</h3>
@@ -366,45 +284,10 @@ document.querySelectorAll('input[data-days]').forEach(function (el) {
 });
 
 // an id typed in one form is filled in the others
-var SHARED = ['tournamentId', 'teamId', 'requestId', 'fixtureId', 'keyId'];
+var SHARED = ['tournamentId', 'teamId', 'requestId', 'fixtureId'];
 document.getElementById('forms').addEventListener('input', function (ev) {
   if (SHARED.indexOf(ev.target.name) < 0) return;
   document.getElementsByName(ev.target.name).forEach(function (el) { el.value = ev.target.value; });
-});
-
-// public API: X-API-Key instead of the token (common.js only sends the token)
-document.querySelectorAll('form.public').forEach(function (form) {
-  form.addEventListener('submit', async function (ev) {
-    ev.preventDefault();
-    var method = form.dataset.method;
-    var data = {};
-    Array.prototype.forEach.call(form.elements, function (el) {
-      if (el.name && el.value !== '') data[el.name] = el.type === 'number' ? Number(el.value) : el.value;
-    });
-    var path = form.dataset.path.replace(/\{(\w+)\}/g, function (_m, key) {
-      var val = data[key] || '';
-      delete data[key];
-      return encodeURIComponent(val);
-    });
-    var opts = { method: method, headers: { 'X-API-Key': document.getElementById('apiKey').value.trim() } };
-    if (method === 'GET') {
-      var qs = new URLSearchParams(data).toString();
-      if (qs) path += '?' + qs;
-    } else if (method !== 'DELETE') {
-      opts.headers['Content-Type'] = 'application/json';
-      opts.body = JSON.stringify(data);
-    }
-    var started = Date.now();
-    try {
-      var res = await fetch(path, opts);
-      var text = await res.text();
-      var json = null;
-      try { json = JSON.parse(text); } catch (e) { /* empty or not JSON */ }
-      var left = res.headers.get('X-RateLimit-Remaining');
-      FT.show(FT.format(method, path, { status: res.status, ms: Date.now() - started, text: text, json: json }) +
-        (left === null ? '' : '\n\n[requests left this minute: ' + left + ']'));
-    } catch (e) { FT.show('Network error: ' + e.message); }
-  });
 });
 </script>
 </body>
