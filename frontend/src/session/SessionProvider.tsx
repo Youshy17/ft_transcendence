@@ -7,6 +7,7 @@ import { apiErrorCode } from '../api/errors';
 import { ApiError, requestJson } from '../api/request';
 import type { ApiPath, ApiResponse } from '../api/request';
 import { readAccessToken } from './accessToken';
+import { maybeSignedIn, rememberSignedIn } from './signedInHint';
 import { SessionContext } from './sessionContext';
 import type { AuthorizedOptions, SessionValue } from './sessionContext';
 
@@ -16,6 +17,8 @@ const EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
 // Renew this long before the access token expires.
 const REFRESH_MARGIN_MS = 60_000;
 const MIN_REFRESH_DELAY_MS = 5_000;
+// A token this close to its end is renewed before a request, not after the request is refused.
+const EXPIRY_MARGIN_MS = 5_000;
 // user-service shows someone online for 90 s after their last call: say "still here" more often than that.
 const PRESENCE = '/api/users/me/presence';
 const HEARTBEAT_MS = 30_000;
@@ -30,10 +33,11 @@ function sessionFrom(response: ApiResponse<SessionResponse>): Session {
 // The server replaces the refresh token on every use, so only one refresh may run at a time.
 let refreshInFlight: Promise<Session | null> | null = null;
 
-// Resolves null when there is no valid refresh cookie. Network and server failures reject.
+// Resolves null when there is no valid refresh cookie: 204 No Content (no cookie), or 401 (an invalid or expired one).
+// Network and server failures reject.
 function refreshSession(): Promise<Session | null> {
   refreshInFlight ??= requestJson<SessionResponse>('/api/auth/refresh', { method: 'POST' })
-    .then(sessionFrom)
+    .then((response) => (response.kind === 'empty' ? null : sessionFrom(response)))
     .catch((error: unknown) => {
       if (error instanceof ApiError && error.kind === 'unauthorized') return null;
       throw error;
@@ -46,15 +50,17 @@ function refreshSession(): Promise<Session | null> {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  // undefined: still restoring the session after a page load.
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // undefined: still restoring the session after a page load. A browser that never logged in is a guest at once:
+  // it has no cookie to try.
+  const [session, setSession] = useState<Session | null | undefined>(() => (maybeSignedIn() ? undefined : null));
   const [notice, setNotice] = useState<string | null>(null);
-  const sessionRef = useRef<Session | null | undefined>(undefined);
+  const sessionRef = useRef(session);
   // set while logging out: no heartbeat may bring the account back online
   const leavingRef = useRef(false);
 
   const apply = useCallback((next: Session | null) => {
     sessionRef.current = next;
+    rememberSignedIn(next !== null);
     setSession(next);
   }, []);
 
@@ -73,6 +79,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Restore the session from the refresh cookie after a page load.
   useEffect(() => {
+    if (sessionRef.current !== undefined) return;
     let active = true;
     refreshSession()
       .catch(() => null)
@@ -146,8 +153,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     path: ApiPath,
     options: AuthorizedOptions<TBody> = {},
   ): Promise<ApiResponse<T>> {
-    const current = sessionRef.current;
+    let current = sessionRef.current;
     if (!current) throw new ApiError('unauthorized', 'Sign-in is required to continue.', 401);
+
+    // e.g. after the computer slept: renew first, instead of sending a token the service can only refuse
+    if (current.expiresAt - Date.now() < EXPIRY_MARGIN_MS) {
+      const renewed = await refreshSession();
+      if (sessionRef.current !== current) throw new ApiError('unauthorized', 'The session changed. Please try again.', 401);
+      if (!renewed) {
+        expire();
+        throw new ApiError('unauthorized', EXPIRED_MESSAGE, 401);
+      }
+      apply(renewed);
+      current = renewed;
+    }
 
     try {
       return await requestJson<T, TBody>(path, { ...options, accessToken: current.accessToken });

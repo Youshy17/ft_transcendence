@@ -27,6 +27,17 @@ export function useCanManage(tournament: { createdById: string } | undefined): b
   return !!tournament && (isAdmin || (canOrganize && tournament.createdById === accountId));
 }
 
+// "Nothing there yet": 204 No Content, or 404 from a service that still answers that way.
+export async function dataOrNull<T>(load: () => Promise<ApiResponse<T>>): Promise<T | null> {
+  try {
+    const response = await load();
+    return response.kind === 'data' ? response.data : null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export function dataOf<T>(response: ApiResponse<T>): T {
   if (response.kind !== 'data') throw new ApiError('invalid-response', 'The service returned no data.');
   return response.data;

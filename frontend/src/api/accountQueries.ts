@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
 import type { MyTeam } from './competitionTypes';
-import { useAccountId } from './queryHelpers';
+import { dataOrNull, useAccountId } from './queryHelpers';
 import { ApiError } from './request';
 import type { CreateUser, UserProfile } from './userTypes';
 
@@ -24,11 +24,9 @@ export function useMyProfile() {
     enabled: accountId !== null,
     queryFn: async ({ signal }): Promise<ProfileResult> => {
       try {
-        const response = await request<UserProfile>('/api/users/me', { signal });
-        if (response.kind !== 'data') throw new ApiError('invalid-response', 'The profile response was empty.');
-        return { status: 'ready', profile: response.data };
+        const profile = await dataOrNull(() => request<UserProfile>('/api/users/me', { signal }));
+        return profile ? { status: 'ready', profile } : { status: 'missing' };
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return { status: 'missing' };
         if (error instanceof ApiError && error.status === 403) return { status: 'disabled' };
         throw error;
       }

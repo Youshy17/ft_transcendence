@@ -72,8 +72,12 @@ function UserRow({ user, account, status, isMe, act }: {
   );
 }
 
+// The lists are for admins only: anyone else is sent back before a request is made.
 export default function AdminUsersPage() {
-  const isAdmin = useIsAdmin();
+  return useIsAdmin() ? <AdminUsers /> : <Navigate to="/account" replace />;
+}
+
+function AdminUsers() {
   const accountId = useAccountId();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<UserListStatus>('active');
@@ -85,8 +89,6 @@ export default function AdminUsersPage() {
   const same = (a: AdminUserAction, b: AdminUserAction | undefined) => !!b && JSON.stringify(a) === JSON.stringify(b);
   const act: Act = { run: (a) => action.mutate(a), busy: (a) => action.isPending && same(a, action.variables), pending: action.isPending };
   const pages = users.data ? Math.max(1, Math.ceil(users.data.total / users.data.limit)) : 1;
-
-  if (!isAdmin) return <Navigate to="/account" replace />;
 
   return (
     <>

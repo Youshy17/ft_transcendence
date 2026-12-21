@@ -3,8 +3,7 @@ import type { GlobalRole } from '../auth';
 import { useSession } from '../session/sessionContext';
 import { profileKey } from './accountQueries';
 import type { ProfileResult } from './accountQueries';
-import { dataOf, queryString, useAccountId } from './queryHelpers';
-import { ApiError } from './request';
+import { dataOf, dataOrNull, queryString, useAccountId } from './queryHelpers';
 import type {
   BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerProfile, PublicUser, Relationship,
   UpdatePlayerProfile, UpdateUser, UserProfile,
@@ -23,12 +22,8 @@ export function usePlayerProfile() {
     queryKey: playerKey(accountId),
     enabled: accountId !== null,
     queryFn: async ({ signal }): Promise<PlayerResult> => {
-      try {
-        return { status: 'ready', player: dataOf(await request<PlayerProfile>('/api/users/players/me', { signal })) };
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return { status: 'missing' };
-        throw error;
-      }
+      const player = await dataOrNull(() => request<PlayerProfile>('/api/users/players/me', { signal }));
+      return player ? { status: 'ready', player } : { status: 'missing' };
     },
   });
 }
