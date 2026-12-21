@@ -68,8 +68,8 @@ function FriendsList({ act }: { act: Act }) {
             <PersonRow key={friend.id} user={friend}
               details={(
                 <>
-                  {online !== null && <span className="workspace-presence" data-online={online}>{online ? 'Online' : 'Offline'}</span>}
-                  {online !== null && since && ' · '}
+                  <span className="workspace-presence" data-online={online}>{online ? 'Online' : 'Offline'}</span>
+                  {since && ' · '}
                   {since && `Friends since ${formatDate(since)}`}
                 </>
               )}

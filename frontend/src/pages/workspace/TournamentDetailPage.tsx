@@ -19,7 +19,7 @@ import type { LeaderboardRow } from '../../api/statsTypes';
 import { publicName, usePlayerProfile, usePublicUsers, useUserSearch } from '../../api/userQueries';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import {
-  confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, teamStatusLabels, teamTone, toDateTimeInput,
+  confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   tournamentStatusLabels, tournamentTone,
 } from '../../components/dashboard/dashboardModel';
 import {
@@ -62,6 +62,7 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
       registrationDeadline: toDateTimeInput(tournament.registrationDeadline),
       startDate: tournament.startDate.slice(0, 10),
       endDate: tournament.endDate?.slice(0, 10) ?? '',
+      halfDurationMinutes: String(tournament.halfDurationMinutes ?? 45),
     },
   });
 
@@ -73,6 +74,7 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
         registrationDeadline: new Date(values.registrationDeadline).toISOString(),
         startDate: values.startDate,
         endDate: values.endDate || null,
+        halfDurationMinutes: Number(values.halfDurationMinutes),
       });
       onDone();
     } catch (error) {
@@ -92,6 +94,8 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
         <AccountInput {...register('startDate')} id="edit-tournament-start" label="Start date" type="date" required error={errors.startDate?.message} />
         <AccountInput {...register('endDate')} id="edit-tournament-end" label="End date" type="date" optional error={errors.endDate?.message} />
       </div>
+      <AccountInput {...register('halfDurationMinutes')} id="edit-tournament-half" label="Minutes per half" required inputMode="numeric"
+        hint="Each match has two halves. Locked once the tournament starts." error={errors.halfDurationMinutes?.message} />
       <div className="workspace-button-row">
         <Button type="submit" variant="primary" pending={isSubmitting}>Save changes</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
@@ -102,17 +106,15 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
 }
 
 function OrganizerControls({ tournament }: { tournament: Tournament }) {
-  const action = useTournamentAction(tournament.id);
   const navigate = useNavigate();
+  const action = useTournamentAction(tournament.id, () => navigate('/account/organizing', { replace: true }));
   const [editing, setEditing] = useState(false);
   const steps = manageSteps[tournament.status];
   const canEdit = EDITABLE.includes(tournament.status);
 
   const run = (step: ManageStep) => {
     if (step.confirm && !confirmAction(step.confirm)) return;
-    action.mutate(step.action, {
-      onSuccess: () => { if (step.action === 'delete') navigate('/account/organizing', { replace: true }); },
-    });
+    action.mutate(step.action);
   };
 
   return (
@@ -597,6 +599,7 @@ export default function TournamentDetailPage() {
     ['Ends', formatDate(t.endDate)],
     ['Teams', `${t.minTeams}–${t.maxTeams} (${t.teams.approved} approved, ${t.teams.pending} pending)`],
     ['Players per team', `${t.minPlayersPerTeam}–${t.maxPlayersPerTeam}`],
+    ...(t.halfDurationMinutes ? [['Match length', matchLength(t.halfDurationMinutes)] as [string, string]] : []),
     ['Organizer', mine ? 'You' : publicName(creators.get(t.createdById), 'PITCH')],
   ];
   if (t.status === 'completed') details.unshift(['Champion', winner ?? '—']);

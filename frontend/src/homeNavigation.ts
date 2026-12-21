@@ -2,7 +2,7 @@
 export type Viewer =
   | { kind: 'guest' }
   | { kind: 'loading' }
-  | { kind: 'registered' | 'admin'; displayName: string; canOrganize: boolean };
+  | { kind: 'registered' | 'admin'; displayName: string; avatarUrl?: string; canOrganize: boolean };
 
 // The homepage accepts destinations once the team confirms their routes.
 export type HomeDestinations = {
@@ -11,6 +11,7 @@ export type HomeDestinations = {
   account?: string;
   myTournaments?: string;
   adminDashboard?: string;
+  joinTournament?: string;
   tournamentDirectory?: string;
   tournamentDetails?: (id: string) => string | undefined;
   createTournament?: string;
@@ -39,5 +40,5 @@ export function organizeTarget(viewer: Viewer, destinations: HomeDestinations): 
 // Joining with a team or building one happens on a tournament's page. Guests log in first, then come back.
 export function joinTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
   if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
-  return target(destinations.tournamentDirectory ?? destinations.login, 'Tournaments are not connected yet.');
+  return target(destinations.joinTournament ?? destinations.login, 'Tournaments are not connected yet.');
 }

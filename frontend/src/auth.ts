@@ -10,7 +10,7 @@ export type SessionIdentity = { sub: string; email: string; roles: GlobalRole[] 
 export type AuthState =
   | { status: 'loading' }
   | { status: 'guest' }
-  | { status: 'authenticated'; accessToken: string; identity: SessionIdentity; displayName?: string };
+  | { status: 'authenticated'; accessToken: string; identity: SessionIdentity; displayName?: string; avatarUrl?: string };
 
 export function viewerFor(auth: AuthState): Viewer {
   if (auth.status === 'loading') return { kind: 'loading' };
@@ -20,6 +20,7 @@ export function viewerFor(auth: AuthState): Viewer {
   return {
     kind: admin ? 'admin' : 'registered',
     displayName: auth.displayName?.trim() || 'Account',
+    avatarUrl: auth.avatarUrl,
     canOrganize: admin || auth.identity.roles.includes('organizer'),
   };
 }

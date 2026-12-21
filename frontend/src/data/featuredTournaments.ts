@@ -2,12 +2,15 @@ import atlasCover from '../assets/v9/atlas.webp';
 import championsCover from '../assets/v9/champions.webp';
 import winterCover from '../assets/v9/winter.webp';
 import type { TournamentListItem } from '../api/competitionTypes';
+import { formatDate } from '../components/dashboard/dashboardModel';
 
 export type FeaturedTournament = {
   id: string;
   name: string;
   format: 'League' | 'Knockout';
   status: 'Upcoming' | 'In progress' | 'Completed';
+  // starting day and teams
+  note: string;
   cover?: string;
 };
 
@@ -21,7 +24,7 @@ const statusLabels: Partial<Record<TournamentListItem['status'], FeaturedTournam
   completed: 'Completed',
 };
 
-// Drafts are never listed for guests; cancelled tournaments are left out of the homepage.
+// Drafts are never listed for guests; cancelled tournaments are left out.
 export function toFeaturedTournaments(items: readonly TournamentListItem[]): FeaturedTournament[] {
   return items.flatMap((item): FeaturedTournament[] => {
     const status = statusLabels[item.status];
@@ -31,6 +34,7 @@ export function toFeaturedTournaments(items: readonly TournamentListItem[]): Fea
       name: item.name,
       format: item.format === 'round_robin' ? 'League' : 'Knockout',
       status,
+      note: `${formatDate(item.startDate)}, ${item.teams.approved} ${item.teams.approved === 1 ? 'team' : 'teams'}`,
     }];
   }).map((tournament, index) => ({ ...tournament, cover: covers[index % covers.length] }));
 }

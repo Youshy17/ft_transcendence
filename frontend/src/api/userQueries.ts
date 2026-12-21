@@ -76,9 +76,15 @@ export function useDeleteMe() {
 export const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
-// Without an upload, avatarUrl is user-service's default picture: show initials instead.
-export function customAvatar(url: string | null | undefined): string | undefined {
-  return url && !/\/avatars\/default\.[a-z]+$/i.test(url) ? url : undefined;
+// user-service always sends avatarUrl: the uploaded picture, or its default one (/api/users/avatars/default.png).
+// Initials only show when there is no address or the picture cannot be loaded.
+export function avatarSrc(url: string | null | undefined): string | undefined {
+  return url || undefined;
+}
+
+// the default picture is not an upload: there is nothing to remove
+export function isDefaultAvatar(url: string | null | undefined): boolean {
+  return !url || /\/avatars\/default\.[a-z]+$/i.test(url);
 }
 
 function useAvatarChange<TArg>(send: (arg: TArg) => Promise<unknown>) {
@@ -166,17 +172,19 @@ export function publicName(user: PublicUser | null | undefined, fallback = 'Unkn
 
 // ---------- friends and blocks ----------
 
-function usePaged<T>(path: '/api/users/friends' | '/api/users/friends/requests/incoming' | '/api/users/friends/requests/outgoing' | '/api/users/friends/blocks', part: string) {
+function usePaged<T>(path: '/api/users/friends' | '/api/users/friends/requests/incoming' | '/api/users/friends/requests/outgoing' | '/api/users/friends/blocks', part: string, refetchInterval?: number) {
   const { request } = useSession();
   const accountId = useAccountId();
   return useQuery({
     queryKey: [...friendsKey(accountId), part],
     enabled: accountId !== null,
+    refetchInterval,
     queryFn: async ({ signal }) => dataOf(await request<Paginated<T>>(`${path}${queryString({ limit: 50 })}`, { signal })),
   });
 }
 
-export const useFriends = () => usePaged<Friend>('/api/users/friends', 'list');
+// read again every 30 s, so the Online/Offline labels change without a reload
+export const useFriends = () => usePaged<Friend>('/api/users/friends', 'list', 30_000);
 export const useIncomingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/incoming', 'incoming');
 export const useOutgoingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/outgoing', 'outgoing');
 export const useBlockedUsers = () => usePaged<BlockedUser>('/api/users/friends/blocks', 'blocks');

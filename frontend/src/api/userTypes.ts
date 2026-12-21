@@ -55,8 +55,8 @@ export type FriendRequest = {
   requester?: PublicUser;
   addressee?: PublicUser;
 };
-// online is null when chat-service does not answer
-export type Friend = { friend: PublicUser; since: string | null; online: boolean | null };
+// online: seen by user-service in the last 90 s (the app sends a heartbeat every 30 s)
+export type Friend = { friend: PublicUser; since: string | null; online: boolean };
 export type BlockedUser = { blockedUser: PublicUser; blockedAt: string | null };
 
 // GET /friends/relationship/:userId: which buttons a profile shows

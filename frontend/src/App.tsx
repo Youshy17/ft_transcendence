@@ -12,6 +12,8 @@ import { HomePage } from './pages/HomePage';
 
 const MatchesPage = lazy(() => import('./pages/matches/MatchesPage'));
 const MatchPage = lazy(() => import('./pages/matches/MatchPage'));
+const PublicTournamentsPage = lazy(() => import('./pages/tournaments/TournamentsPage'));
+const PublicTournamentPage = lazy(() => import('./pages/tournaments/TournamentPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const TwoFactorPage = lazy(() => import('./pages/TwoFactorPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -35,8 +37,9 @@ const destinations = {
   account: '/account',
   adminDashboard: '/account/admin/users',
   myTournaments: '/account/teams',
-  tournamentDirectory: '/account/tournaments',
-  tournamentDetails: (id: string) => `/account/tournaments/${id}`,
+  joinTournament: '/account/tournaments',
+  tournamentDirectory: '/tournaments',
+  tournamentDetails: (id: string) => `/tournaments/${id}`,
   createTournament: CREATE_TOURNAMENT_PATH,
 };
 const onboardingPath = '/account/onboarding';
@@ -88,6 +91,8 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
       <Route element={<SiteLayout viewer={viewerFor(auth)} destinations={destinations} onLogout={onLogout} />}>
         <Route index element={<HomePage />} />
         {/* open to everyone, with or without an account */}
+        <Route path="/tournaments" element={<PublicTournamentsPage />} />
+        <Route path="/tournaments/:tournamentId" element={<PublicTournamentPage />} />
         <Route path="/matches" element={<MatchesPage />} />
         <Route path="/matches/:matchId" element={<MatchPage />} />
         <Route element={<RequireAccess auth={auth} signInPath={destinations.login} adminOnly />}>

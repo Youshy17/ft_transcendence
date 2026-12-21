@@ -91,12 +91,18 @@
 .match-group-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 15px 20px; border-bottom: 1px solid var(--border); }
 .match-group-heading h2 { font-size: 1.75rem; line-height: 1.1; text-transform: uppercase; overflow-wrap: anywhere; }
 .match-group-heading span { color: var(--muted); font-size: 0.875rem; }
+.latest-matches { background: var(--white); }
+.latest-matches-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.latest-matches-grid li { display: grid; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; }
+.match-row-teams strong { font-family: var(--heading); font-weight: 800; }
+:is(.match-group-heading, .match-board-meta) a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+:is(.match-group-heading, .match-board-meta) a:hover { text-decoration-thickness: 2px; }
 .match-group ul { display: flex; flex-wrap: wrap; gap: 1px; background: #e7eae2; }
 .match-group li { display: grid; flex: 1 1 320px; min-width: 0; }
-.match-row { display: grid; grid-template-columns: 66px minmax(0, 1fr); align-items: center; gap: 14px; padding: 18px 20px; background: var(--white); --focus-ring: var(--green); }
+.match-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; gap: 14px; padding: 18px 20px; background: var(--white); --focus-ring: var(--green); }
 .match-row:hover { background: #f7faee; }
 .match-row:focus-visible { outline-offset: -4px; }
-.match-row-tag { color: var(--muted); font-size: 0.875rem; font-weight: 800; }
+.match-row-tag { color: var(--muted); font-size: 0.875rem; font-weight: 800; white-space: nowrap; }
 .match-row-tag[data-status='scheduled'] { color: var(--green); }
 .match-row .match-live-tag { justify-self: start; margin-left: -6px; padding-inline: 8px; gap: 6px; }
 .match-row-teams { display: flex; flex-direction: column; gap: 7px; min-width: 0; }

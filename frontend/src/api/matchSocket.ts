@@ -46,9 +46,11 @@ export function useLiveMatches({ matchId, tournamentIds = [], onEvent }: Live) {
 
     socket.on('match:updated', ({ match }: { match: Match }) => {
       queryClient.setQueryData<Match>(matchKeys.one(match.id), match);
-      queryClient.setQueryData<Match[]>(matchKeys.list, (list) => list && (
-        list.some((item) => item.id === match.id) ? list.map((item) => (item.id === match.id ? match : item)) : [...list, match]
-      ));
+      for (const queryKey of [matchKeys.list, matchKeys.ofTournament(match.tournamentId)]) {
+        queryClient.setQueryData<Match[]>(queryKey, (list) => list && (
+          list.some((item) => item.id === match.id) ? list.map((item) => (item.id === match.id ? match : item)) : [...list, match]
+        ));
+      }
       settle();
     });
     socket.on('match:event_added', ({ matchId: id, event }: { matchId: string; event: MatchEvent }) => {

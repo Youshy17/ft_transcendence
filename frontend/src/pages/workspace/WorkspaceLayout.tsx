@@ -3,7 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { displayNameFor, useMyProfile } from '../../api/accountQueries';
 import { useIsOrganizer, useMyRequests, useOrganizedTournaments } from '../../api/competitionQueries';
 import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
-import { useIncomingFriendRequests } from '../../api/userQueries';
+import { avatarSrc, useIncomingFriendRequests } from '../../api/userQueries';
 import { PageStatus } from '../../components/PageStatus';
 import { WorkspaceShell } from '../../components/dashboard/WorkspaceShell';
 import { LoadingText } from '../../components/dashboard/WorkspaceUi';
@@ -41,6 +41,7 @@ export default function WorkspaceLayout() {
   return (
     <WorkspaceShell
       displayName={displayNameFor(profile.data.profile)}
+      avatarUrl={avatarSrc(profile.data.profile.avatarUrl)}
       isOrganizer={isOrganizer}
       canOrganize={canOrganize}
       isAdmin={isAdmin}

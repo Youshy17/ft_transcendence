@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router';
 import { target } from '../homeNavigation';
 import type { HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
+import { AccountPicture } from './AccountPicture';
 import { HomeAction } from './HomeAction';
 import { PitchLogo } from './PitchLogo';
 
@@ -41,7 +42,7 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
         <nav className="nav-links" id="main-navigation" aria-label="Main navigation" data-open={menuOpen}>
           <a href={`${homePrefix}#top`} aria-current={onHome ? 'page' : undefined} ref={firstMenuLink} onClick={closeMenu}>Home</a>
           <a href={`${homePrefix}#features`} onClick={closeMenu}>Features</a>
-          <a href={`${homePrefix}#tournaments`} onClick={closeMenu}>Tournaments</a>
+          <NavLink to="/tournaments" onClick={closeMenu}>Tournaments</NavLink>
           <NavLink to="/matches" onClick={closeMenu}>Matches</NavLink>
           {viewer.kind === 'registered' && (
             <HomeAction
@@ -91,7 +92,7 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
                 onUnavailable={onUnavailable}
                 onActivate={closeMenu}
               >
-                <span className="nav-avatar" aria-hidden="true">{viewer.displayName.charAt(0).toUpperCase()}</span>
+                <span className="nav-avatar" aria-hidden="true"><AccountPicture url={viewer.avatarUrl} letters={viewer.displayName.charAt(0).toUpperCase()} /></span>
                 <span className="nav-profile-label">My account</span>
               </HomeAction>
               {onLogout && (

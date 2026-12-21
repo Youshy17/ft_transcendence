@@ -5,15 +5,15 @@ import type { MatchTournament } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
 import type { Match } from '../../api/matchTypes';
 import { publicName } from '../../api/userQueries';
-import { dayKey, formatKickOff, matchDate, resultNote, roundName, sidesOf, statusTag } from '../../components/matches/matchModel';
+import { dayKey, formatKickOff, matchDate, resultNote, roundName, sidesOf, sortMatches, statusTag } from '../../components/matches/matchModel';
 import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
+import { MatchRow } from '../../components/matches/MatchRow';
 
 const NO_DATE = 'none';
 const filters = [['all', 'All'], ['live', 'Live'], ['scheduled', 'Upcoming'], ['finished', 'Finished']] as const;
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const dayAndMonth = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
-const timeOf = (match: Match) => matchDate(match)?.getTime() ?? Infinity;
 const dayOf = (match: Match) => {
   const date = matchDate(match);
   return date ? dayKey(date) : NO_DATE;
@@ -70,38 +70,13 @@ function SideMatch({ match, tournament }: CardProps) {
   );
 }
 
-function MatchRow({ match, tournament }: CardProps) {
-  const sides = sidesOf(match, tournament);
-  const played = match.status !== 'scheduled';
-  const note = resultNote(match, sides);
-  return (
-    <li>
-      <Link className="match-row" to={`/matches/${match.id}`}>
-        {match.status === 'live' ? <LiveTag>Live</LiveTag>
-          : <span className="match-row-tag" data-status={match.status}>{statusTag(match)}</span>}
-        <span className="match-row-teams">
-          {[sides.home, sides.away].map((team) => (
-            <span key={team.id} data-result={match.winnerTeamId ? (match.winnerTeamId === team.id ? 'won' : 'lost') : undefined}>
-              <Crest team={team} /><span>{team.name}</span>{played && <strong><Score value={team.score} /></strong>}
-            </span>
-          ))}
-          {note && <small>{note}</small>}
-        </span>
-      </Link>
-    </li>
-  );
-}
-
 export default function MatchesPage() {
   const matches = useMatches();
   const [params, setParams] = useSearchParams();
   const [now] = useState(() => new Date());
   const today = dayKey(now);
 
-  const all = useMemo(() => (matches.data ?? []).filter((match) => match.status !== 'cancelled').sort((a, b) => timeOf(a) - timeOf(b)), [matches.data]);
-  const live = all.filter((match) => match.status === 'live').reverse();
-  const next = all.filter((match) => match.status === 'scheduled' && matchDate(match) && timeOf(match) >= now.getTime());
-  const finished = all.filter((match) => match.status === 'finished').reverse();
+  const { all, live, next, finished } = useMemo(() => sortMatches(matches.data ?? [], now), [matches.data, now]);
   // Something to look at first, even when nothing is being played.
   const top = live.length > 0 ? [...live, ...next] : [...next, ...finished];
   const [featured, ...others] = top;
@@ -186,7 +161,7 @@ export default function MatchesPage() {
             const rounds = [...new Set(items.map((match) => roundName(match, tournament)))].filter(Boolean);
             return (
               <section className="match-group" key={id} aria-labelledby={`tournament-${id}`}>
-                <div className="match-group-heading"><h2 id={`tournament-${id}`}>{tournament?.name ?? 'Tournament'}</h2><span>{rounds.join(', ')}</span></div>
+                <div className="match-group-heading"><h2 id={`tournament-${id}`}><Link to={`/tournaments/${id}`}>{tournament?.name ?? 'Tournament'}</Link></h2><span>{rounds.join(', ')}</span></div>
                 <ul role="list">{items.map((match) => <MatchRow key={match.id} match={match} tournament={tournament} />)}</ul>
               </section>
             );

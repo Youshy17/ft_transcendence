@@ -192,12 +192,14 @@ export function useMyUpcomingFixtures(teams: readonly MyTeam[] | undefined) {
 // ---------- writes ----------
 
 // Every write refreshes the competition data of this account and the public homepage list.
-function useCompetitionWrite<TVariables, TResult>(write: (variables: TVariables) => Promise<TResult>) {
+// `first` runs before the lists are read again, e.g. to leave the page of a tournament that no longer exists.
+function useCompetitionWrite<TVariables, TResult>(write: (variables: TVariables) => Promise<TResult>, first?: (variables: TVariables) => void) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
     mutationFn: write,
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
+      first?.(variables);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: competitionKey(accountId) }),
         queryClient.invalidateQueries({ queryKey: ['public', 'competitions'] }),
@@ -296,11 +298,20 @@ export function useRemoveModerator(tournamentId: string) {
 
 export type TournamentAction = 'open' | 'close-registration' | 'start' | 'cancel' | 'delete';
 
-export function useTournamentAction(tournamentId: string) {
+// onDeleted runs before the data is read again: the deleted tournament would only answer "not found".
+export function useTournamentAction(tournamentId: string, onDeleted?: () => void) {
   const send = usePost();
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
   return useCompetitionWrite((action: TournamentAction) => (action === 'delete'
     ? send(`${BASE}/tournaments/${tournamentId}`, undefined, 'DELETE')
-    : send(`${BASE}/tournaments/${tournamentId}/${action}`)));
+    : send(`${BASE}/tournaments/${tournamentId}/${action}`)), (action) => {
+    if (action !== 'delete') return;
+    // off the organizer list at once, not only after it is read again
+    queryClient.setQueriesData<{ items: Tournament[] }>({ queryKey: [...competitionKey(accountId), 'tournaments', 'organized'] },
+      (list) => list && { items: list.items.filter((t) => t.id !== tournamentId) });
+    onDeleted?.();
+  });
 }
 
 // Opens registration of a tournament chosen at call time (e.g. right after creating it).

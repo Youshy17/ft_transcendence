@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { AccountPicture } from '../AccountPicture';
 import { PitchLogo } from '../PitchLogo';
 import { initialsFor } from './dashboardModel';
 import './dashboard.css';
@@ -115,7 +116,7 @@ function useMenuFocus(open: boolean, menuRef: RefObject<HTMLDivElement | null>, 
   }, [close, menuRef, open, triggerRef]);
 }
 
-function AccountMenu({ displayName, onLogout }: { displayName: string; onLogout: () => void }) {
+function AccountMenu({ displayName, avatarUrl, onLogout }: { displayName: string; avatarUrl: string | undefined; onLogout: () => void }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -133,7 +134,7 @@ function AccountMenu({ displayName, onLogout }: { displayName: string; onLogout:
         aria-controls="workspace-account-menu"
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="workspace-avatar" aria-hidden="true">{initialsFor(displayName)}</span>
+        <span className="workspace-avatar" aria-hidden="true"><AccountPicture url={avatarUrl} letters={initialsFor(displayName)} /></span>
         <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open && (
@@ -191,6 +192,7 @@ function MoreMenu({ isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendReq
 
 type WorkspaceShellProps = {
   displayName: string;
+  avatarUrl: string | undefined;
   // organizer pages (admins and organizers)
   isOrganizer: boolean;
   // may create tournaments (admins and organizers)
@@ -208,7 +210,7 @@ type WorkspaceShellProps = {
 };
 
 export function WorkspaceShell({
-  displayName, isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendRequests, pendingInvites, onLogout, children,
+  displayName, avatarUrl, isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendRequests, pendingInvites, onLogout, children,
 }: WorkspaceShellProps) {
   const inviteLabel = pendingInvites === 1 ? '1 pending team invite' : `${pendingInvites} pending team invites`;
 
@@ -258,7 +260,7 @@ export function WorkspaceShell({
             <Bell size={19} aria-hidden="true" />
             {pendingInvites > 0 && <span className="workspace-notification-count" aria-hidden="true">{pendingInvites > 9 ? '9+' : pendingInvites}</span>}
           </Link>
-          <AccountMenu displayName={displayName} onLogout={onLogout} />
+          <AccountMenu displayName={displayName} avatarUrl={avatarUrl} onLogout={onLogout} />
         </header>
         <main className="workspace-content" id="workspace-content" tabIndex={-1}>
           {children}

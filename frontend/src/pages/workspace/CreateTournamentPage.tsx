@@ -38,7 +38,7 @@ function CreateTournamentForm() {
     resolver: zodResolver(tournamentSchema),
     defaultValues: {
       name: '', description: '', format: 'single_elimination', registrationDeadline: '', startDate: '', endDate: '',
-      minTeams: '', maxTeams: '', minPlayersPerTeam: '', maxPlayersPerTeam: '', legs: '1',
+      minTeams: '', maxTeams: '', minPlayersPerTeam: '', maxPlayersPerTeam: '', legs: '1', halfDurationMinutes: '45',
       pointsWin: '', pointsDraw: '', pointsLoss: '', openNow: true,
     },
   });
@@ -59,6 +59,7 @@ function CreateTournamentForm() {
       maxTeams: count(values.maxTeams),
       minPlayersPerTeam: count(values.minPlayersPerTeam),
       maxPlayersPerTeam: count(values.maxPlayersPerTeam),
+      halfDurationMinutes: Number(values.halfDurationMinutes),
       ...(league ? {
         legs: Number(values.legs),
         pointsWin: count(values.pointsWin),
@@ -148,6 +149,8 @@ function CreateTournamentForm() {
         <AccountInput {...register('minPlayersPerTeam')} id="tournament-min-players" label="Minimum players per team" optional inputMode="numeric" placeholder="1" error={errors.minPlayersPerTeam?.message} />
         <AccountInput {...register('maxPlayersPerTeam')} id="tournament-max-players" label="Maximum players per team" optional inputMode="numeric" placeholder="11" error={errors.maxPlayersPerTeam?.message} />
       </div>
+      <AccountInput {...register('halfDurationMinutes')} id="tournament-half" label="Minutes per half" required inputMode="numeric"
+        hint="Each match has two halves. From 1 to 45." error={errors.halfDurationMinutes?.message} />
 
       <label className="workspace-check">
         <input type="checkbox" {...register('openNow')} />

@@ -1,22 +1,75 @@
-import { useQuery } from '@tanstack/react-query';
-import { toFeaturedTournaments } from '../data/featuredTournaments';
-import type { TournamentPage } from './competitionTypes';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { Bracket, Paged, StandingRow, TeamSummary, Tournament, TournamentFormat } from './competitionTypes';
+import { dataOf, queryString } from './queryHelpers';
 import { requestJson } from './request';
+import type { ApiPath } from './request';
 
-const FEATURED_LIMIT = 12;
+// What every visitor can read about tournaments: sent without a token, so it matches what a guest sees (no drafts).
+const BASE = '/api/competitions/tournaments';
+const PAGE_SIZE = 50;
+const MAX_PAGES = 4;
+const REFRESH_MS = 60_000;
 
-// Public list: sent without a token so it matches what every guest sees.
-export function useFeaturedTournaments() {
+export const tournamentKey = (id: string | undefined) => ['public', 'tournament', id] as const;
+
+async function read<T>(path: ApiPath, signal: AbortSignal): Promise<T> {
+  return dataOf(await requestJson<T>(path, { signal }));
+}
+
+async function readAll<T>(path: string, filters: Record<string, string | undefined>, signal: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const answer = await read<Paged<T>>(`${BASE}${path}${queryString({ ...filters, page, limit: PAGE_SIZE })}`, signal);
+    items.push(...answer.items);
+    if (page * PAGE_SIZE >= answer.total) break;
+  }
+  return items;
+}
+
+// The newest tournaments that match, at most 200, without the cancelled ones: the service cannot leave those out,
+// so the pages are cut here and not there.
+export function usePublicTournaments({ search, format }: { search?: string; format?: TournamentFormat } = {}) {
   return useQuery({
-    queryKey: ['public', 'competitions', 'tournaments', { limit: FEATURED_LIMIT, sort: 'createdAt', order: 'desc' }] as const,
-    queryFn: async ({ signal }) => {
-      const response = await requestJson<TournamentPage>(
-        `/api/competitions/tournaments?limit=${FEATURED_LIMIT}&sort=createdAt&order=desc`,
-        { signal },
-      );
-      const items = response.kind === 'data' && Array.isArray(response.data.items) ? response.data.items : [];
-      return toFeaturedTournaments(items);
-    },
+    queryKey: ['public', 'tournaments', { search, format }] as const,
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const found = await readAll<Tournament>('', { search, format, sort: 'createdAt', order: 'desc' }, signal);
+      return found.filter((tournament) => tournament.status !== 'cancelled' && tournament.status !== 'draft');
+    },
+  });
+}
+
+export function usePublicTournament(id: string) {
+  return useQuery({
+    queryKey: tournamentKey(id),
+    refetchInterval: REFRESH_MS,
+    queryFn: ({ signal }) => read<Tournament>(`${BASE}/${encodeURIComponent(id)}`, signal),
+  });
+}
+
+export function usePublicTeams(id: string | undefined) {
+  return useQuery({
+    queryKey: [...tournamentKey(id), 'teams'],
+    enabled: !!id,
+    queryFn: ({ signal }) => readAll<TeamSummary>(`/${id}/teams`, {}, signal),
+  });
+}
+
+export function usePublicBracket(id: string | undefined) {
+  return useQuery({
+    queryKey: [...tournamentKey(id), 'bracket'],
+    enabled: !!id,
+    refetchInterval: REFRESH_MS,
+    queryFn: ({ signal }) => read<Bracket>(`${BASE}/${id}/bracket`, signal),
+  });
+}
+
+export function usePublicStandings(id: string | undefined) {
+  return useQuery({
+    queryKey: [...tournamentKey(id), 'standings'],
+    enabled: !!id,
+    refetchInterval: REFRESH_MS,
+    queryFn: ({ signal }) => read<StandingRow[]>(`${BASE}/${id}/standings`, signal),
   });
 }

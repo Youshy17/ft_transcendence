@@ -33,6 +33,9 @@ function checkDates(value: DateFields, ctx: z.RefinementCtx) {
 
 const tournamentName = z.string().trim().min(3, 'Use 3–100 characters.').max(100, 'Use 3–100 characters.');
 const tournamentDescription = z.string().trim().max(2000, 'Use 2000 characters or fewer.');
+// competition-service: 1 to 45 minutes in each half
+const halfDurationMinutes = z.string().trim()
+  .refine((value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 45, 'Enter a whole number from 1 to 45.');
 const startDate = z.iso.date({ error: 'Choose a start date.' });
 const endDate = z.string().refine((value) => !value || z.iso.date().safeParse(value).success, 'Enter a valid date.');
 
@@ -49,6 +52,7 @@ export const tournamentSchema = z.object({
   minPlayersPerTeam: optionalCount(1, 50),
   maxPlayersPerTeam: optionalCount(1, 50),
   legs: z.enum(['1', '2']),
+  halfDurationMinutes,
   pointsWin: optionalCount(0, 10),
   pointsDraw: optionalCount(0, 10),
   pointsLoss: optionalCount(0, 10),
@@ -72,13 +76,14 @@ export const tournamentSchema = z.object({
 
 export type TournamentFormValues = z.input<typeof tournamentSchema>;
 
-// Once registration has opened, the service only lets these fields change.
+// Once registration has opened, the service only lets these fields change, until the tournament starts.
 export const tournamentEditSchema = z.object({
   name: tournamentName,
   description: tournamentDescription,
   registrationDeadline: z.string().min(1, 'Choose when registration closes.'),
   startDate,
   endDate,
+  halfDurationMinutes,
 }).superRefine(checkDates);
 
 export type TournamentEditValues = z.input<typeof tournamentEditSchema>;

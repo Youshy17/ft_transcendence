@@ -26,6 +26,7 @@ export function TournamentCard({ tournament, details, onUnavailable }: Tournamen
       <div className="tournament-copy">
         <p>{tournament.format}</p>
         <h3 id={`title-${tournament.id}`}>{tournament.name}</h3>
+        <p className="tournament-note">{tournament.note}</p>
       </div>
       <HomeAction action={details} onUnavailable={onUnavailable} className="tournament-details" label={`View details for ${tournament.name}`}>
         View details <span className="button-arrow" aria-hidden="true">→</span>

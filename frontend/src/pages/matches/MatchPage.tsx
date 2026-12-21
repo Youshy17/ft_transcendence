@@ -8,7 +8,7 @@ import { useLiveMatches } from '../../api/matchSocket';
 import type { Lineup, Match, MatchEvent } from '../../api/matchTypes';
 import { publicName } from '../../api/userQueries';
 import {
-  formatKickOff, formatTime, marksOf, matchDate, resultNote, roundName, scorersOf, sidesOf, statusTag,
+  formatKickOff, formatTime, isSecondYellow, marksOf, matchDate, resultNote, roundName, scorersOf, sidesOf, statusTag,
 } from '../../components/matches/matchModel';
 import type { PlayerMarks, Side, Sides } from '../../components/matches/matchModel';
 import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
@@ -41,9 +41,9 @@ function EventIcon({ event }: { event: MatchEvent }) {
   return <span className="match-swap" role="img" aria-label="Substitution"><ArrowUp size={17} aria-hidden="true" /><ArrowDown size={17} aria-hidden="true" /></span>;
 }
 
-function eventText(event: MatchEvent, nameOf: NameOf): { who: string; detail: string } {
+function eventText(event: MatchEvent, events: readonly MatchEvent[], nameOf: NameOf): { who: string; detail: string } {
   if (event.type === 'substitution') return { who: nameOf(event.playerInId ?? ''), detail: `For ${nameOf(event.playerId)}` };
-  if (event.type === 'card') return { who: nameOf(event.playerId), detail: event.card === 'red' ? 'Red card' : 'Yellow card' };
+  if (event.type === 'card') return { who: nameOf(event.playerId), detail: event.card === 'red' ? 'Red card' : isSecondYellow(events, event) ? 'Second yellow card, sent off' : 'Yellow card' };
   const detail = event.ownGoal ? 'Own goal' : event.assistPlayerId ? `Assist: ${nameOf(event.assistPlayerId)}` : 'Goal';
   return { who: nameOf(event.playerId), detail };
 }
@@ -77,7 +77,7 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
         <p className="match-board-meta">
           {match.status === 'live' ? <LiveTag>{statusTag(match, events.at(-1)?.minute)}</LiveTag>
             : <span className="match-tag">{{ finished: 'Full time', cancelled: 'Cancelled', scheduled: 'Not started' }[match.status]}</span>}
-          <span>{[tournament?.name, roundName(match, tournament)].filter(Boolean).join(', ')}</span>
+          <span><Link to={`/tournaments/${match.tournamentId}`}>{tournament?.name ?? 'Tournament'}</Link>{match.round !== null && `, ${roundName(match, tournament)}`}</span>
         </p>
         <h1 className="match-versus match-versus--large">
           <span className="match-versus-team"><Crest team={sides.home} letter /><span>{sides.home.name}</span></span>
@@ -105,7 +105,7 @@ function Timeline({ match, sides, events, nameOf, freshId }: {
         <ol role="list">
           {/* the latest first, so that a goal appears at the top */}
           {events.toReversed().map((event) => {
-            const { who, detail } = eventText(event, nameOf);
+            const { who, detail } = eventText(event, events, nameOf);
             const home = event.teamId === sides.home.id;
             return (
               <li key={event.id} data-side={home ? 'home' : 'away'} data-fresh={event.id === freshId || undefined}>
@@ -206,7 +206,7 @@ export default function MatchPage() {
           <section className="match-panel" aria-labelledby="match-tournament-title">
             <h2 id="match-tournament-title">The tournament</h2>
             <p>{tournament?.name ?? 'Tournament'}, {match.data.knockout ? 'knockout: the winner goes through.' : 'league: every match counts for the table.'}</p>
-            <Link className="button match-outline" to={`/account/tournaments/${match.data.tournamentId}`}>{match.data.knockout ? 'See the bracket' : 'See the table'}</Link>
+            <Link className="button match-outline" to={`/tournaments/${match.data.tournamentId}`}>{match.data.knockout ? 'See the bracket' : 'See the table'}</Link>
           </section>
         </div>
         <section className="match-panel" aria-labelledby="lineups-title">

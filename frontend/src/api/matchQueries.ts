@@ -12,6 +12,7 @@ const BASE = '/api/matches';
 export const matchKeys = {
   all: ['public', 'matches'] as const,
   list: ['public', 'matches', 'list'] as const,
+  ofTournament: (id: string) => ['public', 'matches', 'tournament', id] as const,
   one: (id: string) => ['public', 'matches', 'one', id] as const,
   events: (id: string) => ['public', 'matches', 'one', id, 'events'] as const,
   lineups: (id: string) => ['public', 'matches', 'one', id, 'lineups'] as const,
@@ -24,10 +25,12 @@ async function read<T>(path: ApiPath, signal: AbortSignal): Promise<T> {
 const PAGE_SIZE = 50;
 const MAX_PAGES = 4;
 
-async function readByStatus(status: MatchStatus, sort: 'scheduledAt' | 'startedAt', order: 'asc' | 'desc', signal: AbortSignal) {
+type MatchFilters = { tournamentId?: string; status?: MatchStatus; sort: 'scheduledAt' | 'startedAt'; order: 'asc' | 'desc' };
+
+async function readMatches(filters: MatchFilters, signal: AbortSignal) {
   const items: Match[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const answer = await read<Paged<Match>>(`${BASE}/${queryString({ status, sort, order, page, limit: PAGE_SIZE })}`, signal);
+    const answer = await read<Paged<Match>>(`${BASE}/${queryString({ ...filters, page, limit: PAGE_SIZE })}`, signal);
     items.push(...answer.items);
     if (page * PAGE_SIZE >= answer.total) break;
   }
@@ -43,13 +46,23 @@ export function useMatches() {
     refetchInterval: 60_000,
     queryFn: async ({ signal }) => {
       const found = await Promise.all([
-        readByStatus('live', 'startedAt', 'desc', signal),
-        readByStatus('scheduled', 'scheduledAt', 'asc', signal),
-        readByStatus('finished', 'startedAt', 'desc', signal),
+        readMatches({ status: 'live', sort: 'startedAt', order: 'desc' }, signal),
+        readMatches({ status: 'scheduled', sort: 'scheduledAt', order: 'asc' }, signal),
+        readMatches({ status: 'finished', sort: 'startedAt', order: 'desc' }, signal),
       ]);
       // by id: a match can change status between two reads
       return [...new Map(found.flat().map((match) => [match.id, match])).values()];
     },
+  });
+}
+
+// The matches of one tournament that have both teams, at most 200.
+export function useTournamentMatches(tournamentId: string | undefined) {
+  return useQuery({
+    queryKey: matchKeys.ofTournament(tournamentId ?? 'none'),
+    enabled: !!tournamentId,
+    refetchInterval: 60_000,
+    queryFn: ({ signal }) => readMatches({ tournamentId, sort: 'scheduledAt', order: 'asc' }, signal),
   });
 }
 
@@ -76,6 +89,19 @@ export function useMatchLineups(id: string | undefined) {
 export type TeamInfo = { name: string; logoUrl: string | null };
 export type MatchTournament = { name: string; league: boolean; rounds: Map<number, string>; teams: Map<string, TeamInfo> };
 
+export function matchTournamentFrom(tournament: Tournament, bracket: Bracket | undefined): MatchTournament {
+  const teams = new Map<string, TeamInfo>();
+  for (const { homeTeam, awayTeam } of bracket?.rounds.flatMap((round) => round.fixtures) ?? []) {
+    for (const team of [homeTeam, awayTeam]) if (team) teams.set(team.id, { name: team.name, logoUrl: team.logoUrl });
+  }
+  return {
+    name: tournament.name,
+    league: tournament.format === 'round_robin',
+    rounds: new Map(bracket?.rounds.map((round) => [round.round, round.name])),
+    teams,
+  };
+}
+
 // match-service only knows ids. The bracket has the names of the teams and rounds.
 export function useMatchTournaments(ids: readonly string[]): Map<string, MatchTournament | undefined> {
   const unique = [...new Set(ids)];
@@ -86,16 +112,7 @@ export function useMatchTournaments(ids: readonly string[]): Map<string, MatchTo
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<MatchTournament> => {
         const path = `/api/competitions/tournaments/${id}` as const;
         const [tournament, bracket] = await Promise.all([read<Tournament>(path, signal), read<Bracket>(`${path}/bracket`, signal)]);
-        const teams = new Map<string, TeamInfo>();
-        for (const { homeTeam, awayTeam } of bracket.rounds.flatMap((round) => round.fixtures)) {
-          for (const team of [homeTeam, awayTeam]) if (team) teams.set(team.id, { name: team.name, logoUrl: team.logoUrl });
-        }
-        return {
-          name: tournament.name,
-          league: tournament.format === 'round_robin',
-          rounds: new Map(bracket.rounds.map((round) => [round.round, round.name])),
-          teams,
-        };
+        return matchTournamentFrom(tournament, bracket);
       },
     })),
     combine: (results) => new Map(unique.map((id, index) => [id, results[index]?.data])),

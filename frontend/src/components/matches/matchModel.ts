@@ -10,6 +10,8 @@ function colorIndex(teamId: string): number {
   return sum % COLORS.length;
 }
 
+export const teamColor = (teamId: string): string => COLORS[colorIndex(teamId)];
+
 export type Side = { id: string; name: string; logoUrl: string | null; color: string; score: number };
 export type Sides = { home: Side; away: Side };
 
@@ -38,9 +40,24 @@ export function matchDate(match: Match): Date | null {
   return value ? new Date(value) : null;
 }
 
+const timeOf = (match: Match) => matchDate(match)?.getTime() ?? Infinity;
+
+// Oldest first in all and next, newest first in live and finished. next: only what has a date and is still to come.
+export function sortMatches(matches: readonly Match[], now: Date) {
+  const all = matches.filter((match) => match.status !== 'cancelled').sort((a, b) => timeOf(a) - timeOf(b));
+  return {
+    all,
+    live: all.filter((match) => match.status === 'live').reverse(),
+    next: all.filter((match) => match.status === 'scheduled' && matchDate(match) && timeOf(match) >= now.getTime()),
+    finished: all.filter((match) => match.status === 'finished').reverse(),
+  };
+}
+
 const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const shortDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const longDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
+export const formatDay = (date: Date | null) => (date ? shortDate.format(date) : 'Date to be confirmed');
 export const formatTime = (date: Date) => time.format(date);
 export const formatKickOff = (date: Date | null) => (date ? `${longDate.format(date)}, ${time.format(date)}` : 'Date to be confirmed');
 
@@ -82,6 +99,12 @@ export function scorersOf(events: readonly MatchEvent[], teamId: string): Scorer
   return scorers;
 }
 
+// A player's second yellow card sends them off, like a red one.
+export function isSecondYellow(events: readonly MatchEvent[], card: MatchEvent): boolean {
+  if (card.card !== 'yellow') return false;
+  return events.find((event) => event.card === 'yellow' && event.playerId === card.playerId)?.id !== card.id;
+}
+
 export type PlayerMarks = { goals: number; yellow: number; red: boolean; off?: number; on?: number };
 
 // What happened to each player, for the lineups.
@@ -96,6 +119,7 @@ export function marksOf(events: readonly MatchEvent[]): Map<string, PlayerMarks>
     const player = of(event.playerId);
     if (event.type === 'goal' && !event.ownGoal) player.goals += 1;
     if (event.type === 'card' && event.card === 'yellow') player.yellow += 1;
+    if (player.yellow > 1) player.red = true;
     if (event.type === 'card' && event.card === 'red') player.red = true;
     if (event.type === 'substitution') {
       player.off = event.minute;

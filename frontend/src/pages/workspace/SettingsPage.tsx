@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useMyProfile } from '../../api/accountQueries';
 import { apiErrorMessages, apiErrorText, apiStatus } from '../../api/errors';
 import {
-  AVATAR_MAX_BYTES, AVATAR_TYPES, customAvatar, useDeleteMe, useRemoveAvatar, useUpdateMe, useUploadAvatar,
+  AVATAR_MAX_BYTES, AVATAR_TYPES, avatarSrc, isDefaultAvatar, useDeleteMe, useRemoveAvatar, useUpdateMe, useUploadAvatar,
 } from '../../api/userQueries';
 import type { UserProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
@@ -76,7 +76,8 @@ function AvatarPanel({ profile }: { profile: UserProfile }) {
   const remove = useRemoveAvatar();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const picture = customAvatar(profile.avatarUrl);
+  const picture = avatarSrc(profile.avatarUrl);
+  const uploaded = !isDefaultAvatar(profile.avatarUrl);
   const name = `${profile.firstName} ${profile.lastName}`.trim() || profile.username;
   const busy = upload.isPending || remove.isPending;
 
@@ -106,9 +107,9 @@ function AvatarPanel({ profile }: { profile: UserProfile }) {
           <input ref={input} type="file" accept={AVATAR_TYPES.join(',')} className="visually-hidden" id="settings-avatar-file"
             onChange={(event) => choose(event.target.files?.[0])} />
           <Button variant="primary" pending={upload.isPending} disabled={busy} onClick={() => input.current?.click()}>
-            {picture ? 'Change picture' : 'Upload a picture'}
+            {uploaded ? 'Change picture' : 'Upload a picture'}
           </Button>
-          {picture && <Button variant="ghost" pending={remove.isPending} disabled={busy} onClick={clear}>Remove</Button>}
+          {uploaded && <Button variant="ghost" pending={remove.isPending} disabled={busy} onClick={clear}>Remove</Button>}
         </div>
       </div>
       <p className="workspace-panel-copy">PNG, JPEG or WebP, up to 2 MB. Other players see it on your profile and in your teams.</p>

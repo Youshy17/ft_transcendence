@@ -1,6 +1,6 @@
 import { displayNameFor } from '../../api/accountQueries';
 import type { FixtureStatus, TeamStatus, TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
-import { customAvatar } from '../../api/userQueries';
+import { avatarSrc } from '../../api/userQueries';
 import type { PlayerPosition, PreferredFoot, UserProfile } from '../../api/userTypes';
 
 // Frontend presentation data, mapped from confirmed service DTOs.
@@ -21,7 +21,7 @@ export function dashboardViewFor(profile: UserProfile): DashboardViewModel {
       email: profile.email,
       username: profile.username,
       nationality: profile.nationality,
-      avatarUrl: customAvatar(profile.avatarUrl),
+      avatarUrl: avatarSrc(profile.avatarUrl),
     },
   };
 }
@@ -58,6 +58,9 @@ export const formatLabels: Record<TournamentFormat, string> = {
   single_elimination: 'Knockout',
   round_robin: 'League',
 };
+
+// two halves: "2 × 45 min"
+export const matchLength = (halfMinutes: number) => `2 × ${halfMinutes} min`;
 
 export const fixtureStatusLabels: Record<FixtureStatus, string> = {
   waiting: 'Waiting for teams',

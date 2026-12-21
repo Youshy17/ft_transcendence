@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { customAvatar, publicName } from '../../api/userQueries';
+import { avatarSrc, publicName } from '../../api/userQueries';
 import type { PublicUser } from '../../api/userTypes';
 import { initialsFor } from './dashboardModel';
 
 export function PersonAvatar({ user }: { user: PublicUser | null | undefined }) {
   const [failed, setFailed] = useState(false);
-  const picture = customAvatar(user?.avatarUrl);
+  const picture = avatarSrc(user?.avatarUrl);
   return (
     <span className="workspace-profile-avatar" aria-hidden="true">
       {picture && !failed ? <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} /> : initialsFor(publicName(user, '?'))}

@@ -25,6 +25,8 @@ export type Tournament = {
   minPlayersPerTeam: number;
   maxPlayersPerTeam: number;
   legs: number;
+  // minutes in each half, 1 to 45
+  halfDurationMinutes: number;
   pointsWin: number;
   pointsDraw: number;
   pointsLoss: number;
@@ -53,13 +55,14 @@ export type CreateTournament = {
   minPlayersPerTeam?: number;
   maxPlayersPerTeam?: number;
   legs?: number;
+  halfDurationMinutes?: number;
   pointsWin?: number;
   pointsDraw?: number;
   pointsLoss?: number;
 };
 
 // PATCH /tournaments/:id once registration has opened: only these can change
-export type UpdateTournament = Partial<Pick<CreateTournament, 'name' | 'startDate' | 'registrationDeadline'>> & {
+export type UpdateTournament = Partial<Pick<CreateTournament, 'name' | 'startDate' | 'registrationDeadline' | 'halfDurationMinutes'>> & {
   description?: string | null;
   endDate?: string | null;
 };

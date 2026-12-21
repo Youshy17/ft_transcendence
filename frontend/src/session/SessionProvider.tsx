@@ -16,6 +16,9 @@ const EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
 // Renew this long before the access token expires.
 const REFRESH_MARGIN_MS = 60_000;
 const MIN_REFRESH_DELAY_MS = 5_000;
+// user-service shows someone online for 90 s after their last call: say "still here" more often than that.
+const PRESENCE = '/api/users/me/presence';
+const HEARTBEAT_MS = 30_000;
 
 function sessionFrom(response: ApiResponse<SessionResponse>): Session {
   const accessToken = response.kind === 'data' ? response.data.accessToken : undefined;
@@ -47,6 +50,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const sessionRef = useRef<Session | null | undefined>(undefined);
+  // set while logging out: no heartbeat may bring the account back online
+  const leavingRef = useRef(false);
 
   const apply = useCallback((next: Session | null) => {
     sessionRef.current = next;
@@ -99,6 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (response: ApiResponse<SessionResponse>) => {
     const next = sessionFrom(response);
     await clearAccountData();
+    leavingRef.current = false;
     setNotice(null);
     apply(next);
   }, [apply, clearAccountData]);
@@ -122,6 +128,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    leavingRef.current = true;
+    // before the token goes, so friends see "Offline" at once instead of 90 s later
+    const current = sessionRef.current;
+    if (current) await requestJson(PRESENCE, { method: 'DELETE', accessToken: current.accessToken }).catch(() => undefined);
     try {
       await requestJson('/api/auth/logout', { method: 'POST' });
     } catch {
@@ -165,6 +175,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     apply(next);
     return requestJson<T, TBody>(path, { ...options, accessToken: next.accessToken });
   }, [apply, expire]);
+
+  // Online for friends while logged in. Renewing the token keeps the same account, so the heartbeat goes on.
+  const accountId = session?.identity.sub;
+  useEffect(() => {
+    if (!accountId) return;
+    const beat = () => {
+      if (!leavingRef.current) void request(PRESENCE, { method: 'PUT' }).catch(() => undefined);
+    };
+    // Closing the tab signs off at once. A reload, or another open tab, is back online at its next beat.
+    const leave = () => {
+      const token = sessionRef.current?.accessToken;
+      if (token && !leavingRef.current) {
+        void fetch(PRESENCE, { method: 'DELETE', keepalive: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+      }
+    };
+    // back from the browser's page cache: the tab signed off when it was left
+    const back = (event: PageTransitionEvent) => { if (event.persisted) beat(); };
+
+    beat();
+    const timer = window.setInterval(beat, HEARTBEAT_MS);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', back);
+    };
+  }, [accountId, request]);
 
   const auth = useMemo<AuthState>(() => {
     if (session === undefined) return { status: 'loading' };
