@@ -1,12 +1,31 @@
 # ft_transcendence - every command the team needs. Run "make" to list them.
 .DEFAULT_GOAL := help
 
+# Where Docker keeps container logs, and its socket (filebeat and cadvisor mount them).
+# Asked to Docker itself, so it works with normal Docker (/var/lib/docker) and with
+# rootless Docker as on the 42 machines (e.g. ~/.local/share/docker or /goinfre/<login>/docker).
+# Without this, Docker tries to create /var/lib/docker/containers and fails with "permission denied".
+# A value in your shell or in .env wins over the detected one.
+envfile = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -n 1)
+ifeq ($(origin DOCKER_ROOT_DIR),undefined)
+DOCKER_ROOT_DIR := $(or $(call envfile,DOCKER_ROOT_DIR),$(shell docker info -f '{{.DockerRootDir}}' 2>/dev/null))
+endif
+ifeq ($(origin DOCKER_SOCKET),undefined)
+DOCKER_SOCKET := $(or $(call envfile,DOCKER_SOCKET),$(shell docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null | sed -n 's|^unix://||p'))
+endif
+ifneq ($(DOCKER_ROOT_DIR),)
+export DOCKER_ROOT_DIR
+endif
+ifneq ($(DOCKER_SOCKET),)
+export DOCKER_SOCKET
+endif
+
 CORE := docker compose -f docker-compose.yml
 ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
                        -f docker-compose.logging.yml -f docker-compose.ops.yml
 
 .PHONY: help init up up-all down ps logs restart build reset fclean \
-        psql redis-cli ca-cert backup-now backup-test restore urls
+        psql redis-cli db-update ca-cert backup-now backup-test restore urls docker-paths
 
 help: ## Show this help
 	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
@@ -15,10 +34,10 @@ init: ## First-time setup: .env with random passwords, JWT keys
 	@./scripts/gen-env.sh
 	@./scripts/gen-keys.sh
 
-up: ## Start the 10 core containers (website, services, database...)
+up: db-update ## Start the 11 core containers (website, services, database...)
 	$(CORE) up -d --build --wait --wait-timeout 600
 
-up-all: ## Start core + monitoring + logging + status page and backups
+up-all: db-update ## Start core + monitoring + logging + status page and backups
 	$(ALL) up -d --build --wait --wait-timeout 600
 
 down: ## Stop everything (data is kept)
@@ -48,6 +67,16 @@ psql: ## Open a SQL shell in the database (as superuser)
 
 redis-cli: ## Open a Redis shell (already logged in)
 	$(CORE) exec redis redis-cli
+
+db-update: ## Add new passwords to .env and new roles/schemas to an existing database (keeps the data; "make up" runs it)
+	@./scripts/gen-env.sh
+	@$(CORE) up -d --wait postgres
+	@$(CORE) exec -T postgres bash /docker-entrypoint-initdb.d/02-notifications.sh >/dev/null 2>&1 \
+		&& echo "[db-update] database roles OK" || echo "[db-update] could not update the roles: make logs s=postgres"
+
+docker-paths: ## Show the Docker folder and socket that filebeat and cadvisor will use
+	@echo "DOCKER_ROOT_DIR=$(or $(DOCKER_ROOT_DIR),/var/lib/docker (default))"
+	@echo "DOCKER_SOCKET=$(or $(DOCKER_SOCKET),/var/run/docker.sock (default))"
 
 ca-cert: ## Export Caddy's CA to caddy-root-ca.crt (import it once: no more browser warning)
 	$(CORE) cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root-ca.crt
