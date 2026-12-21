@@ -53,7 +53,7 @@
 
 **HTTP** (HyperText Transfer Protocol) is the language of the web. It works in pairs: **one request, one response**. The client sends a request; the server sends back a response; the conversation is over. (To ask again, send a new request.)
 
-**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development Caddy makes its own, signed by a local authority (CA) it creates on first start; your browser does not know that authority, which is why it warns you (`make ca-cert` lets you trust it).
+**HTTPS** is HTTP wrapped in encryption (TLS), so nobody between you and the server can read it. It needs a **certificate** (the server's ID card). In development Caddy makes its own, signed by a local authority (CA) it creates on first start; your browser does not know that authority, which is why it warns you.
 
 **Anatomy of a request.** A request is plain text, in this shape:
 

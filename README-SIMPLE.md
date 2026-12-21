@@ -13,7 +13,6 @@ Football tournament platform. **Front end: React (Vite). Back end: Express and N
 7. [Debug cookbook](#7-debug-cookbook)
 8. [Troubleshooting](#8-troubleshooting)
 9. [Appendix A — How a service container works (DevOps)](#appendix-a--how-a-service-container-works-devops)
-10. [Appendix B — Creating the Nest template (DevOps, once)](#appendix-b--creating-the-nest-template-devops-once)
 
 ---
 
@@ -34,7 +33,7 @@ make ps            # every container should say "healthy"
 | http://localhost:15672 | RabbitMQ admin (login in `.env`) |
 | `localhost:5432` | PostgreSQL (DBeaver, psql) |
 
-The browser warns about the certificate the first time: **Advanced → Proceed**. To remove the warning for good, run `make ca-cert` and import `caddy-root-ca.crt` in your browser as a trusted authority (Chrome: Settings → Privacy and security → Security → Manage certificates → Authorities → Import; Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import). Do it again after `make fclean` or `make reset`, which delete Caddy's authority. Use `https://localhost:8443`, not `127.0.0.1` (the certificate is made for a name, not an IP address).
+The browser warns about the certificate the first time: **Advanced → Proceed** (normal: the certificate comes from Caddy's own local authority). Use `https://localhost:8443`, not `127.0.0.1` (the certificate is made for a name, not an IP address).
 
 **Ports:** the defaults are 8080 (HTTP) and 8443 (HTTPS), set in `.env` (`HTTP_PORT`, `HTTPS_PORT`). They work with rootless Docker, which cannot use ports below 1024.
 
@@ -55,10 +54,10 @@ Node.js is **not** needed on your own machine. If you do run it locally for tool
 | File / folder | What it is |
 |---|---|
 | `.env` | Your private settings and random passwords |
-| `caddy_data` volume | HTTPS certificates, made by Caddy's own local authority (`make ca-cert` exports its root) |
+| `caddy_data` volume | HTTPS certificates, made by Caddy's own local authority |
 | `infra/keys/` | JWT key pair (`jwt_private.pem`, `jwt_public.pem`), see [4.13](#413-authentication-jwt-rs256) |
 
-**Containers (10):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
+**Containers (11):** `caddy`, `frontend`, `auth-service`, `user-service`, `competition-service`, `match-service`, `stats-service`, `notification-service`, `postgres`, `redis`, `rabbitmq`, all on one Docker network, `ft-net`. Only Caddy (and a few admin ports on `127.0.0.1`) are reachable from your computer.
 
 ## 2. Daily commands
 
@@ -73,7 +72,6 @@ Run `make` alone to list every command.
 | `make logs s=match-service` | Follow one container's logs (`make logs` = all) |
 | `make restart s=match-service` | Restart one container |
 | `make psql` / `make redis-cli` | SQL shell (superuser) / Redis shell |
-| `make ca-cert` | Export Caddy's certificate authority (see Quick start) |
 | `make backup-now` / `make backup-test` | Backup the database now / check the latest backup restores |
 | `make restore f=backups/<file>.sql.gz` | ⚠️ Replace the database with a backup |
 | `make urls` | Addresses of Grafana, Prometheus, Kibana, status page... |
@@ -138,6 +136,7 @@ Every service owns one **prefix**. All its routes must live under it:
 | competition-service | `/api/competitions` | 3003 | `http://competition-service:3003` |
 | match-service | `/api/matches` | 3004 | `http://match-service:3004` |
 | stats-service | `/api/stats` | 3005 | `http://stats-service:3005` |
+| notification-service | `/api/notifications` | 3006 | `http://notification-service:3006` |
 
 Caddy forwards the URL **unchanged**: `POST /api/auth/login` reaches auth-service as `/api/auth/login`.
 
@@ -153,7 +152,7 @@ Whatever the framework, a service must provide:
 | Settings only from environment variables | compose |
 | JSON logs on stdout | log tools, later |
 
-The Express template and the Nest template already do all of this. **Don't delete those parts.**
+Every existing service already does all of this. **Don't delete those parts.**
 
 ### 4.3 Writing an endpoint
 
@@ -322,7 +321,7 @@ Rules: **create your queue at startup** (a message with no bound queue is droppe
 
 ### 4.9 WebSockets
 
-Live matches → `/ws/matches/…` (the only WebSocket path Caddy forwards). Test with `tests-ui/ws.html`.
+Caddy forwards two WebSocket paths: live matches → `/ws/matches/…` (match-service) and notifications → `/ws/notifications/…` (notification-service, Socket.IO path `/ws/notifications/socket.io`, see `services/notification-service/README.md`). Test with `tests-ui/ws.html`.
 
 - Express: with `ws`, attach to the HTTP server and check `req.url.startsWith('/ws/matches')`; with Socket.IO use `path: '/ws/matches/socket.io'`.
 - Nest: `@WebSocketGateway({ path: '/ws/matches/' })`.
@@ -337,19 +336,7 @@ Or edit `package.json` yourself and run `make restart s=match-service`: the cont
 
 ### 4.11 Switching a service to Nest
 
-Two ways: start from the ready-made template (`services/_template-nest/`, see Appendix B), or bring your own Nest project.
-
-**From the template** (example for `user-service`):
-```bash
-s=user-service
-rm -rf services/$s/src services/$s/package.json services/$s/package-lock.json services/$s/Dockerfile services/$s/.dockerignore
-cp -r services/_template-nest/. services/$s/
-make restart s=$s
-make logs s=$s            # should print "NestJS project detected" then the Nest start-up lines
-make ps                   # the service should become "healthy"
-```
-
-**Your own project:** put it in `services/<name>/` and check:
+Put your Nest project in `services/<name>/` and check:
 
 | Check | Why |
 |---|---|
@@ -357,7 +344,7 @@ make ps                   # the service should become "healthy"
 | `nest-cli.json` is in the folder (Nest only) | That is how Nest is detected |
 | `tsconfig.json` has `"rootDir": "./src"` and `"types": ["node"]` | Build output goes to `dist/main.js` |
 | Relative imports end in `.js` | ESM / NodeNext rule |
-| Your `main.ts` provides the platform contract of 4.2 | Copy it from `services/_template-nest/src/main.ts` |
+| Your `main.ts` provides the platform contract of 4.2 | Copy it from an existing Nest service (e.g. `services/user-service/src/main.ts`) |
 | The code reads the environment names of 4.4 (`DATABASE_URL`, …) | Those are what the container receives |
 
 Nest compiles first, so the first start takes up to a minute. If the log shows errors from leftover libraries of the previous project, do a clean swap: `docker compose rm -sf $s && docker volume rm ft_transcendence_${s}_node_modules && make up`.
@@ -455,7 +442,7 @@ router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
 router.post('/tournaments', requireAuth, requireRole('admin'), createTournament);
 ```
 
-**Nest.** The template already contains `src/auth/jwt.config.ts` and `src/auth/auth.guard.ts` and depends on `@nestjs/jwt`. Wire them in the module that needs them:
+**Nest.** user-service and competition-service already have a working setup in `src/auth/` (`auth.module.ts`, `jwt.strategy.ts`, `jwt-auth.guard.ts`): copy it for a new Nest service. The minimal version, from zero:
 ```ts
 // app.module.ts (or the feature module)
 import { JwtConfig } from './auth/jwt.config.js';
@@ -605,12 +592,13 @@ Open a Pull Request → a teammate reviews → **Squash and merge**. Never push 
 | `make: *** missing separator` | Very old `make` (< 3.82) | Update make (macOS: `brew install make`, use `gmake`) |
 | `variable … is not set` | `.env` lacks a line from `.env.example` | Add the line, or delete `.env` and `make init` |
 | caddy unhealthy | Caddyfile error | `docker compose logs caddy` shows the file and line; check it with `docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile` |
-| Browser warns about the certificate | Caddy's local authority is not trusted by your browser | `make ca-cert`, then import `caddy-root-ca.crt` as a trusted authority (or click **Advanced → Proceed**) |
+| Browser warns about the certificate | Caddy's local authority is not trusted by your browser | Normal in development: click **Advanced → Proceed** |
 | caddy: `error mounting ... /etc/caddy` | Container created before a config change | `docker compose up -d --force-recreate caddy` |
 | Roles/schemas missing | DB volume already existed when the init script changed | `make reset` |
+| filebeat or cadvisor: `error while creating mount source path '/var/lib/docker/containers': … permission denied` | Rootless Docker keeps its files elsewhere (42 machines) | The Makefile finds the right folder by itself (`docker info`). Use `make up-all`, not `docker compose up` directly, or set `DOCKER_ROOT_DIR` / `DOCKER_SOCKET` in `.env` |
 | `password authentication failed` | `.env` passwords changed after the DB was created | `make reset` |
 | Services `unhealthy` right after start | Database still booting, `npm install` running, or Nest compiling | Wait (up to ~90 s), `make ps`, `make logs s=<service>` |
-| Service log: `no package.json in this service folder` | Service folder empty or wrong | Restore it from git or from `services/_template` |
+| Service log: `no package.json in this service folder` | Service folder empty or wrong | Restore it from git |
 | Service starts as Express but you wanted Nest (or the reverse) | `nest-cli.json` missing / present | The file decides (4.1) |
 | Front end shows 502 for a long time | First `npm install` + Vite start | `make logs s=frontend` |
 | `vite: not found` / `Missing script: "dev"` | `frontend/package.json` is not a Vite project, or install failed | `make logs s=frontend`; recreate the project (5.1) |
@@ -639,192 +627,4 @@ docker network inspect ft-net                # who is on the network
 
 ## Appendix A — How a service container works (DevOps)
 
-The five services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).
-
-## Appendix B — Creating the Nest template (DevOps, once)
-
-Creates `services/_template-nest/`: a NestJS 12 project (TypeScript 6, ESM) that already follows the service contract (prefix, `/health`, `/ping`, `/metrics`) and includes the JWT files from 4.13. Run from the repo root:
-
-```bash
-mkdir -p services/_template-nest/src/auth && cd services/_template-nest
-
-cat > package.json << 'EOF'
-{
-  "name": "service-template-nest",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "engines": { "node": ">=22.12.0" },
-  "scripts": {
-    "build": "nest build",
-    "start": "node dist/main.js",
-    "start:dev": "nest start --watch",
-    "test": "echo \"no tests yet\" && exit 0"
-  },
-  "dependencies": {
-    "@nestjs/common": "^12.0.0",
-    "@nestjs/core": "^12.0.0",
-    "@nestjs/jwt": "^12.0.0",
-    "@nestjs/platform-express": "^12.0.0",
-    "pg": "^8.12.0",
-    "prom-client": "^15.1.3",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
-  },
-  "devDependencies": {
-    "@nestjs/cli": "^12.0.0",
-    "@types/express": "^5.0.0",
-    "@types/node": "^22.0.0",
-    "@types/pg": "^8.11.6",
-    "typescript": "~6.0.2"
-  }
-}
-EOF
-
-cat > nest-cli.json << 'EOF'
-{
-  "$schema": "https://json.schemastore.org/nest-cli",
-  "collection": "@nestjs/schematics",
-  "sourceRoot": "src",
-  "compilerOptions": { "deleteOutDir": true }
-}
-EOF
-
-cat > tsconfig.json << 'EOF'
-{
-  "compilerOptions": {
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "target": "es2023",
-    "rootDir": "./src",
-    "outDir": "./dist",
-    "types": ["node"],
-    "strict": true,
-    "emitDecoratorMetadata": true,
-    "experimentalDecorators": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "sourceMap": true,
-    "incremental": true
-  },
-  "include": ["src"]
-}
-EOF
-
-cat > src/main.ts << 'EOF'
-import { NestFactory } from '@nestjs/core';
-import pg from 'pg';
-import client from 'prom-client';
-import { AppModule } from './app.module.js';
-
-async function bootstrap() {
-  const service = process.env.SERVICE_NAME ?? 'unnamed-service';
-  const prefix = process.env.ROUTE_PREFIX ?? '/api/unnamed';
-  const port = Number(process.env.PORT ?? 3000);
-
-  const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix(prefix); // every controller route lives under the prefix
-  app.enableShutdownHooks(); // clean stop on SIGTERM
-
-  const http = app.getHttpAdapter();
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-
-  const health = async (_req: any, res: any) => {
-    let postgres = 'down';
-    try {
-      await pool.query('SELECT 1');
-      postgres = 'up';
-    } catch {
-      /* stays down */
-    }
-    const ok = postgres === 'up';
-    res.status(ok ? 200 : 503).json({
-      status: ok ? 'ok' : 'degraded',
-      service,
-      uptime: Math.round(process.uptime()),
-      checks: { postgres }, // add redis / rabbitmq here if this service uses them
-    });
-  };
-  http.get('/health', health);
-  http.get(`${prefix}/health`, health);
-
-  client.collectDefaultMetrics();
-  http.get('/metrics', async (_req: any, res: any) => {
-    res.set('Content-Type', client.register.contentType);
-    res.end(await client.register.metrics());
-  });
-
-  await app.listen(port, '0.0.0.0');
-}
-bootstrap();
-EOF
-
-cat > src/app.module.ts << 'EOF'
-import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-
-@Module({
-  controllers: [AppController],
-})
-export class AppModule {}
-EOF
-
-cat > src/app.controller.ts << 'EOF'
-import { Controller, Get } from '@nestjs/common';
-
-@Controller()
-export class AppController {
-  // GET <ROUTE_PREFIX>/ping  -> proves Caddy -> service routing works
-  @Get('ping')
-  ping() {
-    return { pong: true, service: process.env.SERVICE_NAME };
-  }
-}
-EOF
-
-cat > src/auth/jwt.config.ts << 'EOF'
-import { readFileSync } from 'node:fs';
-import { JwtModule } from '@nestjs/jwt';
-
-// Public key: every service (to VERIFY tokens).
-// Private key: auth-service only (to SIGN tokens). Other services don't receive it.
-const publicKey = readFileSync(process.env.JWT_PUBLIC_KEY_PATH!, 'utf8');
-const privateKey = process.env.JWT_PRIVATE_KEY_PATH
-  ? readFileSync(process.env.JWT_PRIVATE_KEY_PATH, 'utf8')
-  : undefined;
-
-export const JwtConfig = JwtModule.register({
-  publicKey,
-  privateKey,
-  signOptions: { algorithm: 'RS256', expiresIn: (process.env.JWT_EXPIRES_IN ?? '15m') as any },
-  verifyOptions: { algorithms: ['RS256'] }, // pin the algorithm: never accept any other
-});
-EOF
-
-cat > src/auth/auth.guard.ts << 'EOF'
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-
-// Use on a route or controller:  @UseGuards(AuthGuard)
-// The verified token content is available as req.user  ({ sub, email, roles, iat, exp })
-@Injectable()
-export class AuthGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService) {}
-
-  async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const req = ctx.switchToHttp().getRequest();
-    const header: string = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) throw new UnauthorizedException({ error: 'missing_token' });
-    try {
-      req.user = await this.jwt.verifyAsync(token);
-      return true;
-    } catch {
-      throw new UnauthorizedException({ error: 'invalid_token' });
-    }
-  }
-}
-EOF
-cd ../..
-```
-Commit `services/_template-nest/`. Teammates then use it as described in 4.11. (To scaffold a fresh Nest project with `nest new` instead, Node 22.22.3 or newer is needed on the machine that runs it.)
+The six services and the front-end all use one small image, `infra/node-service/Dockerfile` (`node:24-alpine`). The code is not copied into it: `docker-compose.yml` mounts each folder on `/app` and keeps `node_modules` in a Docker volume, so your edits apply live. At start the container runs `npm install` (fast when nothing changed) and then the `dev` script of your `package.json`, so every project needs one (`nodemon --legacy-watch src/index.js` for Express, `nest start --watch` for Nest, `vite` for the front-end). The JWT keys come from `make init` (`scripts/gen-keys.sh`) and must exist before `make up`. The whole infrastructure is described in [DEVOPS.md](DEVOPS.md).

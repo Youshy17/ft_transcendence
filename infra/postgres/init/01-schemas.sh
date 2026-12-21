@@ -27,6 +27,10 @@ CREATE ROLE stats_svc LOGIN PASSWORD '$STATS_DB_PASSWORD';
 CREATE SCHEMA stats AUTHORIZATION stats_svc;
 ALTER ROLE stats_svc SET search_path TO stats;
 
+CREATE ROLE notifications_svc LOGIN PASSWORD '$NOTIFICATIONS_DB_PASSWORD';
+CREATE SCHEMA notifications AUTHORIZATION notifications_svc;
+ALTER ROLE notifications_svc SET search_path TO notifications;
+
 CREATE ROLE exporter LOGIN PASSWORD '$EXPORTER_DB_PASSWORD';
 GRANT pg_monitor TO exporter;
 

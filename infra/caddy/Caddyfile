@@ -3,7 +3,7 @@
 {
 	auto_https disable_redirects # we redirect HTTP ourselves (the public port is 8443, not 443)
 	default_sni localhost # clients that send no hostname get the localhost certificate
-	skip_install_trust # don't install Caddy's CA inside the container (make ca-cert exports it)
+	skip_install_trust # don't install Caddy's CA inside the container
 	admin off # nobody needs Caddy's admin API
 	servers {
 		protocols h1 h2 # Docker publishes TCP only, so no HTTP/3
@@ -67,7 +67,7 @@ https:// {
 	}
 
 	# /api/users -> /api/users/ (same for every service prefix)
-	@no_slash path_regexp ^/(api/(auth|users|competitions|matches|stats)|ws/matches)$
+	@no_slash path_regexp ^/(api/(auth|users|competitions|matches|stats|notifications)|ws/(matches|notifications))$
 	redir @no_slash {path}/{?query} permanent
 
 	# API and WebSockets: the path is forwarded unchanged
@@ -86,8 +86,14 @@ https:// {
 	handle /api/stats/* {
 		reverse_proxy stats-service:3005
 	}
+	handle /api/notifications/* {
+		reverse_proxy notification-service:3006
+	}
 	handle /ws/matches/* {
 		reverse_proxy match-service:3004
+	}
+	handle /ws/notifications/* {
+		reverse_proxy notification-service:3006
 	}
 	handle /api/* {
 		header Content-Type application/json
