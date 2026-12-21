@@ -1,8 +1,9 @@
 import {
     Controller, Get, Post, Patch, Delete,
-    Body, Param, Query, ParseUUIDPipe, HttpCode, UseGuards,
+    Body, Param, Query, ParseUUIDPipe, HttpCode, HttpStatus, Res, UseGuards,
 } from '@nestjs/common'
 import { plainToInstance } from 'class-transformer'
+import type { Response } from 'express'
 import { PlayersService } from './players.service.js'
 import { CreatePlayerProfileDto } from './dto/create-player-profile.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
@@ -36,9 +37,15 @@ export class PlayersController {
         return toResponse(await this.playersService.createProfile(userId, dto));
     }
 
+    // no player profile is a normal state: 204, not an error the browser would print
     @Get('me')
-    async getMe(@CurrentUser('sub') userId: string) {
-        return toResponse(await this.playersService.findByUserId(userId));
+    async getMe(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
+        const profile = await this.playersService.findActiveByUserId(userId);
+        if (!profile) {
+            res.status(HttpStatus.NO_CONTENT);
+            return;
+        }
+        return toResponse(profile);
     }
 
     @Patch('me')

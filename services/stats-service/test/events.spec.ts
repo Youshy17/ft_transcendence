@@ -45,8 +45,9 @@ describe('competition events', () => {
     await w.send('competition.tournament_cancelled', { tournamentId });
     await w.send('competition.team_updated', { teamId, tournamentId, name: 'Forming' });
     await w.send('competition.team_withdrawn', { teamId, tournamentId });
-    await expect(w.tournaments.summary(tournamentId)).rejects.toMatchObject({ response: { error: 'tournament_not_found' } });
-    await expect(w.teams.findOne(teamId)).rejects.toMatchObject({ response: { error: 'team_not_found' } });
+    // nothing was kept: no name, zeros, like a tournament and a team stats-service never heard of
+    expect(await w.tournaments.summary(tournamentId)).toMatchObject({ name: null, status: null, teams: 0, matchesPlayed: 0 });
+    expect(await w.teams.findOne(teamId)).toMatchObject({ tournamentId: null, teamName: null, played: 0 });
   });
 
   it('a withdrawn team leaves the boards, and its player can come back in another team', async () => {

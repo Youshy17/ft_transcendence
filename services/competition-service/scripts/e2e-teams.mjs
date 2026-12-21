@@ -12,7 +12,7 @@ id.admin = randomUUID(); T.admin = token('admin', id.admin);
 
 console.log('\n# setup: users + player profiles (user-service)');
 for (const n of names) {
-  const r = await api('POST', '/api/users/me', T[n], { firstName: 'T', lastName: n, username: `${n}_${tag}`, dateOfBirth: '2000-01-01', nationality: 'MA' });
+  const r = await api('POST', '/api/users/me', T[n], { firstName: 'T', lastName: 'Player', username: `${n}_${tag}`, dateOfBirth: '2000-01-01', nationality: 'MA' });
   if (r.status !== 201) console.log('   user', n, show(r));
   if (n === 'noprofile') continue;
   const p = await api('POST', '/api/users/players/me', T[n], { position: 'midfielder', preferredFoot: 'right', height: 180, weight: 75, jerseyNumber: 8 });

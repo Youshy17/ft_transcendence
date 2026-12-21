@@ -40,8 +40,13 @@ export class PlayersService {
         return { items, total };
     }
 
+    /** the active player profile of this user, or null */
+    findActiveByUserId(userId: string): Promise<PlayerProfile | null> {
+        return this.profileRepository.findOneBy({ userId, user: { isActive: true } });
+    }
+
     async findByUserId(userId: string): Promise<PlayerProfile> {
-        const profile = await this.profileRepository.findOneBy({ userId, user: { isActive: true } });
+        const profile = await this.findActiveByUserId(userId);
         if (!profile) throw profileNotFound(userId);
         return profile;
     }

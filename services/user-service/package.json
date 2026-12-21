@@ -21,7 +21,10 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "dev": "nest start --watch",
     "gen-keys": "bash ../../scripts/gen-keys.sh",
-    "token": "node scripts/fake-token.cjs"
+    "token": "node scripts/fake-token.cjs",
+    "migration:generate": "typeorm migration:generate -d dist/database/data-source.js",
+    "migration:create": "typeorm migration:create",
+    "migration:revert": "typeorm migration:revert -d dist/database/data-source.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

@@ -1,8 +1,9 @@
 import {
     Controller, Get, Post, Patch, Delete,
-    Body, Param, Query, ParseUUIDPipe, HttpCode, UseGuards,
+    Body, Param, Query, ParseUUIDPipe, HttpCode, HttpStatus, Res, UseGuards,
 } from '@nestjs/common'
 import { plainToInstance } from 'class-transformer'
+import type { Response } from 'express'
 import { UsersService } from './users.service.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
@@ -40,9 +41,15 @@ export class UsersController {
         return toResponse(await this.usersService.create(caller, dto));
     }
 
+    // no profile yet is normal before onboarding: 204, not an error the browser would print
     @Get('me')
-    async getMe(@CurrentUser('sub') userId: string) {
-        return toResponse(await this.usersService.findOne(userId));
+    async getMe(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
+        const user = await this.usersService.findActive(userId);
+        if (!user) {
+            res.status(HttpStatus.NO_CONTENT);
+            return;
+        }
+        return toResponse(user);
     }
 
     @Patch('me')

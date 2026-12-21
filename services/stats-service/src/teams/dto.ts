@@ -18,7 +18,7 @@ export class TeamBoardQuery {
 
 export interface TeamStatsResponse {
   teamId: string;
-  tournamentId: string;
+  tournamentId: string | null; // null when the team has no event yet
   teamName: string | null;
   played: number;
   won: number;

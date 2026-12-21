@@ -3,32 +3,33 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BracketsModule } from './brackets/brackets.module.js';
+import { openDatabase } from './database/open-database.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { MIGRATIONS } from './migrations/index.js';
 import { ModeratorsModule } from './moderators/moderators.module.js';
-import { PublicApiModule } from './public-api/public-api.module.js';
-import { RedisModule } from './redis/redis.module.js';
 import { TeamsModule } from './teams/teams.module.js';
 import { TournamentsModule } from './tournaments/tournaments.module.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      url: process.env.DATABASE_URL,
-      uuidExtension: 'pgcrypto',
-      autoLoadEntities: true,
-      // development only: production needs migrations (platform contracts)
-      synchronize: process.env.NODE_ENV !== 'production',
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({
+        type: 'postgres' as const,
+        url: process.env.DATABASE_URL,
+        uuidExtension: 'pgcrypto' as const,
+        autoLoadEntities: true,
+        synchronize: false, // tables change only through src/migrations, run by openDatabase at every start
+        migrations: MIGRATIONS,
+      }),
+      dataSourceFactory: (options) => openDatabase(options!, 'tournaments'),
     }),
     AuthModule,
     MessagingModule,
-    RedisModule,
     TournamentsModule,
     ModeratorsModule,
     TeamsModule,
     BracketsModule,
-    PublicApiModule,
     InternalModule,
   ],
   controllers: [AppController],

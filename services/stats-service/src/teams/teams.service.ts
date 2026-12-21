@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { toSqlOrder } from '../common/dto/sort.dto.js';
-import { notFound } from '../common/errors.js';
 import { TeamBoardQuery, TeamStatsResponse } from './dto.js';
 import { TeamTournamentStats } from './team-tournament-stats.entity.js';
 import { Team } from './team.entity.js';
 
-/** stats is missing for a team that withdrew before its first match */
-const toResponse = (team: Pick<Team, 'teamId' | 'tournamentId' | 'name'>, stats: TeamTournamentStats | null): TeamStatsResponse => ({
+type TeamInfo = { teamId: string; tournamentId: string | null; name: string | null };
+
+/** stats is missing for a team that withdrew before its first match, or that has no event yet */
+const toResponse = (team: TeamInfo, stats: TeamTournamentStats | null): TeamStatsResponse => ({
   teamId: team.teamId,
   tournamentId: team.tournamentId,
   teamName: team.name,
@@ -27,9 +28,10 @@ const toResponse = (team: Pick<Team, 'teamId' | 'tournamentId' | 'name'>, stats:
 export class TeamsService {
   constructor(private readonly dataSource: DataSource) {}
 
+  /** a team with no event yet is normal: zeros, not 404 */
   async findOne(teamId: string): Promise<TeamStatsResponse> {
     const team = await this.dataSource.manager.findOneBy(Team, { teamId });
-    if (!team) throw notFound('team_not_found', 'No statistics for this team yet.', { teamId });
+    if (!team) return toResponse({ teamId, tournamentId: null, name: null }, null);
     return toResponse(team, await this.dataSource.manager.findOneBy(TeamTournamentStats, { teamId }));
   }
 

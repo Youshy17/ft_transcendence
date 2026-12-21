@@ -3,9 +3,10 @@ import { DataSource } from 'typeorm';
 
 /**
  * One-time rename for databases made before "roles": the column users.role becomes users.roles,
- * and the value manager becomes organizer. It runs before TypeORM's synchronize, which would otherwise
- * drop the old column, and every saved role with it. Each step checks first, so it is safe on every start.
- * When migrations are written, this becomes the first one.
+ * and the value manager becomes organizer. Such a database is also from before migrations, so
+ * openDatabase runs synchronize on it once, which would otherwise drop the old column, and every saved
+ * role with it. That is why this runs first, and is not a migration. Each step checks first, so it is
+ * safe on every start.
  */
 const RENAME = `
 DO $$

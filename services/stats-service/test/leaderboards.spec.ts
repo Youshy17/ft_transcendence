@@ -55,11 +55,10 @@ describe('top lists', () => {
     expect((await w.tournaments.discipline(c.tournamentId, 10)).map((r) => r.userId)).toEqual([c.b2, c.b1, c.b3]);
   });
 
-  it('404 for an unknown tournament', async () => {
+  it('an unknown tournament has empty lists, not 404', async () => {
     const [id] = uuids(1);
-    for (const call of [() => w.tournaments.topScorers(id, 1), () => w.tournaments.teamBoard(id, { sort: TeamSort.WON, order: SortOrder.DESC })]) {
-      await expect(call()).rejects.toMatchObject({ status: 404, response: { error: 'tournament_not_found' } });
-    }
+    expect(await w.tournaments.topScorers(id, 1)).toEqual([]);
+    expect(await w.tournaments.teamBoard(id, { sort: TeamSort.WON, order: SortOrder.DESC })).toEqual([]);
   });
 });
 

@@ -24,7 +24,7 @@ check('an admin edits a player profile', r.status === 200 && r.body.position ===
 r = await api('PATCH', `${U}/players/${pia.id}`, noProfile.tok, { position: 'forward' });
 check('another player cannot -> 403', is(r, 403, 'forbidden'), show(r));
 r = await api('GET', `${U}/players/me`, noProfile.tok);
-check('no player profile -> 404 player_profile_not_found', is(r, 404, 'player_profile_not_found'), show(r));
+check('no player profile -> 204, no body', r.status === 204 && r.body === '', show(r));
 
 console.log('\n# GET /internal/players/:userId');
 r = asked(pia.id);

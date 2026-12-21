@@ -5,11 +5,13 @@ import { api, check, finish, is, makeAdmin, makePlayer, show, tag, U } from './e
 
 const admin = await makeAdmin();
 const country = `Land ${tag}`;
+// names take letters only: the same tag, written with a to z
+const nameTag = [...parseInt(tag, 36).toString(26)].map((d) => String.fromCharCode(97 + parseInt(d, 26))).join('');
 // created one after the other, so "newest first" is known: cleo, bea_x, axel
 const people = {};
 for (const [name, data, player] of [
-  ['axel', { firstName: 'Axel', lastName: `Zed${tag}` }, { position: 'goalkeeper', jerseyNumber: 1 }],
-  ['bea_x', { firstName: `Bea${tag}`, lastName: 'Moon' }, { position: 'forward', jerseyNumber: 9 }],
+  ['axel', { firstName: 'Axel', lastName: `Zed${nameTag}` }, { position: 'goalkeeper', jerseyNumber: 1 }],
+  ['bea_x', { firstName: `Bea${nameTag}`, lastName: 'Moon' }, { position: 'forward', jerseyNumber: 9 }],
   ['cleo', { firstName: 'Cleo', lastName: 'Star', nationality: 'FR' }, { position: 'forward', jerseyNumber: 7 }],
 ]) {
   const p = await makePlayer(name);
@@ -33,7 +35,7 @@ let r;
 
 console.log('\n# GET /');
 await expectNames('by username, newest first', `search=_${tag}&ids=${ids}`, 'cleo,bea_x,axel');
-await expectNames('by first or last name, any case', `search=${tag.toUpperCase()}&nationality=${encodeURIComponent(country)}`, 'bea_x,axel');
+await expectNames('by first or last name, any case', `search=${nameTag.toUpperCase()}&nationality=${encodeURIComponent(country)}`, 'bea_x,axel');
 await expectNames('"_" is a character, not a wildcard', `search=a_x&ids=${ids}`, 'bea_x');
 await expectNames('"%" too', `search=%25&ids=${ids}`, '');
 await expectNames('nationality, any case', `nationality=${encodeURIComponent(country.toUpperCase())}`, 'bea_x,axel');

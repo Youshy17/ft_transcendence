@@ -1,6 +1,6 @@
 # competition-service
 
-Tournaments, teams, brackets, league tables and the public API. NestJS 12 + TypeORM, port 3003, prefix `/api/competitions`.
+Tournaments, teams, brackets and league tables. NestJS 12 + TypeORM, port 3003, prefix `/api/competitions`.
 
 A team belongs to **one** tournament. The player who creates it is its **leader**; a player is in at most one team per tournament.
 
@@ -9,7 +9,6 @@ A team belongs to **one** tournament. The player who creates it is its **leader*
 | What | Where |
 |---|---|
 | Test page (every route) | http://localhost:8080/test/competitions.html |
-| Public API documentation | http://localhost:8080/api/competitions/public/docs |
 | Health | http://localhost:8080/api/competitions/health |
 
 Test tokens (any roles, separated by commas):
@@ -27,7 +26,7 @@ The global roles come from the token's `roles` array: `admin`, `player`, `organi
 |---|---|
 | player | Create teams, invite, join, submit, withdraw |
 | organizer | Create tournaments, and run **the ones they created**: edit, delete a draft, open, close registration, cancel, approve or reject teams, seeds, start, results, moderators. They also schedule its matches, like a moderator |
-| admin | All of that, on every tournament. Also API keys and the overrides on teams |
+| admin | All of that, on every tournament. Also the overrides on teams |
 | moderator (per tournament, not a role in the token) | Schedule and run the matches of one tournament |
 
 An organizer on someone else's tournament gets 403 `not_tournament_organizer`. Drafts are seen only by admins and by the organizer who created them. An organizer whose role was removed can no longer run their tournaments.
@@ -53,10 +52,10 @@ The admin or the organizer can cancel at any point before the end. Results are f
 | `moderators/` | Who may schedule and run the matches of a tournament |
 | `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
-| `public-api/` | API keys, rate limit, public routes, Swagger |
 | `internal/` | Routes for other services; Caddy does not expose them |
 | `integrations/` | HTTP calls to user-service |
-| `redis/`, `auth/`, `common/` | Redis client, JWT check, errors and validation |
+| `migrations/`, `database/` | The changes of the tables, and the code that runs them at start (see [Database](#database)) |
+| `auth/`, `common/` | JWT check, errors and validation |
 
 Two rules to keep when you change something:
 
@@ -100,17 +99,32 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 | Down | What happens |
 |---|---|
 | RabbitMQ | Requests still work, but the events of that time are **lost** (logged as `not published`). match-service can read a fixture again through `/internal/fixtures/:id` |
-| Redis | Only the public API stops (503) |
 | user-service | Creating a team, inviting, joining and adding a moderator answer 503 |
 
 ## Settings
 
-Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`, `USER_SERVICE_URL`, `JWT_PUBLIC_KEY_PATH`, `JWT_ALGORITHM`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
+Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `USER_SERVICE_URL`, `JWT_PUBLIC_KEY_PATH`, `JWT_ALGORITHM`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
 
-With `NODE_ENV=production`, two things change:
+With `NODE_ENV=production`, `POST /fixtures/:id/result` is refused: results only come from match-service.
 
-- `POST /fixtures/:id/result` is refused: results only come from match-service.
-- TypeORM no longer creates the tables. **Migrations are not written yet**, so they are needed before a production start.
+## Database
+
+Tables change only through migrations, in `src/migrations/`: `synchronize` is off, in development too. At every start, before it answers, competition-service runs the migrations its database has not run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists those done.
+
+To change an entity:
+
+1. Change the entity. If you deleted or renamed an entity file, restart competition-service first, so `dist/` keeps no old copy.
+2. Generate the migration from the difference with the database:
+
+   ```bash
+   docker compose exec competition-service npm run migration:generate -- src/migrations/AddVenue
+   ```
+
+3. Read the new file, add its class at the end of `src/migrations/index.ts`, and restart competition-service.
+
+`npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
+
+A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded; `DropApiKeys` then removes the table of the old public API.
 
 ## Tests
 
@@ -120,10 +134,10 @@ Unit tests (generators, standings, result rules):
 docker compose exec -T competition-service npx vitest run
 ```
 
-End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `public-api`.
+End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`.
 
 ```bash
 node services/competition-service/scripts/e2e-teams.mjs
 ```
 
-Three of them touch other containers for a moment: `teams` pauses user-service, `public-api` pauses Redis, and `events` publishes fake `match.*` events.
+Two of them touch other containers for a moment: `teams` pauses user-service, and `events` publishes fake `match.*` events.
