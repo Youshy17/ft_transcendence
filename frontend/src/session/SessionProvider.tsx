@@ -33,11 +33,11 @@ function sessionFrom(response: ApiResponse<SessionResponse>): Session {
 // The server replaces the refresh token on every use, so only one refresh may run at a time.
 let refreshInFlight: Promise<Session | null> | null = null;
 
-// Resolves null when there is no valid refresh cookie: 204 No Content (no cookie), or 401 (an invalid or expired one).
-// Network and server failures reject.
+// Resolves null when there is no valid refresh cookie. auth-service then answers 200 with "accessToken": null
+// (older versions: 401, or 204). Network and server failures reject.
 function refreshSession(): Promise<Session | null> {
   refreshInFlight ??= requestJson<SessionResponse>('/api/auth/refresh', { method: 'POST' })
-    .then((response) => (response.kind === 'empty' ? null : sessionFrom(response)))
+    .then((response) => (response.kind === 'empty' || response.data.accessToken === null ? null : sessionFrom(response)))
     .catch((error: unknown) => {
       if (error instanceof ApiError && error.kind === 'unauthorized') return null;
       throw error;

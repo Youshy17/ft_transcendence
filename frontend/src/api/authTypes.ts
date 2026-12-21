@@ -15,7 +15,8 @@ export type AuthUser = {
 };
 
 // POST /api/auth/login, /login/2fa and /refresh. The refresh token travels in an HttpOnly cookie.
-export type SessionResponse = { accessToken: string; user: AuthUser };
+// accessToken is null when there is no valid refresh cookie (POST /refresh)
+export type SessionResponse = { accessToken: string | null; user: AuthUser | null };
 
 // POST /api/auth/login when the account uses 2FA: the log-in ends with POST /api/auth/login/2fa { challengeId, code }.
 export type TwoFactorChallenge = { challengeId: string; expiresIn: number; emailHint: string };

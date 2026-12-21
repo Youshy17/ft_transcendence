@@ -49,7 +49,10 @@ export function useTeamStats(teamId: string | undefined, enabledWhen = true) {
     queryKey: [...statsKey, 'team', teamId],
     enabled: !!teamId && enabledWhen,
     staleTime: FRESH,
-    // a team gets statistics once it is approved: before that there is nothing (404, or 204 later)
-    queryFn: ({ signal }) => dataOrNull(() => request<TeamStats>(`${BASE}/teams/${teamId}`, { signal })),
+    // Before its first match event a team has no statistics: zeros with "tournamentId": null (older versions: 404).
+    queryFn: async ({ signal }) => {
+      const stats = await dataOrNull(() => request<TeamStats>(`${BASE}/teams/${teamId}`, { signal }));
+      return stats?.tournamentId ? stats : null;
+    },
   });
 }

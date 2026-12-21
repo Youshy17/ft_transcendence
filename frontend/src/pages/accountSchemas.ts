@@ -31,11 +31,24 @@ export const twoFactorSchema = z.object({
   code: z.string().transform((value) => value.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.')),
 });
 
+// user-service rules: letters of any alphabet, with one hyphen, space or apostrophe between two letters (Jean-Luc, O'Brien)
+const NAME = /^\p{L}[\p{L}\p{M}]*(?:[-' ’]\p{L}[\p{L}\p{M}]*)*$/u;
+const name = (label: string) => z.string().trim().min(1, `Enter your ${label}.`).max(100, 'Use 100 characters or fewer.')
+  .regex(NAME, 'Use letters only, with one hyphen, space or apostrophe between two letters.');
+
+// user-service accepts ages 12 to 120, counted on today's date in UTC
+const MIN_AGE = 12;
+const MAX_AGE = 120;
+const ageOn = (birth: string, day: string) => Number(day.slice(0, 4)) - Number(birth.slice(0, 4)) - (day.slice(5) < birth.slice(5) ? 1 : 0);
+
 const profileFields = z.object({
-  firstName: z.string().trim().min(1, 'Enter your first name.').max(100, 'Use 100 characters or fewer.'),
-  lastName: z.string().trim().min(1, 'Enter your last name.').max(100, 'Use 100 characters or fewer.'),
+  firstName: name('first name'),
+  lastName: name('last name'),
   username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,50}$/, 'Use 3–50 letters, numbers or underscores.'),
-  dateOfBirth: z.iso.date({ error: 'Enter a valid date of birth.' }),
+  dateOfBirth: z.iso.date({ error: 'Enter a valid date of birth.' }).refine((birth) => {
+    const age = ageOn(birth, new Date().toISOString().slice(0, 10));
+    return age >= MIN_AGE && age <= MAX_AGE;
+  }, `You must be ${MIN_AGE} to ${MAX_AGE} years old.`),
   nationality: z.string().trim().min(1, 'Enter your nationality.').max(100, 'Use 100 characters or fewer.'),
   bio: z.string().trim(),
 });

@@ -39,7 +39,8 @@ export type TournamentStatsSummary = {
 
 export type TeamStats = {
   teamId: string;
-  tournamentId: string;
+  // null until the team's first match event
+  tournamentId: string | null;
   teamName: string | null;
   played: number;
   won: number;

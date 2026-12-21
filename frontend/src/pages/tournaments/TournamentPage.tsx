@@ -24,13 +24,13 @@ const statusLabels = { ...tournamentStatusLabels, completed: 'Finished' };
 const crestOf = ({ id, name, logoUrl }: { id: string; name: string; logoUrl: string | null }) => ({ id, name, logoUrl, color: teamColor(id), score: 0 });
 
 // A match knows more than its fixture (the live score). Without one, like for a result entered by hand, the fixture is enough.
-function matchOf(fixture: Fixture, matches: Map<string, Match>, knockout: boolean): Match | null {
+function matchOf(fixture: Fixture, matches: Map<string, Match>, knockout: boolean, halfDurationMinutes: number): Match | null {
   const match = matches.get(fixture.id);
   const { homeTeamId, awayTeamId, status } = fixture;
   if (match && !(status === 'finished' && match.status !== 'finished')) return match;
   if (!homeTeamId || !awayTeamId || status === 'waiting' || status === 'bye') return null;
   return {
-    id: fixture.id, tournamentId: fixture.tournamentId, round: fixture.round, knockout, homeTeamId, awayTeamId, status,
+    id: fixture.id, tournamentId: fixture.tournamentId, round: fixture.round, knockout, halfDurationMinutes, homeTeamId, awayTeamId, status,
     scheduledAt: fixture.scheduledAt, startedAt: match?.startedAt ?? null, finishedAt: null,
     homeScore: fixture.homeScore ?? 0, awayScore: fixture.awayScore ?? 0, decidedBy: fixture.decidedBy,
     penaltiesHome: match?.penaltiesHome ?? null, penaltiesAway: match?.penaltiesAway ?? null, winnerTeamId: fixture.winnerTeamId,
@@ -122,7 +122,9 @@ function WaitingRow({ fixture }: { fixture: Fixture }) {
   );
 }
 
-function Rounds({ bracket, names, matches, knockout }: { bracket: Bracket; names: MatchTournament; matches: Map<string, Match>; knockout: boolean }) {
+function Rounds({ bracket, names, matches, knockout, half }: {
+  bracket: Bracket; names: MatchTournament; matches: Map<string, Match>; knockout: boolean; half: number;
+}) {
   return (
     <section className="tour-rounds-section" aria-labelledby="rounds-title">
       <h2 id="rounds-title">{knockout ? 'Bracket' : 'All matches'}</h2>
@@ -132,7 +134,7 @@ function Rounds({ bracket, names, matches, knockout }: { bracket: Bracket; names
             <div className="match-group-heading"><h3>{round.name}</h3></div>
             <ul role="list">
               {round.fixtures.map((fixture) => {
-                const match = matchOf(fixture, matches, knockout);
+                const match = matchOf(fixture, matches, knockout, half);
                 return match ? <MatchRow key={fixture.id} match={match} tournament={names} caption={formatDay(matchDate(match))} />
                   : <WaitingRow key={fixture.id} fixture={fixture} />;
               })}
@@ -218,7 +220,7 @@ export default function TournamentPage() {
           </section>
         )}
         {standings.data && <Standings rows={standings.data} />}
-        {bracket.data && bracket.data.rounds.length > 0 && <Rounds bracket={bracket.data} names={names} matches={matches} knockout={knockout} />}
+        {bracket.data && bracket.data.rounds.length > 0 && <Rounds bracket={bracket.data} names={names} matches={matches} knockout={knockout} half={t.halfDurationMinutes ?? 45} />}
         {started && bracket.isPending && <p role="status">Loading the matches…</p>}
         {bracket.isError && (
           <div className="match-group match-none" role="status">

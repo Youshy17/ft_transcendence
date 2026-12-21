@@ -7,6 +7,8 @@ export type Match = {
   tournamentId: string;
   round: number | null;
   knockout: boolean;
+  // minutes in each half, 1 to 45, from the tournament
+  halfDurationMinutes: number;
   homeTeamId: string;
   awayTeamId: string;
   status: MatchStatus;
