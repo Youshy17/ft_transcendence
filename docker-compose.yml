@@ -16,7 +16,7 @@ x-service-urls: &service-urls      # addresses of the other services (inside the
   MATCH_SERVICE_URL: http://match-service:3004
   STATS_SERVICE_URL: http://stats-service:3005
 
-x-node-service: &node-service      # settings shared by the 5 back-end services
+x-node-service: &node-service      # settings shared by the 6 back-end services
   restart: unless-stopped
   init: true
   networks: [ft-net]
@@ -52,6 +52,7 @@ volumes:
   competition-service_node_modules:
   match-service_node_modules:
   stats-service_node_modules:
+  notification-service_node_modules:
 
 services:
   # ===============================================================
@@ -208,6 +209,25 @@ services:
       rabbitmq: { condition: service_healthy }
 
 
+  # Turns the ft.events messages into notifications: REST + Socket.IO (/ws/notifications)
+  notification-service:
+    <<: *node-service
+    build: ./infra/node-service
+    volumes: ["./services/notification-service:/app", "notification-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
+    environment:
+      NODE_ENV: development
+      SERVICE_NAME: notification-service
+      PORT: "3006"
+      ROUTE_PREFIX: /api/notifications
+      DATABASE_URL: postgresql://notifications_svc:${NOTIFICATIONS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
+      NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-30}
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
   # ===============================================================
   #  DATA & MESSAGING
   # ===============================================================
@@ -223,6 +243,7 @@ services:
       COMPETITION_DB_PASSWORD: ${COMPETITION_DB_PASSWORD}
       MATCHES_DB_PASSWORD: ${MATCHES_DB_PASSWORD}
       STATS_DB_PASSWORD: ${STATS_DB_PASSWORD}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
       EXPORTER_DB_PASSWORD: ${EXPORTER_DB_PASSWORD}
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD}
     volumes:
