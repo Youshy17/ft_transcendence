@@ -3,6 +3,7 @@ import { NavLink } from 'react-router';
 import { target } from '../homeNavigation';
 import type { HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { AccountPicture } from './AccountPicture';
+import { NotificationLink } from './notifications/NotificationLink';
 import { HomeAction } from './HomeAction';
 import { PitchLogo } from './PitchLogo';
 
@@ -85,6 +86,7 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
             </>
           ) : (
             <>
+              <NotificationLink onActivate={closeMenu} />
               <HomeAction
                 action={target(destinations.account, 'The account page is not connected yet.')}
                 className="nav-profile"

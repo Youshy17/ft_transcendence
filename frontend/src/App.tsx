@@ -29,6 +29,7 @@ const TeamPage = lazy(() => import('./pages/workspace/TeamPage'));
 const PlayerProfilePage = lazy(() => import('./pages/workspace/PlayerProfilePage'));
 const SettingsPage = lazy(() => import('./pages/workspace/SettingsPage'));
 const FriendsPage = lazy(() => import('./pages/workspace/FriendsPage'));
+const NotificationsPage = lazy(() => import('./pages/workspace/NotificationsPage'));
 const AdminUsersPage = lazy(() => import('./pages/workspace/AdminUsersPage'));
 
 const destinations = {
@@ -82,6 +83,7 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
             <Route path="teams/:teamId" element={<TeamPage />} />
             <Route path="player" element={<PlayerProfilePage />} />
             <Route path="friends" element={<FriendsPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
             <Route path="*" element={<PageStatus title="Page not found" message="This page is unavailable." />} />

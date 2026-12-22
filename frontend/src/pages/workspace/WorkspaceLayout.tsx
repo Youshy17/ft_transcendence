@@ -1,7 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { displayNameFor, useMyProfile } from '../../api/accountQueries';
-import { useIsOrganizer, useMyRequests, useOrganizedTournaments } from '../../api/competitionQueries';
+import { useIsOrganizer, useOrganizedTournaments } from '../../api/competitionQueries';
 import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
 import { avatarSrc, useIncomingFriendRequests } from '../../api/userQueries';
 import { PageStatus } from '../../components/PageStatus';
@@ -12,7 +12,6 @@ import { useSession } from '../../session/sessionContext';
 // Shell for every /account page. RequireProfile guarantees a ready profile.
 export default function WorkspaceLayout() {
   const profile = useMyProfile();
-  const requests = useMyRequests();
   const isOrganizer = useIsOrganizer();
   const canOrganize = useCanOrganize();
   const isAdmin = useIsAdmin();
@@ -29,7 +28,6 @@ export default function WorkspaceLayout() {
 
   if (profile.data?.status !== 'ready') return <PageStatus title="Loading" message="Loading your dashboard…" loading />;
 
-  const pendingInvites = requests.data?.filter((r) => r.type === 'invite' && r.status === 'pending').length ?? 0;
   const reviewsWaiting = (organized.data?.items ?? [])
     .filter((t) => t.status === 'registration_open' || t.status === 'registration_closed')
     .reduce((sum, t) => sum + t.teams.pending, 0);
@@ -47,7 +45,6 @@ export default function WorkspaceLayout() {
       isAdmin={isAdmin}
       friendRequests={friendRequests}
       reviewsWaiting={reviewsWaiting}
-      pendingInvites={pendingInvites}
       onLogout={handleLogout}
     >
       <Suspense fallback={<LoadingText>Loading page…</LoadingText>}>

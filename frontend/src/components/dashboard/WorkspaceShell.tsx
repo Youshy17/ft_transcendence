@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
-  Bell, ChevronDown, CircleUserRound, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, Trophy, Users, UsersRound, X,
+  ChevronDown, CircleUserRound, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, Trophy, Users, UsersRound, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AccountPicture } from '../AccountPicture';
+import { NotificationMenu } from '../notifications/NotificationMenu';
 import { PitchLogo } from '../PitchLogo';
 import { initialsFor } from './dashboardModel';
+import { useMenuFocus } from './useMenuFocus';
 import './dashboard.css';
 
 type PrimaryItem = {
@@ -88,32 +90,6 @@ function AdminUsersItem({ onActivate }: { onActivate?: () => void }) {
       <UsersRound size={18} aria-hidden="true" /><span>Users</span>
     </NavLink>
   );
-}
-
-function useMenuFocus(open: boolean, menuRef: RefObject<HTMLDivElement | null>, triggerRef: RefObject<HTMLButtonElement | null>, close: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    const firstItem = menuRef.current?.querySelector<HTMLElement>('a, button:not(:disabled)');
-    firstItem?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      close();
-      triggerRef.current?.focus();
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close();
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [close, menuRef, open, triggerRef]);
 }
 
 function AccountMenu({ displayName, avatarUrl, onLogout }: { displayName: string; avatarUrl: string | undefined; onLogout: () => void }) {
@@ -203,16 +179,13 @@ type WorkspaceShellProps = {
   reviewsWaiting: number;
   // friend requests waiting for an answer
   friendRequests: number;
-  // Pending invites for this account, shown on the bell.
-  pendingInvites: number;
   onLogout: () => void;
   children: ReactNode;
 };
 
 export function WorkspaceShell({
-  displayName, avatarUrl, isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendRequests, pendingInvites, onLogout, children,
+  displayName, avatarUrl, isOrganizer, canOrganize, isAdmin, reviewsWaiting, friendRequests, onLogout, children,
 }: WorkspaceShellProps) {
-  const inviteLabel = pendingInvites === 1 ? '1 pending team invite' : `${pendingInvites} pending team invites`;
 
   return (
     <div className="workspace-shell">
@@ -251,15 +224,7 @@ export function WorkspaceShell({
       <div className="workspace-main-column">
         <header className="workspace-topbar">
           <div className="workspace-mobile-brand"><PitchLogo href="/" clientSide /></div>
-          <Link
-            className="workspace-notification"
-            to="/account/teams"
-            aria-label={pendingInvites ? `Notifications: ${inviteLabel}` : 'Notifications: no pending team invites'}
-            title={pendingInvites ? inviteLabel : 'No pending team invites'}
-          >
-            <Bell size={19} aria-hidden="true" />
-            {pendingInvites > 0 && <span className="workspace-notification-count" aria-hidden="true">{pendingInvites > 9 ? '9+' : pendingInvites}</span>}
-          </Link>
+          <NotificationMenu />
           <AccountMenu displayName={displayName} avatarUrl={avatarUrl} onLogout={onLogout} />
         </header>
         <main className="workspace-content" id="workspace-content" tabIndex={-1}>
