@@ -12,7 +12,7 @@ js() { docker compose exec -T auth-service node - "$1" < scripts/demo-data.js; }
 
 add() {
   if [ "$(sql <<< "SELECT to_regclass('matches.outbox') IS NULL")" = t ]; then
-    echo "match-service has no matches.outbox table, so no match can be finished. See services/match-service/src/models/outbox-message.js"
+    echo "match-service has not created its tables yet (matches.outbox is missing). Is it running and healthy? (make ps)"
     exit 1
   fi
   if [ "$(sql <<< "SELECT count(*) FROM auth.users WHERE email LIKE '%@demo.example'")" != 0 ]; then
@@ -78,6 +78,7 @@ DELETE FROM stats.tournaments WHERE tournament_id IN (SELECT id FROM demo_tourna
 DELETE FROM competition.fixtures WHERE tournament_id IN (SELECT id FROM demo_tournaments);
 DELETE FROM competition.tournaments WHERE id IN (SELECT id FROM demo_tournaments);
 DELETE FROM competition.team_requests WHERE user_id IN (SELECT id FROM demo_users);
+DELETE FROM notifications.notifications WHERE user_id IN (SELECT id FROM demo_users);
 DELETE FROM users.users WHERE id IN (SELECT id FROM demo_users);
 DELETE FROM auth.users WHERE id IN (SELECT id FROM demo_users);
 SELECT 'Removed ' || (SELECT count(*) FROM demo_tournaments) || ' demo tournaments and ' || (SELECT count(*) FROM demo_users) || ' demo accounts.';
