@@ -26,8 +26,8 @@ async function initialize() {
 
   await sequelize.transaction(async (transaction) => {
     await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(\'match-service-schema\'))', { transaction });
-    await sequelize.query('CREATE SCHEMA IF NOT EXISTS matches', { transaction });
   });
+
   await sequelize.sync();
 
   // Upgrades for databases created by an older version (sync does not add columns).
