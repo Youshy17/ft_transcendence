@@ -261,8 +261,34 @@ export function useAuthAccounts(ids: readonly string[]) {
   });
 }
 
+// The gender of the listed players who have one (user-service filters users by player gender).
+// The others have no player profile, or one from before gender existed: those players choose it themselves.
+export function usePlayerGenders(ids: readonly string[]) {
+  const { request } = useSession();
+  const accountId = useAccountId();
+  const list = [...new Set(ids)].sort().slice(0, MAX_IDS);
+  return useQuery({
+    queryKey: [...usersKey(accountId), 'admin', 'genders', list.join(',')],
+    enabled: accountId !== null && list.length > 0,
+    // while a new page or search loads, keep the genders already known, so a gender being edited does not vanish
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const genders = new Map<string, PlayerGender>();
+      await Promise.all((['male', 'female'] as const).map(async (gender) => {
+        const { items } = dataOf(await request<Paginated<PublicUser>>(
+          `/api/users/${queryString({ ids: list.join(','), gender, limit: MAX_IDS })}`, { signal },
+        ));
+        for (const user of items) genders.set(user.id, gender);
+      }));
+      return genders;
+    },
+  });
+}
+
 export type AdminUserAction =
   | { kind: 'disable' | 'restore'; userId: string }
+  // only an admin changes a gender once it is set
+  | { kind: 'gender'; userId: string; gender: PlayerGender }
   // the full new list, which replaces the saved one
   | { kind: 'roles'; userId: string; roles: GlobalRole[] };
 
@@ -279,9 +305,15 @@ export function useAdminUserAction() {
           return request(`/api/users/${action.userId}/restore`, { method: 'PATCH' });
         case 'roles':
           return request<unknown, { roles: GlobalRole[] }>(`/api/users/${action.userId}/roles`, { method: 'PATCH', body: { roles: action.roles } });
+        case 'gender':
+          return request<unknown, { gender: PlayerGender }>(`/api/users/players/${action.userId}`, { method: 'PATCH', body: { gender: action.gender } });
       }
     },
     onSuccess: (_answer, action) => {
+      if (action.kind === 'gender') {
+        return queryClient.setQueriesData<Map<string, PlayerGender>>({ queryKey: [...usersKey(accountId), 'admin', 'genders'] },
+          (genders) => (genders?.has(action.userId) ? new Map(genders).set(action.userId, action.gender) : genders));
+      }
       if (action.kind !== 'roles') return queryClient.invalidateQueries({ queryKey: [...usersKey(accountId), 'admin'] });
       // auth-service copies the roles a moment later: show the saved ones instead of reading its old copy.
       queryClient.setQueriesData<Map<string, AuthAccount>>({ queryKey: [...usersKey(accountId), 'admin', 'accounts'] }, (accounts) => {

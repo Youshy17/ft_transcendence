@@ -3,10 +3,10 @@ import type { GlobalRole } from '../../auth';
 import { Search, ShieldCheck, UsersRound } from 'lucide-react';
 import { Navigate } from 'react-router';
 import { useAccountId, useIsAdmin } from '../../api/queryHelpers';
-import { publicName, useAdminUserAction, useAdminUsers, useAuthAccounts } from '../../api/userQueries';
+import { publicName, useAdminUserAction, useAdminUsers, useAuthAccounts, usePlayerGenders } from '../../api/userQueries';
 import type { AdminUserAction, AuthAccount, UserListStatus } from '../../api/userQueries';
-import type { PublicUser } from '../../api/userTypes';
-import { confirmAction } from '../../components/dashboard/dashboardModel';
+import type { PlayerGender, PublicUser } from '../../api/userTypes';
+import { confirmAction, genderLabels } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Badge, Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
@@ -43,9 +43,34 @@ function RoleControl({ user, account, act }: { user: PublicUser; account: AuthAc
   );
 }
 
-function UserRow({ user, account, status, isMe, act }: {
+// A player's gender, for men's and women's tournaments. The player chooses it once; an admin corrects it here.
+function GenderControl({ user, gender, act }: { user: PublicUser; gender: PlayerGender; act: Act }) {
+  const [chosen, setChosen] = useState<PlayerGender>(gender);
+  const action: AdminUserAction = { kind: 'gender', userId: user.id, gender: chosen };
+  const save = () => {
+    const question = `Change the gender of ${publicName(user)} to ${genderLabels[chosen].toLowerCase()}? `
+      + "It decides which men's and women's tournaments they can join. Teams they are already in stay as they are.";
+    if (confirmAction(question)) act.run(action);
+  };
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <label className="inline-flex items-center gap-1.5 text-sm text-muted">
+        Gender
+        <select className="min-h-9 cursor-pointer rounded-panel border border-control bg-white px-2 text-sm font-[650] text-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-lime disabled:cursor-not-allowed"
+          value={chosen} disabled={act.pending} aria-label={`Gender of ${publicName(user)}`} onChange={(event) => setChosen(event.target.value as PlayerGender)}>
+          {Object.entries(genderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      {chosen !== gender && <Button variant="primary" pending={act.busy(action)} disabled={act.pending} onClick={save}>Save gender</Button>}
+    </span>
+  );
+}
+
+function UserRow({ user, account, gender, status, isMe, act }: {
   user: PublicUser;
   account: AuthAccount | undefined;
+  gender: PlayerGender | undefined;
   status: UserListStatus;
   isMe: boolean;
   act: Act;
@@ -62,6 +87,7 @@ function UserRow({ user, account, status, isMe, act }: {
         <>
           {/* the key resets the checkboxes when the saved roles change */}
           {account && <RoleControl key={account.roles.join()} user={user} account={account} act={act} />}
+          {gender && <GenderControl key={gender} user={user} gender={gender} act={act} />}
           <Button variant="danger" pending={act.busy(disable)} disabled={act.pending}
             onClick={() => {
               if (confirmAction(`Disable ${publicName(user)}? Their profile is hidden everywhere and they are logged out and cannot log in until you restore them.`)) act.run(disable);
@@ -86,6 +112,7 @@ function AdminUsers() {
   const users = useAdminUsers({ search: search.trim() || undefined, status, page });
   const items = users.data?.items ?? [];
   const accounts = useAuthAccounts(items.map((user) => user.id));
+  const genders = usePlayerGenders(status === 'active' ? items.map((user) => user.id) : []);
   const action = useAdminUserAction();
   const same = (a: AdminUserAction, b: AdminUserAction | undefined) => !!b && JSON.stringify(a) === JSON.stringify(b);
   const act: Act = { run: (a) => action.mutate(a), busy: (a) => action.isPending && same(a, action.variables), pending: action.isPending };
@@ -94,7 +121,7 @@ function AdminUsers() {
   return (
     <>
       <PageHeader eyebrow="Administration" title="Users"
-        subtitle="Every PITCH profile. Give the organizer or administrator role, disable an account or restore it." />
+        subtitle="Every PITCH profile. Give the organizer or administrator role, correct a player's gender, disable an account or restore it." />
       <div className="workspace-filters">
         <label className="workspace-search">
           <Search size={16} aria-hidden="true" />
@@ -114,15 +141,19 @@ function AdminUsers() {
       {action.isSuccess && action.variables?.kind === 'roles' && (
         <p className={`${ui.card} workspace-notice`} role="status">Roles saved. They apply when that user reloads the page, or within 15 minutes.</p>
       )}
+      {action.isSuccess && action.variables?.kind === 'gender' && (
+        <p className={`${ui.card} workspace-notice`} role="status">Gender saved. It applies to the next team they create, join or are invited to.</p>
+      )}
       <Panel title={users.data ? `${status === 'active' ? 'Active users' : 'Disabled or deleted'} (${users.data.total})` : 'Users'} icon={UsersRound}>
         {users.isPending ? <LoadingText>Loading users…</LoadingText> : users.isError ? <ErrorText error={users.error} fallback="The users could not be loaded." /> : items.length === 0 ? (
           <EmptyState icon={UsersRound}><p>{search.trim() ? 'Nobody matches this search.' : 'No users here.'}</p></EmptyState>
         ) : (
           <>
             <ErrorText error={accounts.error} fallback="Emails and roles could not be loaded." />
+            <ErrorText error={genders.error} fallback="Player genders could not be loaded." />
             <ul className="workspace-list" role="list" aria-busy={users.isFetching || undefined}>
               {items.map((user) => (
-                <UserRow key={user.id} user={user} account={accounts.data?.get(user.id)} status={status} isMe={user.id === accountId} act={act} />
+                <UserRow key={user.id} user={user} account={accounts.data?.get(user.id)} gender={genders.data?.get(user.id)} status={status} isMe={user.id === accountId} act={act} />
               ))}
             </ul>
             {pages > 1 && (
