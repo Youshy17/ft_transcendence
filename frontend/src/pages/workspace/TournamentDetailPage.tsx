@@ -22,9 +22,8 @@ import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   tournamentStatusLabels, tournamentTone,
 } from '../../components/dashboard/dashboardModel';
-import {
-  Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel,
-} from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { teamSchema, tournamentEditSchema, type TournamentEditValues } from './workspaceSchemas';
 
 type ManageStep = { action: TournamentAction; label: string; variant: 'primary' | 'secondary' | 'danger'; confirm?: string };
@@ -96,11 +95,11 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
       </div>
       <AccountInput {...register('halfDurationMinutes')} id="edit-tournament-half" label="Minutes per half" required inputMode="numeric"
         hint="Each match has two halves. Locked once the tournament starts." error={errors.halfDurationMinutes?.message} />
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting}>Save changes</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -122,21 +121,21 @@ function OrganizerControls({ tournament }: { tournament: Tournament }) {
       actions={canEdit && !editing && <Button variant="ghost" onClick={() => setEditing(true)}><PenLine size={14} aria-hidden="true" />Edit details</Button>}>
       {editing && <EditTournamentForm tournament={tournament} onDone={() => setEditing(false)} />}
       {!editing && tournament.status === 'draft' && (
-        <p className="workspace-panel-copy">Only you can see this draft. Open registration to let teams find it and register.</p>
+        <p className={ui.panelText}>Only you can see this draft. Open registration to let teams find it and register.</p>
       )}
       {!editing && tournament.status === 'in_progress' && (
-        <p className="workspace-panel-copy">Enter each result in the fixtures below. Winners move on by themselves, and the tournament ends with the last result.</p>
+        <p className={ui.panelText}>Enter each result in the fixtures below. Winners move on by themselves, and the tournament ends with the last result.</p>
       )}
       {!editing && (steps.length ? (
-        <div className="workspace-button-row">
+        <div className={ui.buttonRow}>
           {steps.map((step) => (
             <Button key={step.action} variant={step.variant} pending={action.isPending && action.variables === step.action}
               disabled={action.isPending} onClick={() => run(step)}>{step.label}</Button>
           ))}
         </div>
-      ) : <p className="workspace-panel-copy">This tournament is {tournamentStatusLabels[tournament.status].toLowerCase()}: nothing left to manage.</p>)}
+      ) : <p className={ui.panelText}>This tournament is {tournamentStatusLabels[tournament.status].toLowerCase()}: nothing left to manage.</p>)}
       {tournament.status === 'registration_closed' && tournament.teams.pending > 0 && (
-        <p className="workspace-panel-copy">Approve or reject the {tournament.teams.pending} pending {tournament.teams.pending === 1 ? 'team' : 'teams'} before starting.</p>
+        <p className={ui.panelText}>Approve or reject the {tournament.teams.pending} pending {tournament.teams.pending === 1 ? 'team' : 'teams'} before starting.</p>
       )}
       <ErrorText error={action.error} />
     </Panel>
@@ -158,7 +157,7 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
 
   return (
     <Panel title="Moderators" icon={ShieldCheck}>
-      <p className="workspace-panel-copy">Moderators help you run the matches: they set the match dates. Someone who plays in this tournament cannot moderate it.</p>
+      <p className={ui.panelText}>Moderators help you run the matches: they set the match dates. Someone who plays in this tournament cannot moderate it.</p>
       {moderators.isPending ? <LoadingText /> : moderators.isError ? <ErrorText error={moderators.error} /> : ids.length > 0 && (
         <ul className="workspace-list" role="list">
           {ids.map((id) => (
@@ -178,7 +177,7 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
             <input type="search" value={term} placeholder="Add a moderator: search by name or username" onChange={(event) => setTerm(event.target.value)} />
           </label>
           {term.trim().length >= 2 && (search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
-            <p className="workspace-panel-copy">No users found.</p>
+            <p className={ui.panelText}>No users found.</p>
           ) : (
             <ul className="workspace-list" role="list">
               {results.map((user) => (
@@ -222,10 +221,10 @@ function CreateTeamForm({ tournamentId }: { tournamentId: string }) {
         <AccountInput {...register('shortName')} id="team-short" label="Short name" optional hint="2–5 letters or digits." error={errors.shortName?.message} placeholder="RL" autoCapitalize="characters" />
         <AccountInput {...register('logoUrl')} id="team-logo" label="Logo URL" optional type="url" error={errors.logoUrl?.message} placeholder="https://…" />
       </div>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting}>Create team</Button>
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -248,9 +247,9 @@ function ParticipationPanel({ tournament }: { tournament: Tournament }) {
       </div>
     );
   } else if (tournament.status === 'draft') {
-    content = <p className="workspace-panel-copy">Registration has not opened yet. Teams can register once it opens.</p>;
+    content = <p className={ui.panelText}>Registration has not opened yet. Teams can register once it opens.</p>;
   } else if (!tournament.registrationOpen) {
-    content = <p className="workspace-panel-copy">Registration is closed, so new teams cannot be created.</p>;
+    content = <p className={ui.panelText}>Registration is closed, so new teams cannot be created.</p>;
   } else if (player.data?.status !== 'ready') {
     content = (
       <EmptyState icon={UserPlus} compact>
@@ -260,7 +259,7 @@ function ParticipationPanel({ tournament }: { tournament: Tournament }) {
   } else {
     content = (
       <>
-        <p className="workspace-panel-copy">Create a team and become its leader, or ask to join a team below.</p>
+        <p className={ui.panelText}>Create a team and become its leader, or ask to join a team below.</p>
         <CreateTeamForm tournamentId={tournament.id} />
       </>
     );
@@ -382,11 +381,11 @@ function ResultForm({ fixture, knockout, onDone }: { fixture: Fixture; knockout:
           </select>
         </div>
       )}
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={save.isPending}>Save result</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
       </div>
-      {problem && <p className="workspace-error" role="alert">{problem}</p>}
+      {problem && <p className={ui.error} role="alert">{problem}</p>}
       <ErrorText error={save.error} />
     </form>
   );
@@ -411,11 +410,11 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
         <label htmlFor={`when-${fixture.id}`}>Match date and time</label>
         <input id={`when-${fixture.id}`} type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} />
       </div>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={schedule.isPending}>Save date</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
       </div>
-      {problem && <p className="workspace-error" role="alert">{problem}</p>}
+      {problem && <p className={ui.error} role="alert">{problem}</p>}
       <ErrorText error={schedule.error} />
     </form>
   );
@@ -493,7 +492,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
       )}
       <Panel title={league ? 'Fixtures' : 'Bracket'} icon={Trophy}>
         {bracket.isPending ? <LoadingText /> : bracket.isError ? <ErrorText error={bracket.error} /> : bracket.data.rounds.length === 0 ? (
-          <p className="workspace-panel-copy">No fixtures yet.</p>
+          <p className={ui.panelText}>No fixtures yet.</p>
         ) : (
           <div className="workspace-rounds">
             {bracket.data.rounds.map((round) => (
@@ -523,7 +522,7 @@ function Leaders({ title, rows, value, names }: {
   return (
     <div>
       <h3>{title}</h3>
-      {rows.length === 0 ? <p className="workspace-panel-copy">Nobody yet.</p> : (
+      {rows.length === 0 ? <p className={ui.panelText}>Nobody yet.</p> : (
         <ol>
           {rows.map((row) => (
             <li key={row.userId}>
@@ -547,7 +546,7 @@ function StatisticsPanel({ tournament }: { tournament: Tournament }) {
   return (
     <Panel title="Statistics" icon={ChartNoAxesColumn}>
       {stats.isPending ? <LoadingText /> : stats.isError ? <ErrorText error={stats.error} fallback="The statistics could not be loaded." /> : !stats.data ? (
-        <p className="workspace-panel-copy">No statistics yet. They appear once the first match is played.</p>
+        <p className={ui.panelText}>No statistics yet. They appear once the first match is played.</p>
       ) : (
         <>
           <DetailList items={[
@@ -621,7 +620,7 @@ export default function TournamentDetailPage() {
         )}
       />
       {t.status === 'completed' && winner && (
-        <div className="workspace-card workspace-success workspace-champion" role="status">
+        <div className={`${ui.card} workspace-success workspace-champion`} role="status">
           <Trophy size={22} aria-hidden="true" />
           <p><strong>{winner}</strong> won {t.name}.</p>
         </div>

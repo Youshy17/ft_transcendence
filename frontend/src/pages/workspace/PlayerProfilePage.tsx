@@ -12,6 +12,7 @@ import type { PlayerProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { confirmAction, footLabels, positionLabels } from '../../components/dashboard/dashboardModel';
 import { Button, DetailList, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { playerProfileSchema } from '../accountSchemas';
 
 function PlayerForm({ player, onDone }: { player?: PlayerProfile; onDone?: () => void }) {
@@ -66,11 +67,11 @@ function PlayerForm({ player, onDone }: { player?: PlayerProfile; onDone?: () =>
         <AccountInput {...register('jerseyNumber')} id="player-jersey" label="Jersey number" unit="#" inputMode="numeric" autoComplete="off"
           placeholder="10" required hint="From 1 to 99." error={errors.jerseyNumber?.message} />
       </div>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting}>{player ? 'Save changes' : 'Create player profile'}</Button>
         {onDone && player && <Button variant="ghost" onClick={onDone}>Cancel</Button>}
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -115,7 +116,7 @@ function StatsPanel() {
               </table>
             </div>
           )}
-          <p className="workspace-panel-copy">Counted from the matches as they are played.</p>
+          <p className={ui.panelText}>Counted from the matches as they are played.</p>
         </>
       )}
     </Panel>
@@ -149,7 +150,7 @@ function PlayerView({ player }: { player: PlayerProfile }) {
       <div className="workspace-right-stack">
         <StatsPanel />
         <Panel title="Delete player profile" icon={CircleUserRound}>
-          <p className="workspace-panel-copy">You keep your account. You can create a new player profile later.</p>
+          <p className={ui.panelText}>You keep your account. You can create a new player profile later.</p>
           <Button variant="danger" pending={remove.isPending} onClick={deleteProfile}>Delete player profile</Button>
           <ErrorText error={remove.error} />
         </Panel>
@@ -168,7 +169,7 @@ export default function PlayerProfilePage() {
         <ErrorText error={player.error} fallback="Your player profile could not be loaded." />
       ) : player.data.status === 'ready' ? <PlayerView player={player.data.player} /> : (
         <Panel title="Create your player profile" icon={CircleUserRound} className="workspace-panel--narrow">
-          <p className="workspace-panel-copy">You need a player profile to create a team, join one or be invited.</p>
+          <p className={ui.panelText}>You need a player profile to create a team, join one or be invited.</p>
           <PlayerForm />
         </Panel>
       )}

@@ -9,6 +9,7 @@ import type { PublicUser } from '../../api/userTypes';
 import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Badge, Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 
 const roleLabels: Record<GlobalRole, string> = { player: 'Player', organizer: 'Organizer', admin: 'Administrator' };
 const extraRoles: readonly GlobalRole[] = ['organizer', 'admin'];
@@ -111,7 +112,7 @@ function AdminUsers() {
       </div>
       <ErrorText error={action.error} />
       {action.isSuccess && action.variables?.kind === 'roles' && (
-        <p className="workspace-card workspace-notice" role="status">Roles saved. They apply when that user reloads the page, or within 15 minutes.</p>
+        <p className={`${ui.card} workspace-notice`} role="status">Roles saved. They apply when that user reloads the page, or within 15 minutes.</p>
       )}
       <Panel title={users.data ? `${status === 'active' ? 'Active users' : 'Disabled or deleted'} (${users.data.total})` : 'Users'} icon={UsersRound}>
         {users.isPending ? <LoadingText>Loading users…</LoadingText> : users.isError ? <ErrorText error={users.error} fallback="The users could not be loaded." /> : items.length === 0 ? (

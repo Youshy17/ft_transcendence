@@ -13,9 +13,8 @@ import { publicName, usePublicUsers, useUserSearch } from '../../api/userQueries
 import type { PublicUser } from '../../api/userTypes';
 import { AccountInput } from '../../components/account/AccountField';
 import { confirmAction, teamStatusLabels, teamTone, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
-import {
-  Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel,
-} from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
 import { teamSchema } from './workspaceSchemas';
 
@@ -44,11 +43,11 @@ function EditTeamForm({ team }: { team: TeamDetail }) {
         <AccountInput {...register('shortName')} id="edit-team-short" label="Short name" optional error={errors.shortName?.message} />
         <AccountInput {...register('logoUrl')} id="edit-team-logo" label="Logo URL" optional type="url" error={errors.logoUrl?.message} />
       </div>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
         {update.isSuccess && !isDirty && <span className="workspace-muted-label" role="status">Saved.</span>}
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -67,9 +66,9 @@ function InvitePlayers({ team, excluded }: { team: TeamDetail; excluded: Set<str
         <input type="search" value={term} placeholder="Search players by name or username" onChange={(event) => setTerm(event.target.value)} />
       </label>
       {term.trim().length < 2 ? (
-        <p className="workspace-panel-copy">Type at least 2 characters. Only players with a player profile can be invited.</p>
+        <p className={ui.panelText}>Type at least 2 characters. Only players with a player profile can be invited.</p>
       ) : search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
-        <p className="workspace-panel-copy">No players found.</p>
+        <p className={ui.panelText}>No players found.</p>
       ) : (
         <ul className="workspace-list" role="list">
           {results.map((user) => (
@@ -117,11 +116,11 @@ function TeamRequestsPanel({ team, names }: { team: TeamDetail; names: Map<strin
       <h3 className="workspace-subheading">Asking to join ({joins.length})</h3>
       {joins.length ? <ul className="workspace-list" role="list">{joins.map((r) => row(r.id, r.userId, [
         { action: 'accept', label: 'Accept', variant: 'primary' }, { action: 'reject', label: 'Decline', variant: 'ghost' },
-      ]))}</ul> : <p className="workspace-panel-copy">No join requests.</p>}
+      ]))}</ul> : <p className={ui.panelText}>No join requests.</p>}
       <h3 className="workspace-subheading">Invitations sent ({invites.length})</h3>
       {invites.length ? <ul className="workspace-list" role="list">{invites.map((r) => row(r.id, r.userId, [
         { action: 'cancel', label: 'Cancel', variant: 'ghost' },
-      ]))}</ul> : <p className="workspace-panel-copy">No open invitations.</p>}
+      ]))}</ul> : <p className={ui.panelText}>No open invitations.</p>}
       <ErrorText error={answer.error} />
     </Panel>
   );
@@ -163,7 +162,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
         subtitle={<Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>}
       />
       {team.status === 'rejected' && team.rejectionReason && (
-        <p className="workspace-card workspace-notice" role="status">Rejected: {team.rejectionReason}. Update the team and submit it again.</p>
+        <p className={`${ui.card} workspace-notice`} role="status">Rejected: {team.rejectionReason}. Update the team and submit it again.</p>
       )}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
@@ -210,7 +209,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
               ['Players needed', `${team.minPlayers}–${team.maxPlayers}`],
             ]} />
             {isLeader && (
-              <div className="workspace-button-row">
+              <div className={ui.buttonRow}>
                 {open && (
                   <Button variant="primary" pending={action.isPending && action.variables === 'submit'}
                     disabled={!enough || !team.tournament.registrationOpen || action.isPending}
@@ -223,11 +222,11 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
               </div>
             )}
             {isLeader && open && !enough && (
-              <p className="workspace-panel-copy">You need at least {team.minPlayers} players before you can submit.</p>
+              <p className={ui.panelText}>You need at least {team.minPlayers} players before you can submit.</p>
             )}
-            {isLeader && team.status === 'pending' && <p className="workspace-panel-copy">The organizer is reviewing the team. Withdraw it to change the roster.</p>}
+            {isLeader && team.status === 'pending' && <p className={ui.panelText}>The organizer is reviewing the team. Withdraw it to change the roster.</p>}
             {isMember && !isLeader && open && (
-              <div className="workspace-button-row"><Button variant="danger" pending={remove.isPending} onClick={leave}>Leave team</Button></div>
+              <div className={ui.buttonRow}><Button variant="danger" pending={remove.isPending} onClick={leave}>Leave team</Button></div>
             )}
             <ErrorText error={action.error ?? (isLeader ? null : remove.error)} />
           </Panel>
@@ -245,7 +244,7 @@ function TeamStatsPanel({ team }: { team: TeamDetail }) {
   return (
     <Panel title="Statistics" icon={ChartNoAxesColumn}>
       {stats.isPending ? <LoadingText /> : stats.isError ? <ErrorText error={stats.error} fallback="The statistics could not be loaded." /> : !stats.data ? (
-        <p className="workspace-panel-copy">No statistics yet. They appear once the team plays its first match.</p>
+        <p className={ui.panelText}>No statistics yet. They appear once the team plays its first match.</p>
       ) : (
         <DetailList items={[
           ['Played', String(stats.data.played)],

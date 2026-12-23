@@ -4,10 +4,26 @@ import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router';
 import { apiErrorText } from '../../api/errors';
 import type { Tone } from './dashboardModel';
+import { buttonClass, linkText, ui, type ButtonSize, type ButtonVariant } from './uiClasses';
 import '../account/account.css';
 import './workspace-pages.css';
 
-export function PageHeader({ eyebrow, title, subtitle, back, actions }: {
+/* Shared dashboard building blocks, styled with Tailwind (class lists in uiClasses.ts). */
+
+export function PageIntro({ eyebrow, title, subtitle, actions }: { eyebrow?: string; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-5 flex items-end justify-between gap-[18px] phone:mb-[15px] phone:flex-col phone:flex-wrap phone:items-start phone:gap-[13px]">
+      <div>
+        {eyebrow && <p className="mb-[5px] text-2xs font-extrabold tracking-[0.1em] text-green uppercase">{eyebrow}</p>}
+        <h1 className="text-[clamp(1.625rem,2.7vw,2.125rem)] leading-[1.15] tracking-[-0.04em] wrap-anywhere">{title}</h1>
+        {subtitle && <p className="mt-[7px] text-base text-muted [&_[data-tone]]:align-middle">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function PageHeader({ back, ...intro }: {
   eyebrow?: string;
   title: string;
   subtitle?: ReactNode;
@@ -15,18 +31,13 @@ export function PageHeader({ eyebrow, title, subtitle, back, actions }: {
   actions?: ReactNode;
 }) {
   return (
-    <div className="workspace-page-header">
+    <div className="mb-1">
       {back && (
-        <Link className="workspace-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
+        <Link className="mb-1.5 inline-flex min-h-9 items-center gap-1.5 text-sm font-[650] text-green underline-offset-3 hover:underline" to={back.to}>
+          <ArrowLeft size={15} aria-hidden="true" />{back.label}
+        </Link>
       )}
-      <div className="workspace-intro">
-        <div>
-          {eyebrow && <p className="workspace-eyebrow">{eyebrow}</p>}
-          <h1>{title}</h1>
-          {subtitle && <p className="workspace-subtitle">{subtitle}</p>}
-        </div>
-        {actions && <div className="workspace-header-actions">{actions}</div>}
-      </div>
+      <PageIntro {...intro} />
     </div>
   );
 }
@@ -41,9 +52,9 @@ export function Panel({ title, icon: Icon, actions, children, className = '', id
 }) {
   const titleId = `${id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-title`;
   return (
-    <section className={`workspace-card workspace-panel ${className}`.trim()} aria-labelledby={titleId}>
-      <div className="workspace-panel-heading workspace-panel-heading--split">
-        <h2 id={titleId}>{Icon && <Icon size={18} aria-hidden="true" />}{title}</h2>
+    <section className={`${ui.card} ${ui.panelPadding} ${className}`.trim()} aria-labelledby={titleId}>
+      <div className="workspace-panel-heading flex items-center justify-between gap-2.5 border-b border-divider pb-3 [&_svg]:flex-none [&_svg]:text-green">
+        <h2 id={titleId} className="flex items-center gap-2 text-base tracking-[-0.02em]">{Icon && <Icon size={18} aria-hidden="true" />}{title}</h2>
         {actions}
       </div>
       {children}
@@ -53,35 +64,44 @@ export function Panel({ title, icon: Icon, actions, children, className = '', id
 
 export function EmptyState({ icon: Icon, children, compact = false }: { icon: LucideIcon; children: ReactNode; compact?: boolean }) {
   return (
-    <div className={`workspace-empty-state${compact ? ' workspace-empty-state--compact' : ''}`}>
-      <span className="workspace-empty-icon"><Icon size={20} aria-hidden="true" /></span>
-      <div className="workspace-empty-copy">{children}</div>
+    <div className={`flex items-center gap-[11px] py-3 text-muted ${compact ? 'min-h-[62px]' : 'min-h-[98px]'}`}>
+      <span className="grid size-9 flex-none place-items-center rounded-card bg-surface text-green"><Icon size={20} aria-hidden="true" /></span>
+      <div className={`[&_p]:text-xs [&_p]:leading-[1.6] ${linkText}`}>{children}</div>
     </div>
   );
 }
 
+const toneColors: Record<Tone, string> = {
+  neutral: 'bg-surface text-ink-soft',
+  positive: 'bg-selected text-positive',
+  warning: 'bg-warning-soft text-warning',
+  negative: 'bg-danger-soft text-danger',
+};
+
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className="workspace-badge" data-tone={tone}>{children}</span>;
+  return (
+    <span className={`inline-flex flex-none items-center gap-1 rounded-full px-[9px] py-[3px] text-2xs leading-[1.4] font-bold whitespace-nowrap ${toneColors[tone]}`} data-tone={tone}>
+      {children}
+    </span>
+  );
 }
 
 export function LoadingText({ children = 'Loading…' }: { children?: ReactNode }) {
-  return <p className="workspace-panel-copy" role="status">{children}</p>;
+  return <p className={ui.panelText} role="status">{children}</p>;
 }
 
 export function ErrorText({ error, fallback }: { error: unknown; fallback?: string }) {
   if (!error) return null;
-  return <p className="workspace-error" role="alert">{apiErrorText(error, fallback)}</p>;
+  return <p className={ui.error} role="alert">{apiErrorText(error, fallback)}</p>;
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
-
-export function Button({ variant = 'secondary', pending = false, children, className = '', ...props }:
-  ComponentProps<'button'> & { variant?: ButtonVariant; pending?: boolean }) {
+export function Button({ variant = 'secondary', size, pending = false, children, className = '', ...props }:
+  ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize; pending?: boolean }) {
   return (
     <button
       type="button"
       {...props}
-      className={`workspace-button workspace-button--${variant} ${className}`.trim()}
+      className={buttonClass(variant, className, size)}
       disabled={props.disabled || pending}
       aria-busy={pending || undefined}
     >
@@ -91,16 +111,16 @@ export function Button({ variant = 'secondary', pending = false, children, class
 }
 
 export function ButtonLink({ variant = 'secondary', className = '', ...props }: ComponentProps<typeof Link> & { variant?: ButtonVariant }) {
-  return <Link {...props} className={`workspace-button workspace-button--${variant} ${className}`.trim()} />;
+  return <Link {...props} className={buttonClass(variant, className)} />;
 }
 
 export function DetailList({ items }: { items: readonly [string, ReactNode][] }) {
   return (
-    <dl className="workspace-details">
+    <dl className={`mt-2.5 grid gap-0 ${linkText}`}>
       {items.map(([term, value]) => (
-        <div key={term}>
-          <dt>{term}</dt>
-          <dd>{value}</dd>
+        <div key={term} className="flex justify-between gap-3.5 border-b border-divider py-[9px] last:border-b-0">
+          <dt className="text-xs text-muted">{term}</dt>
+          <dd className="text-end text-xs font-[650] wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>

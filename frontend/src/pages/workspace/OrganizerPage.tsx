@@ -7,6 +7,7 @@ import {
   confirmAction, formatDate, formatLabels, tournamentStatusLabels, tournamentTone,
 } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import type { CreatedTournamentState } from './CreateTournamentPage';
 
 const RUNNING: TournamentStatus[] = ['registration_open', 'registration_closed', 'in_progress'];
@@ -64,7 +65,7 @@ function Section({ title, icon, items, empty }: { title: string; icon: typeof Tr
         <ul className="workspace-list" role="list">
           {items.map((t) => <TournamentRow key={t.id} tournament={t} />)}
         </ul>
-      ) : <p className="workspace-panel-copy">{empty}</p>}
+      ) : <p className={ui.panelText}>{empty}</p>}
     </Panel>
   );
 }
@@ -74,7 +75,7 @@ function CreatedNotice() {
   const created = state?.created;
   if (!created) return null;
   return (
-    <div className="workspace-card workspace-success" role="status">
+    <div className={`${ui.card} workspace-success`} role="status">
       <CheckCircle2 size={20} aria-hidden="true" />
       <p>
         <strong>{created.name}</strong> is created.{' '}
@@ -123,7 +124,7 @@ export default function OrganizerPage() {
         </Panel>
       ) : (
         <>
-          <section className="workspace-card workspace-stats workspace-stats--compact" aria-label="Organizing summary">
+          <section className={`${ui.card} workspace-stats workspace-stats--compact`} aria-label="Organizing summary">
             <div className="workspace-stat"><span>Running</span><strong>{running.length}</strong></div>
             <div className="workspace-stat"><span>Drafts</span><strong>{drafts.length}</strong></div>
             <div className="workspace-stat"><span>Teams to review</span><strong>{pending}</strong></div>

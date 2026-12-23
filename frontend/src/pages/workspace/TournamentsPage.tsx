@@ -6,6 +6,7 @@ import type { TournamentFormat, TournamentStatus } from '../../api/competitionTy
 import { useCanOrganize } from '../../api/queryHelpers';
 import { formatDate, formatLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 
 const statusOptions: readonly TournamentStatus[] = ['registration_open', 'registration_closed', 'in_progress', 'completed', 'cancelled'];
 
@@ -30,7 +31,7 @@ export default function TournamentsPage() {
         actions={canOrganize && <ButtonLink variant="primary" to="/account/tournaments/new"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
       />
 
-      <form className="workspace-card workspace-filters" role="search" onSubmit={(event) => event.preventDefault()}>
+      <form className={`${ui.card} workspace-filters`} role="search" onSubmit={(event) => event.preventDefault()}>
         <label className="workspace-search">
           <Search size={16} aria-hidden="true" />
           <span className="visually-hidden">Search tournaments</span>
@@ -59,7 +60,7 @@ export default function TournamentsPage() {
       ) : tournaments.isError ? (
         <ErrorText error={tournaments.error} fallback="Tournaments could not be loaded. Please try again later." />
       ) : tournaments.data.items.length === 0 ? (
-        <section className="workspace-card workspace-panel">
+        <section className={`${ui.card} ${ui.panelPadding}`}>
           <EmptyState icon={Trophy}>
             <p>{search || status || format ? 'No tournaments match these filters.' : 'No tournaments have been published yet.'}</p>
           </EmptyState>
@@ -69,7 +70,7 @@ export default function TournamentsPage() {
           <ul className="workspace-tournament-grid" role="list" aria-busy={tournaments.isFetching}>
             {tournaments.data.items.map((t) => (
               <li key={t.id}>
-                <Link className="workspace-card workspace-tournament-card" to={`/account/tournaments/${t.id}`}>
+                <Link className={`${ui.card} workspace-tournament-card`} to={`/account/tournaments/${t.id}`}>
                   <div className="workspace-tournament-card-top">
                     <Badge tone={tournamentTone[t.status]}>{tournamentStatusLabels[t.status]}</Badge>
                     <span className="workspace-muted-label">{formatLabels[t.format]}</span>

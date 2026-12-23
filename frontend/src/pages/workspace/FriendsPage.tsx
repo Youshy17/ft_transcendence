@@ -11,6 +11,7 @@ import type { FriendRequest, PublicUser } from '../../api/userTypes';
 import { confirmAction, formatDate } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Badge, Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 
 type Tab = 'friends' | 'incoming' | 'outgoing' | 'blocked';
 
@@ -209,9 +210,9 @@ function FindPeople({ act }: { act: Act }) {
           <input type="search" value={term} placeholder="Search by name or username" onChange={(event) => setTerm(event.target.value)} />
         </label>
         {term.trim().length < 2 ? (
-          <p className="workspace-panel-copy">Type at least 2 characters.</p>
+          <p className={ui.panelText}>Type at least 2 characters.</p>
         ) : search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
-          <p className="workspace-panel-copy">Nobody found.</p>
+          <p className={ui.panelText}>Nobody found.</p>
         ) : (
           <ul className="workspace-list" role="list">
             {results.map((user) => (

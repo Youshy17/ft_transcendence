@@ -6,6 +6,7 @@ import type { RequestAction } from '../../api/competitionQueries';
 import type { TeamRequest } from '../../api/competitionTypes';
 import { formatDate, teamStatusLabels, teamTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 
 const requestStatusLabels: Record<TeamRequest['status'], string> = {
   pending: 'Pending', accepted: 'Accepted', rejected: 'Declined', cancelled: 'Cancelled',
@@ -45,7 +46,7 @@ export default function MyTeamsPage() {
   const requestList = (items: TeamRequest[], empty: string, actions?: Parameters<typeof RequestRow>[0]['actions']) => {
     if (requests.isPending) return <LoadingText />;
     if (requests.isError) return <ErrorText error={requests.error} />;
-    if (!items.length) return <p className="workspace-panel-copy">{empty}</p>;
+    if (!items.length) return <p className={ui.panelText}>{empty}</p>;
     return <ul className="workspace-list" role="list">{items.map((r) => <RequestRow key={r.id} request={r} actions={actions} />)}</ul>;
   };
 

@@ -1,119 +1,17 @@
-/* Workspace pages: shared building blocks on top of dashboard.css and the PITCH tokens. */
+/* Workspace pages: page-specific styles on top of dashboard.css and the PITCH tokens.
+   The shared pieces (buttons, panels, badges, page headers, empty states, details, errors) use Tailwind classes in WorkspaceUi.tsx. */
 
-.workspace-page-header { margin-bottom: 4px; }
-.workspace-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  margin-bottom: 6px;
-  color: var(--green);
-  font-size: 0.8125rem;
-  font-weight: 650;
-  text-decoration: none;
-}
-.workspace-back:hover { text-decoration: underline; text-underline-offset: 3px; }
-.workspace-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.workspace-intro .workspace-subtitle .workspace-badge { vertical-align: middle; }
-
-.workspace-panel-heading--split { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .workspace-panel--narrow { max-width: 760px; }
-.workspace-panel > .workspace-panel-copy:first-of-type { margin-top: 12px; }
-.workspace-empty-copy p { font-size: 0.75rem; line-height: 1.6; }
-.workspace-empty-copy a, .workspace-data-notice a, .workspace-muted-note a, .workspace-panel-copy a, .workspace-list-copy a, .workspace-details a {
-  color: var(--green);
-  font-weight: 650;
-}
+.workspace-data-notice a, .workspace-muted-note a, .workspace-list-copy a { color: var(--green); font-weight: 650; }
 .workspace-text-link { color: var(--green); font-size: 0.75rem; font-weight: 700; }
 .workspace-subheading { margin: 16px 0 4px; color: var(--workspace-muted); font-size: 0.75rem; font-weight: 750; letter-spacing: 0.02em; }
 .workspace-description { margin: 12px 0 4px; color: #3f4941; font-size: 0.8125rem; line-height: 1.65; white-space: pre-line; }
 .workspace-notice { margin-bottom: 14px; padding: 13px 16px; border-color: #e5b9b5; background: #fff7f6; color: #7c2525; font-size: 0.8125rem; }
-
-/* badges */
-.workspace-badge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--workspace-icon-surface);
-  color: #435047;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-.workspace-badge[data-tone='positive'] { background: var(--workspace-selected); color: #1f3527; }
-.workspace-badge[data-tone='warning'] { background: #fdf3d8; color: #6b4b06; }
-.workspace-badge[data-tone='negative'] { background: #fff2f1; color: #a52e2e; }
 .workspace-muted-label { color: var(--workspace-muted); font-size: 0.6875rem; font-weight: 650; }
 
-/* buttons: 44px targets, pill shape like the primary action, lime for the main action (design brief §2) */
-.workspace-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 10px 17px;
-  border: 1px solid #cfd7cb;
-  border-radius: 999px;
-  background: var(--white);
-  color: var(--green);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.2;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 0 1px 2px #17201910;
-  transition: background-color var(--fast), border-color var(--fast), color var(--fast), box-shadow var(--fast), transform var(--fast);
-}
-.workspace-button svg { flex: none; }
-.workspace-button:hover:not(:disabled) { border-color: var(--green); background: #f7faf1; box-shadow: 0 3px 10px #17201914; }
-.workspace-button:active:not(:disabled) { transform: scale(0.98); box-shadow: none; }
-.workspace-button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
-.workspace-button:disabled { border-color: var(--workspace-border); background: #f1f3ee; color: #7b857c; box-shadow: none; cursor: not-allowed; }
-.workspace-button[aria-busy='true'] { cursor: wait; }
-.workspace-button[aria-busy='true']::before {
-  content: '';
-  width: 13px;
-  height: 13px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: workspace-spin 700ms linear infinite;
-}
-
-.workspace-button--primary { border-color: var(--lime); background: var(--lime); color: #1f2b1e; box-shadow: 0 2px 0 #b5d94a; }
-.workspace-button--primary:hover:not(:disabled) { border-color: var(--lime-hover); background: var(--lime-hover); box-shadow: 0 4px 0 #b5d94a; transform: translateY(-1px); }
-.workspace-button--primary:active:not(:disabled) { box-shadow: 0 1px 0 #b5d94a; transform: translateY(1px); }
-.workspace-button--primary[aria-busy='true'] { background: var(--lime); color: #1f2b1e; opacity: 0.85; }
-
-.workspace-button--danger { border-color: #e5b9b5; color: #a52e2e; }
-.workspace-button--danger:hover:not(:disabled) { border-color: #a52e2e; background: #fff2f1; color: #8d2222; }
-
-.workspace-button--ghost { border-color: transparent; background: var(--workspace-icon-surface); box-shadow: none; }
-.workspace-button--ghost:hover:not(:disabled) { border-color: #cfd7cb; background: var(--workspace-selected); box-shadow: none; }
+/* Buttons are Tailwind (WorkspaceUi.tsx). These only make them smaller in some places. */
 .workspace-panel-heading .workspace-button { min-height: 38px; padding: 7px 14px; }
-
-.workspace-button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .workspace-row-actions .workspace-button { min-height: 40px; padding: 8px 14px; }
-
-@keyframes workspace-spin { to { transform: rotate(360deg); } }
-
-.workspace-error {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid #e5b9b5;
-  border-radius: 9px;
-  background: #fff2f1;
-  color: #a52e2e;
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
 
 /* lists */
 .workspace-list { display: grid; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
@@ -137,12 +35,6 @@
 .workspace-list-copy span { color: var(--workspace-muted); font-size: 0.6875rem; line-height: 1.5; }
 .workspace-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 
-/* details */
-.workspace-details { display: grid; gap: 0; margin-top: 10px; }
-.workspace-details > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid #eef0ea; }
-.workspace-details > div:last-child { border-bottom: 0; }
-.workspace-details dt { color: var(--workspace-muted); font-size: 0.75rem; }
-.workspace-details dd { font-size: 0.75rem; font-weight: 650; text-align: end; overflow-wrap: anywhere; }
 
 /* stats */
 .workspace-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 14px; overflow: hidden; }
@@ -325,7 +217,7 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
   transition: border-color var(--fast), background-color var(--fast), box-shadow var(--fast), transform var(--fast);
 }
 .workspace-tournament-card:hover { transform: translateY(-2px); }
-.workspace-text-link:hover, .workspace-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.workspace-text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Profile picture, people lists and statistics */
 .workspace-mobile-item { position: relative; }
@@ -356,9 +248,7 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-roles input:focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-button, .workspace-button:hover, .workspace-button:active,
   .workspace-tournament-card:hover, .workspace-primary-action:hover { transform: none !important; }
-  .workspace-button[aria-busy='true']::before { animation-duration: 2s; }
 }
 
 /* organizer: create form sections, format cards, checkbox, summaries, result entry */
@@ -483,7 +373,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 }
 
 @media (max-width: 760px) {
-  .workspace-intro { flex-wrap: wrap; align-items: flex-start; }
   .workspace-list-row { flex-wrap: wrap; }
   .workspace-row-actions { justify-content: flex-start; }
   .workspace-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -501,7 +390,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 }
 
 @media (max-width: 380px) {
-  .workspace-button { padding-inline: 14px; }
   .workspace-form .workspace-button-row { flex-direction: column; align-items: stretch; }
   .workspace-triple { grid-template-columns: minmax(0, 1fr); }
 }

@@ -138,10 +138,6 @@
 .workspace-popover > button span { font-size: 0.6875rem; }
 .workspace-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: 29px clamp(20px, 3vw, 38px) 42px; }
 .workspace-content:focus:not(:focus-visible) { outline: none; }
-.workspace-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
-.workspace-eyebrow { margin-bottom: 5px; color: var(--green); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
-.workspace-intro h1 { overflow-wrap: anywhere; font-size: clamp(1.625rem, 2.7vw, 2.125rem); line-height: 1.15; letter-spacing: -0.04em; }
-.workspace-subtitle { margin-top: 7px; color: var(--workspace-muted); font-size: 0.875rem; }
 .workspace-primary-action {
   display: inline-flex;
   align-items: center;
@@ -161,7 +157,6 @@
 
 .workspace-primary-action:disabled { cursor: not-allowed; opacity: 0.75; }
 .workspace-primary-action span { font-size: 0.625rem; font-weight: 600; }
-.workspace-card { min-width: 0; border: 1px solid #e1e4dc; border-radius: 11px; background: var(--white); box-shadow: 0 3px 12px #17201908; }
 .workspace-summary-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 14px; margin-bottom: 14px; }
 .workspace-welcome-card { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 145px; padding: 22px 23px; }
 .workspace-welcome-card h2 { font-size: 1.25rem; letter-spacing: -0.03em; }
@@ -180,15 +175,6 @@
 .workspace-data-notice p { font-size: 0.75rem; }
 .workspace-content-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(270px, 0.8fr); gap: 14px; align-items: start; }
 .workspace-left-stack, .workspace-right-stack { display: grid; gap: 14px; min-width: 0; }
-.workspace-panel { padding: 18px; }
-.workspace-panel-heading { padding-bottom: 12px; border-bottom: 1px solid #eef0ea; }
-.workspace-panel-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; letter-spacing: -0.02em; }
-.workspace-panel-heading svg { flex: none; color: var(--green); }
-.workspace-empty-state { display: flex; align-items: center; gap: 11px; min-height: 98px; padding-block: 12px; color: var(--workspace-muted); }
-.workspace-empty-state p { font-size: 0.75rem; line-height: 1.6; }
-.workspace-empty-icon { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 11px; background: var(--workspace-icon-surface); color: var(--green); }
-.workspace-empty-state--compact { min-height: 62px; }
-.workspace-panel-copy { margin: 12px 0; color: var(--workspace-muted); font-size: 0.75rem; }
 .workspace-actions-list { display: grid; gap: 8px; }
 .workspace-actions-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--workspace-border); border-radius: 9px; background: var(--white); color: #435047; font: inherit; font-size: 0.75rem; font-weight: 650; text-align: start; }
 .workspace-actions-list button svg { flex: none; color: var(--green); }
@@ -213,14 +199,12 @@
   .workspace-mobile-brand .logo { min-height: 44px; font-size: 1.5rem; }
   .workspace-mobile-brand .logo svg { width: 24px; height: 24px; }
   .workspace-content { padding: 20px 16px calc(104px + env(safe-area-inset-bottom)); }
-  .workspace-intro { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 15px; }
   .workspace-primary-action { width: 100%; }
   .workspace-summary-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-welcome-card { min-height: 0; padding: 18px; }
   .workspace-welcome-mark { width: 46px; height: 46px; border-radius: 14px; }
   .workspace-welcome-mark svg { width: 24px; }
   .workspace-content-grid, .workspace-right-stack { grid-template-columns: minmax(0, 1fr); }
-  .workspace-panel { padding: 16px; }
   .workspace-mobile-nav {
     position: fixed;
     z-index: 20;
@@ -271,7 +255,6 @@
   .workspace-content { padding: 18px 12px calc(104px + env(safe-area-inset-bottom)); }
   .workspace-welcome-card { gap: 9px; padding: 15px; }
   .workspace-welcome-card h2 { font-size: 1.125rem; }
-  .workspace-panel { padding: 13px; }
   .workspace-mobile-nav { padding-inline: 3px; }
   .workspace-mobile-nav .workspace-nav-item, .workspace-mobile-item { font-size: 0.5625rem; }
 }

@@ -9,6 +9,7 @@ import { useCanOrganize } from '../../api/queryHelpers';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { knockoutHint } from '../../components/dashboard/dashboardModel';
 import { Button, ButtonLink, EmptyState, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { tournamentSchema, type TournamentFormValues } from './workspaceSchemas';
 
 export type CreatedTournamentState = { created: { id: string; name: string; opened: boolean; openError?: string } };
@@ -156,10 +157,10 @@ function CreateTournamentForm() {
         <input type="checkbox" {...register('openNow')} />
         <span><strong>Open registration now</strong>Teams can find your tournament and register right away. Leave this off to keep it as a private draft.</span>
       </label>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting}>Create tournament</Button>
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -174,8 +175,8 @@ function OrganizeByAdmin() {
         <EmptyState icon={ShieldCheck}>
           <p>Contact a PITCH administrator and tell them about your idea. They can make you an organizer: you then create and run your own tournaments here.</p>
         </EmptyState>
-        <p className="workspace-panel-copy">In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
-        <div className="workspace-button-row">
+        <p className={ui.panelText}>In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
+        <div className={ui.buttonRow}>
           <ButtonLink to="/account/tournaments" variant="primary"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
           <ButtonLink to="/account/teams">My teams</ButtonLink>
         </div>

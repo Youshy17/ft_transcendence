@@ -9,7 +9,8 @@ import { usePlayerProfile } from '../api/userQueries';
 import {
   dashboardViewFor, formatDateTime, initialsFor, teamStatusLabels, teamTone, tournamentStatusLabels,
 } from '../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, Panel } from '../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, Panel, PageIntro } from '../components/dashboard/WorkspaceUi';
+import { ui } from '../components/dashboard/uiClasses';
 
 function ProfileAvatar({ name, url }: { name: string; url?: string }) {
   const [failed, setFailed] = useState(false);
@@ -27,17 +28,17 @@ function StatsPanel() {
   const accountId = useAccountId();
   const stats = usePlayerStats(player.data?.status === 'ready' ? accountId : null);
 
-  if (player.isPending) return <section className="workspace-card workspace-data-notice"><LoadingText>Loading your statistics…</LoadingText></section>;
-  if (player.isError) return <section className="workspace-card workspace-data-notice"><ErrorText error={player.error} /></section>;
+  if (player.isPending) return <section className={`${ui.card} workspace-data-notice`}><LoadingText>Loading your statistics…</LoadingText></section>;
+  if (player.isError) return <section className={`${ui.card} workspace-data-notice`}><ErrorText error={player.error} /></section>;
   if (player.data.status === 'missing') {
     return (
-      <section className="workspace-card workspace-data-notice" aria-label="Statistics">
+      <section className={`${ui.card} workspace-data-notice`} aria-label="Statistics">
         <ChartNoAxesColumn size={20} aria-hidden="true" />
         <p>Create your <Link to="/account/player">player profile</Link> to join teams and track your statistics.</p>
       </section>
     );
   }
-  if (stats.isError) return <section className="workspace-card workspace-data-notice"><ErrorText error={stats.error} fallback="Your statistics could not be loaded." /></section>;
+  if (stats.isError) return <section className={`${ui.card} workspace-data-notice`}><ErrorText error={stats.error} fallback="Your statistics could not be loaded." /></section>;
 
   const totals = stats.data?.totals;
   const tiles: [string, number | string][] = [
@@ -50,7 +51,7 @@ function StatsPanel() {
   ];
 
   return (
-    <section className="workspace-card workspace-stats" aria-labelledby="workspace-stats-title" aria-busy={stats.isPending || undefined}>
+    <section className={`${ui.card} workspace-stats`} aria-labelledby="workspace-stats-title" aria-busy={stats.isPending || undefined}>
       <h2 id="workspace-stats-title" className="visually-hidden">Your statistics</h2>
       {tiles.map(([label, value]) => (
         <div key={label} className="workspace-stat">
@@ -226,17 +227,11 @@ export default function AccountDashboardPage() {
 
   return (
     <>
-      <div className="workspace-intro">
-        <div>
-          <p className="workspace-eyebrow">Your workspace</p>
-          <h1>Welcome back, {view.user.displayName}.</h1>
-          <p className="workspace-subtitle">Your football journey, all in one place.</p>
-        </div>
-        <ButtonLink variant="primary" to="/account/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>
-      </div>
+      <PageIntro eyebrow="Your workspace" title={`Welcome back, ${view.user.displayName}.`} subtitle="Your football journey, all in one place."
+        actions={<ButtonLink variant="primary" to="/account/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>} />
 
       <div className="workspace-summary-grid">
-        <section className="workspace-card workspace-welcome-card" aria-labelledby="workspace-welcome-title">
+        <section className={`${ui.card} workspace-welcome-card`} aria-labelledby="workspace-welcome-title">
           <div>
             <h2 id="workspace-welcome-title">
               {teamCount ? `You are in ${teamCount} ${teamCount === 1 ? 'team' : 'teams'}.` : 'Your workspace is ready.'}
@@ -246,7 +241,7 @@ export default function AccountDashboardPage() {
           <span className="workspace-welcome-mark" aria-hidden="true"><Trophy size={30} /></span>
         </section>
 
-        <section className="workspace-card workspace-profile-card" aria-labelledby="workspace-profile-title">
+        <section className={`${ui.card} workspace-profile-card`} aria-labelledby="workspace-profile-title">
           <h2 id="workspace-profile-title">Account</h2>
           <div className="workspace-profile-identity">
             <ProfileAvatar name={view.user.displayName} url={view.user.avatarUrl} />

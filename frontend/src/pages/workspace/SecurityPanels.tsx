@@ -12,6 +12,7 @@ import { GoogleLogo } from '../../components/account/GoogleButton';
 import { useGoogle } from '../../components/account/useGoogle';
 import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ErrorText, LoadingText, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { useCountdown } from '../../components/useCountdown';
 import { useSession } from '../../session/sessionContext';
 import { passwordSchema, twoFactorSchema } from '../accountSchemas';
@@ -53,17 +54,17 @@ function CodeForm({ enabled, challenge, sending, onSendAgain, onEnded, onDone, o
 
   return (
     <form className="account-form workspace-form" noValidate onSubmit={submit}>
-      <p className="workspace-panel-copy" role="status">We sent a 6-digit code to {challenge.emailHint}. It works for 10 minutes.</p>
+      <p className={ui.panelText} role="status">We sent a 6-digit code to {challenge.emailHint}. It works for 10 minutes.</p>
       <AccountInput {...register('code')} id="settings-two-factor-code" label="Code" type="text" required autoFocus className="account-code"
         inputMode="numeric" autoComplete="one-time-code" placeholder="123456" error={errors.code?.message} />
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant={enabled ? 'danger' : 'primary'} pending={isSubmitting}>{enabled ? 'Turn off' : 'Turn on'}</Button>
         <Button pending={sending} disabled={wait > 0 || isSubmitting} onClick={() => void sendAgain()}>
           {wait > 0 ? `New code in ${wait} s` : 'Send a new code'}
         </Button>
         <Button variant="ghost" disabled={isSubmitting} onClick={onCancel}>Cancel</Button>
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -101,7 +102,7 @@ function TwoFactorPanel({ account }: { account: AuthUser }) {
 
   return (
     <Panel title="Two-factor authentication" icon={ShieldCheck} actions={<Badge tone={enabled ? 'positive' : 'neutral'}>{enabled ? 'On' : 'Off'}</Badge>}>
-      <p className="workspace-panel-copy">
+      <p className={ui.panelText}>
         {enabled
           ? `Each time you log in, we send a code to ${account.email}. Keep access to that mailbox.`
           : `Protect your account even if someone learns your password: each time you log in, we send a code to ${account.email}.`}
@@ -122,7 +123,7 @@ function TwoFactorPanel({ account }: { account: AuthUser }) {
         </Button>
       )}
       {done && <p className="workspace-muted-label" role="status">Two-factor authentication is now {enabled ? 'on' : 'off'}.</p>}
-      {problem && <p className="workspace-error" role="alert">{problem}</p>}
+      {problem && <p className={ui.error} role="alert">{problem}</p>}
     </Panel>
   );
 }
@@ -157,7 +158,7 @@ function PasswordPanel({ account }: { account: AuthUser }) {
 
   return (
     <Panel title={hasPassword ? 'Password' : 'Set a password'} icon={KeyRound} id="settings-password">
-      <p className="workspace-panel-copy">
+      <p className={ui.panelText}>
         {hasPassword ? 'Changing it logs you out on your other devices.' : 'You log in with Google. With a password you can also log in with your email address.'}
       </p>
       <form className="account-form workspace-form" noValidate onSubmit={submit}>
@@ -171,11 +172,11 @@ function PasswordPanel({ account }: { account: AuthUser }) {
           autoComplete="new-password" hint="At least 8 characters." error={errors.newPassword?.message} />
         <AccountInput {...register('confirmPassword')} id="settings-confirm-password" label="Confirm new password" type="password" required
           autoComplete="new-password" error={errors.confirmPassword?.message} />
-        <div className="workspace-button-row">
+        <div className={ui.buttonRow}>
           <Button type="submit" variant="primary" pending={isSubmitting}>{hasPassword ? 'Change password' : 'Set password'}</Button>
           {saved && <span className="workspace-muted-label" role="status">Password saved.</span>}
         </div>
-        {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+        {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
       </form>
     </Panel>
   );
@@ -185,13 +186,13 @@ function GooglePanel({ account }: { account: AuthUser }) {
   const google = useGoogle({ returnTo: '/account/settings', link: true });
   return (
     <Panel title="Google" icon={Link2} actions={<Badge tone={account.googleLinked ? 'positive' : 'neutral'}>{account.googleLinked ? 'Linked' : 'Not linked'}</Badge>}>
-      {account.googleLinked ? <p className="workspace-panel-copy">You can log in with your Google account.</p> : (
+      {account.googleLinked ? <p className={ui.panelText}>You can log in with your Google account.</p> : (
         <>
-          <p className="workspace-panel-copy">Link Google to log in without your password. It must be the Google account of {account.email}.</p>
+          <p className={ui.panelText}>Link Google to log in without your password. It must be the Google account of {account.email}.</p>
           <Button pending={google.pending} onClick={google.start}><GoogleLogo />{google.pending ? 'Opening Google…' : 'Link Google'}</Button>
         </>
       )}
-      {google.error && <p className="workspace-error" role="alert">{google.error}</p>}
+      {google.error && <p className={ui.error} role="alert">{google.error}</p>}
     </Panel>
   );
 }
@@ -219,7 +220,7 @@ function DevicesPanel() {
 
   return (
     <Panel title="Your devices" icon={MonitorSmartphone}>
-      <p className="workspace-panel-copy">Did you leave your account open somewhere? Log out everywhere. Other devices can take up to 15 minutes.</p>
+      <p className={ui.panelText}>Did you leave your account open somewhere? Log out everywhere. Other devices can take up to 15 minutes.</p>
       <Button pending={pending} onClick={() => void run()}>Log out everywhere</Button>
       <ErrorText error={error} fallback="You could not be logged out everywhere. Please try again." />
     </Panel>

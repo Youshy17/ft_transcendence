@@ -5,8 +5,8 @@ import type { NotificationAction } from '../../api/notificationQueries';
 import type { Notification } from '../../api/notificationTypes';
 import { usePublicUsers } from '../../api/userQueries';
 import { Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { NotificationItem } from '../../components/notifications/NotificationItem';
-import '../../components/notifications/notifications.css';
 
 type Tab = 'all' | 'unread';
 
@@ -47,16 +47,16 @@ export default function NotificationsPage() {
             : items.length === 0 ? (
               <EmptyState icon={BellOff}>{tab === 'unread' ? 'You are all caught up.' : 'No notifications yet. They appear here when something happens with your friends, teams, tournaments or matches.'}</EmptyState>
             ) : (
-              <ul className="note-list note-list--page" role="list">
+              <ul className="mt-3 grid list-none gap-2 p-0" role="list">
                 {items.map((n) => (
-                  <NotificationItem key={n.id} notification={n} actor={actors.get(n.actorId ?? '')} onOpen={open} actions={(
+                  <NotificationItem key={n.id} notification={n} actor={actors.get(n.actorId ?? '')} onOpen={open} page actions={(
                     <>
                       {!n.read && (
-                        <Button variant="ghost" className="note-icon-button" aria-label={`Mark as read: ${n.title}`} title="Mark as read"
+                        <Button variant="ghost" size="icon" aria-label={`Mark as read: ${n.title}`} title="Mark as read"
                           pending={busy({ kind: 'read', id: n.id })} disabled={action.isPending}
                           onClick={() => action.mutate({ kind: 'read', id: n.id })}><Check size={16} aria-hidden="true" /></Button>
                       )}
-                      <Button variant="ghost" className="note-icon-button" aria-label={`Delete: ${n.title}`} title="Delete" pending={busy({ kind: 'delete', id: n.id })}
+                      <Button variant="ghost" size="icon" aria-label={`Delete: ${n.title}`} title="Delete" pending={busy({ kind: 'delete', id: n.id })}
                         disabled={action.isPending} onClick={() => action.mutate({ kind: 'delete', id: n.id })}>
                         <Trash2 size={16} aria-hidden="true" />
                       </Button>
@@ -66,7 +66,7 @@ export default function NotificationsPage() {
               </ul>
             )}
           {list.hasNextPage && (
-            <div className="workspace-button-row">
+            <div className={ui.buttonRow}>
               <Button variant="secondary" pending={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Show older</Button>
             </div>
           )}

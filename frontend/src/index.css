@@ -1,3 +1,75 @@
+/* Tailwind CSS: theme and utility classes, without its reset (preflight), so the existing styles stay as they are.
+   Plain CSS outside a layer still wins over Tailwind classes: give an element either Tailwind classes or a plain CSS class for the same property. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* The PITCH design tokens (the variables in :root below) as Tailwind colours, fonts, radii and shadows: bg-lime, text-muted, font-heading, rounded-card, shadow-card... */
+@theme inline {
+  --color-*: initial;
+  --color-white: var(--white);
+  --color-paper: var(--paper);
+  --color-sage: var(--sage);
+  --color-green: var(--green);
+  --color-green-hover: var(--green-hover);
+  --color-lime: var(--lime);
+  --color-lime-hover: var(--lime-hover);
+  --color-deep: var(--deep);
+  --color-ink: var(--ink);
+  --color-ink-soft: #435047;
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-line: #e1e4dc;
+  --color-edge: #e3e6dd;
+  --color-divider: #eef0ea;
+  --color-control: #cfd7cb;
+  --color-surface: #f3f6ed;
+  --color-selected: #eff5dc;
+  --color-hover-soft: #f7faf1;
+  --color-on-lime: #1f2b1e;
+  --color-positive: #1f3527;
+  --color-warning: #6b4b06;
+  --color-warning-soft: #fdf3d8;
+  --color-danger: #a52e2e;
+  --color-danger-hover: #8d2222;
+  --color-danger-soft: #fff2f1;
+  --color-danger-line: #e5b9b5;
+  --color-disabled: #f1f3ee;
+  --color-disabled-ink: #7b857c;
+
+  --font-*: initial;
+  --font-heading: var(--heading);
+  --font-body: var(--body);
+
+  --text-*: initial;
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+
+  --radius-*: initial;
+  --radius-button: var(--button-radius);
+  --radius-panel: var(--panel-radius);
+  --radius-card: 11px;
+
+  --shadow-*: initial;
+  --shadow-card: 0 3px 12px #17201908;
+  --shadow-button: 0 1px 2px #17201910;
+  --shadow-button-hover: 0 3px 10px #17201914;
+  --shadow-lime: 0 2px 0 #b5d94a;
+  --shadow-lime-hover: 0 4px 0 #b5d94a;
+  --shadow-lime-press: 0 1px 0 #b5d94a;
+
+  --animate-busy: busy-spin 700ms linear infinite;
+  @keyframes busy-spin { to { transform: rotate(360deg); } }
+}
+
+/* Screen sizes used across the site (the plain CSS uses the same ones). */
+@custom-variant tablet (@media (max-width: 1050px));
+@custom-variant phone (@media (max-width: 760px));
+@custom-variant small-phone (@media (max-width: 380px));
+
 @font-face {
   font-family: 'Barlow Condensed';
   src: url('./assets/v9/barlow-condensed-700.woff2') format('woff2');
@@ -51,13 +123,16 @@
   scroll-behavior: smooth;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
-h1, h2, h3, p, ul { margin: 0; }
-ul { padding: 0; }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+/* In the base layer, so Tailwind classes can override these. */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  h1, h2, h3, p, ul { margin: 0; }
+  ul { padding: 0; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+}
 
 .wrap {
   width: 100%;

@@ -12,6 +12,7 @@ import type { UserProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { confirmAction, formatDate, initialsFor } from '../../components/dashboard/dashboardModel';
 import { Button, DetailList, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
 import { profileUpdateSchema } from '../accountSchemas';
 import { ConnectionPanels, LoginSecurityPanels } from './SecurityPanels';
@@ -61,11 +62,11 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       <AccountField id="settings-bio" label="About you" optional error={errors.bio?.message}>
         {(attributes) => <textarea {...register('bio')} {...attributes} rows={3} />}
       </AccountField>
-      <div className="workspace-button-row">
+      <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
         {update.isSuccess && !isDirty && <span className="workspace-muted-label" role="status">Saved.</span>}
       </div>
-      {errors.root?.message && <p className="workspace-error" role="alert">{errors.root.message}</p>}
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
   );
 }
@@ -112,8 +113,8 @@ function AvatarPanel({ profile }: { profile: UserProfile }) {
           {uploaded && <Button variant="ghost" pending={remove.isPending} disabled={busy} onClick={clear}>Remove</Button>}
         </div>
       </div>
-      <p className="workspace-panel-copy">PNG, JPEG or WebP, up to 2 MB. Other players see it on your profile and in your teams.</p>
-      {problem && <p className="workspace-error" role="alert">{problem}</p>}
+      <p className={ui.panelText}>PNG, JPEG or WebP, up to 2 MB. Other players see it on your profile and in your teams.</p>
+      {problem && <p className={ui.error} role="alert">{problem}</p>}
       {upload.isSuccess && <p className="workspace-muted-label" role="status">Picture updated.</p>}
       <ErrorText error={upload.error} fallback="The picture could not be uploaded." />
       <ErrorText error={remove.error} fallback="The picture could not be removed." />
@@ -138,7 +139,7 @@ function DeleteProfile() {
 
   return (
     <Panel title="Delete profile" icon={Trash2}>
-      <p className="workspace-panel-copy">Your profile is hidden from other players and you are logged out.</p>
+      <p className={ui.panelText}>Your profile is hidden from other players and you are logged out.</p>
       <Button variant="danger" pending={remove.isPending} onClick={run}>Delete my profile</Button>
       <ErrorText error={remove.error} />
     </Panel>
@@ -171,7 +172,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader eyebrow="Account" title="Settings" subtitle="Your public profile, your account and how you log in." />
-      {googleError && <p className="workspace-card workspace-notice" role="alert">{googleLinkError(googleError)}</p>}
+      {googleError && <p className={`${ui.card} workspace-notice`} role="alert">{googleLinkError(googleError)}</p>}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
           <Panel title="Profile" icon={UserRound}><ProfileForm profile={user} /></Panel>
@@ -185,7 +186,7 @@ export default function SettingsPage() {
               ['Role', roleLabel(auth.status === 'authenticated' ? auth.identity.roles : [])],
               ['Member since', formatDate(user.createdAt)],
             ]} />
-            <p className="workspace-panel-copy">Your email address cannot be changed yet.</p>
+            <p className={ui.panelText}>Your email address cannot be changed yet.</p>
           </Panel>
           <ConnectionPanels />
           <DeleteProfile />
