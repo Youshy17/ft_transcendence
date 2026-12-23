@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { CreateUserDto } from '../users/dto/create-user.dto.js';
+import { CreatePlayerProfileDto } from '../players/dto/create-player-profile.dto.js';
+import { UpdatePlayerProfileDto } from '../players/dto/update-player-profile.dto.js';
 import { isBirthDate } from './decorators/is-birth-date.decorator.js';
 import { knownRoles, savedRoles } from './roles.js';
 
@@ -46,4 +48,21 @@ describe('names', () => {
     'refuses %s',
     (name) => expect(rule(name)).toBe(true),
   );
+});
+
+describe('player gender', () => {
+  const refused = (Dto: new () => object, body: object) =>
+    validateSync(plainToInstance(Dto, body)).some((e) => e.property === 'gender');
+  it('a new player profile needs male or female', () => {
+    expect(refused(CreatePlayerProfileDto, { gender: 'male' })).toBe(false);
+    expect(refused(CreatePlayerProfileDto, { gender: 'female' })).toBe(false);
+    for (const body of [{}, { gender: null }, { gender: 'other' }, { gender: 'Male' }]) {
+      expect(refused(CreatePlayerProfileDto, body)).toBe(true);
+    }
+  });
+  it('a change may leave it out, but cannot set it back to null', () => {
+    expect(refused(UpdatePlayerProfileDto, {})).toBe(false);
+    expect(refused(UpdatePlayerProfileDto, { gender: 'female' })).toBe(false);
+    expect(refused(UpdatePlayerProfileDto, { gender: null })).toBe(true);
+  });
 });

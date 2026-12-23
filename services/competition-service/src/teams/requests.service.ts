@@ -14,6 +14,7 @@ import { RequestQueryDto } from './dto/request-query.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
 import { RequestStatus, RequestType, TeamRequest } from './entities/team-request.entity.js';
 import { Team } from './entities/team.entity.js';
+import { assertGenderFits } from './gender-rule.js';
 import { cancelPendingRequests, emitRequestAnswered, emitRequestCreated } from './pending-requests.js';
 import { TeamsService } from './teams.service.js';
 
@@ -63,13 +64,17 @@ export class RequestsService {
     };
 
     // first pass without the lock, so user-service is only called for a request that can work
+    // (registration is open, so the tournament's gender can no longer change; accepting does not check again)
     const team = await this.teamsService.getTeam(teamId);
-    await check(this.dataSource.manager, await this.tournaments.getVisible(team.tournamentId, caller), team);
-    if (!(await this.users.playerExists(userId))) {
+    const tournament = await this.tournaments.getVisible(team.tournamentId, caller);
+    await check(this.dataSource.manager, tournament, team);
+    const player = await this.users.findPlayer(userId);
+    if (!player) {
       throw invite
         ? notFound('player_not_found', 'No player with this id (they need a player profile).', { userId })
         : unprocessable('player_profile_required', 'Create your player profile first (POST /api/users/players/me).');
     }
+    assertGenderFits(tournament, userId, player.gender, !invite);
 
     return this.teamsService
       .lockedTeam(teamId, async (m, t, team, emit) => {

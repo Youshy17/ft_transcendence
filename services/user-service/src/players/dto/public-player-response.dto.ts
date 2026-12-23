@@ -1,6 +1,7 @@
 import { Expose } from 'class-transformer';
 import { PlayerPosition } from '../../common/enums/player-position.enum.js';
 import { PreferredFoot } from '../../common/enums/preferred-foot.enum.js';
+import { Gender } from '../../common/enums/gender.enum.js';
 
 export class PublicPlayerResponseDto {
     @Expose() userId: string;
@@ -8,4 +9,5 @@ export class PublicPlayerResponseDto {
     @Expose() preferredFoot: PreferredFoot;
     @Expose() height: number;
     @Expose() jerseyNumber: number;
+    @Expose() gender: Gender | null; // null: a profile from before it existed
 }

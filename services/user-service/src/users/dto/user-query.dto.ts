@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import { ArrayMaxSize, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto.js';
 import { SortOrder } from '../../common/dto/sort.dto.js';
+import { Gender } from '../../common/enums/gender.enum.js';
 
 export const MAX_IDS = 50;
 
@@ -26,6 +27,10 @@ export class UserQueryDto extends PaginationDto {
 
   @IsOptional() @IsString()
   nationality?: string;
+
+  // only users whose player profile has this gender: the invite search of a men's or women's team
+  @IsOptional() @IsEnum(Gender)
+  gender?: Gender;
 
   @IsOptional() @IsEnum(UserSort)
   sort: UserSort = UserSort.CREATED_AT;

@@ -46,7 +46,7 @@ await expectEvent('by an admin', () => api('PATCH', `${U}/${eva.id}/restore`, ad
   'user.user_restored', admin.id, [eva.id], { userId: eva.id, restoredById: admin.id });
 
 console.log('\n# player profiles');
-const player = { position: 'forward', preferredFoot: 'left', height: 170, weight: 60, jerseyNumber: 9 };
+const player = { position: 'forward', preferredFoot: 'left', height: 170, weight: 60, jerseyNumber: 9, gender: 'female' };
 await expectEvent('created', () => api('POST', `${U}/players/me`, eva.tok, player),
   'user.player_profile_created', eva.id, [eva.id], { userId: eva.id, position: 'forward', jerseyNumber: 9 });
 await expectEvent('edited', () => api('PATCH', `${U}/players/me`, eva.tok, { jerseyNumber: 11 }),

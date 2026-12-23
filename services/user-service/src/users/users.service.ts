@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { EntityManager, FindOptionsWhere, ILike, In, Repository } from 'typeorm'
+import { And, EntityManager, FindOperator, FindOptionsWhere, ILike, In, Raw, Repository } from 'typeorm'
 import { User } from './entities/users.entity.js'
 import { CreateUserDto } from './dto/create-user.dto.js'
 import { UpdateUserDto } from './dto/update-user.dto.js'
@@ -11,9 +11,14 @@ import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js'
 import { escapeLike, nameSearch } from '../common/name-search.js'
 import { UserRole } from '../common/enums/user-role.enum.js'
+import type { Gender } from '../common/enums/gender.enum.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 
 const userNotFound = (userId: string) => notFound('user_not_found', 'User not found.', { userId });
+
+/** ids of the users whose player profile has this gender */
+const playerGender = (gender: Gender) =>
+    Raw<string>((id) => `${id} IN (SELECT "user_id" FROM "player_profiles" WHERE "gender" = :playerGender)`, { playerGender: gender });
 
 @Injectable()
 export class UsersService {
@@ -25,12 +30,13 @@ export class UsersService {
     ) {}
 
     async findAll(query: UserQueryDto): Promise<{ items: User[]; total: number }> {
-        const { page, limit, search, ids, nationality, sort, status } = query;
+        const { page, limit, search, ids, nationality, gender, sort, status } = query;
         const order = query.order ?? (sort === UserSort.CREATED_AT ? SortOrder.DESC : SortOrder.ASC);
 
+        const idRules = [ids && In(ids), gender && playerGender(gender)].filter((rule): rule is FindOperator<string> => !!rule);
         const filters: FindOptionsWhere<User> = {
             isActive: status === UserStatus.ACTIVE,
-            ...(ids && { id: In(ids) }),
+            ...(idRules.length && { id: idRules.length === 1 ? idRules[0] : And(...idRules) }),
             ...(nationality && { nationality: ILike(escapeLike(nationality)) }),
         };
 

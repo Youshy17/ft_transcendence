@@ -15,6 +15,7 @@ import { TeamQueryDto } from './dto/team-query.dto.js';
 import { UpdateTeamDto } from './dto/update-team.dto.js';
 import { TeamMember } from './entities/team-member.entity.js';
 import { RequestType, TeamRequest } from './entities/team-request.entity.js';
+import { assertGenderFits } from './gender-rule.js';
 import { cancelPendingRequests, emitRequestCreated } from './pending-requests.js';
 import { memberIds } from './team-members.js';
 import { rosterOpen, Team, TeamStatus } from './entities/team.entity.js';
@@ -50,11 +51,15 @@ export class TeamsService {
     };
 
     // first pass without the lock, so user-service is only called for a request that can work
-    await check(this.dataSource.manager, await this.tournaments.getVisible(tournamentId, caller));
-    if (!(await this.users.playerExists(caller.sub))) {
+    // (registration is open, so the tournament's gender can no longer change)
+    const tournament = await this.tournaments.getVisible(tournamentId, caller);
+    await check(this.dataSource.manager, tournament);
+    const leader = await this.users.findPlayer(caller.sub);
+    if (!leader) {
       throw unprocessable('player_profile_required', 'Create your player profile first (POST /api/users/players/me).');
     }
-    await this.assertPlayersExist(invitees);
+    assertGenderFits(tournament, caller.sub, leader.gender, true);
+    await this.assertInviteesFit(tournament, invitees);
 
     const teamId = await this.tournaments
       .locked(tournamentId, async (m, t, emit) => {
@@ -471,12 +476,14 @@ export class TeamsService {
     });
   }
 
-  private async assertPlayersExist(userIds: string[]) {
-    const exists = await Promise.all(userIds.map((id) => this.users.playerExists(id)));
-    const unknown = userIds.filter((_, i) => !exists[i]);
+  /** every invitee has a player profile, and a gender the tournament takes */
+  private async assertInviteesFit(t: Tournament, userIds: string[]) {
+    const players = await Promise.all(userIds.map((id) => this.users.findPlayer(id)));
+    const unknown = userIds.filter((_, i) => !players[i]);
     if (unknown.length) {
       throw unprocessable('unknown_players', 'These players do not exist (no player profile).', { userIds: unknown });
     }
+    userIds.forEach((userId, i) => assertGenderFits(t, userId, players[i]!.gender, false));
   }
 
   private async assertInviteesFree(m: EntityManager, tournamentId: string, userIds: string[]) {

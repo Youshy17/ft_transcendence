@@ -12,6 +12,13 @@ export enum TournamentFormat {
   ROUND_ROBIN = 'round_robin',
 }
 
+/** who may play: men's tournaments take male players, women's female ones, mixed both */
+export enum TournamentGender {
+  MEN = 'men',
+  WOMEN = 'women',
+  MIXED = 'mixed',
+}
+
 /** how teams are placed in the bracket: shuffled, or in the order of their seeds */
 export enum Seeding {
   RANDOM = 'random',
@@ -41,6 +48,11 @@ export class Tournament {
 
   @Column({ type: 'enum', enum: TournamentFormat })
   format: TournamentFormat;
+
+  // checked each time a player asks to join a team (teams/gender-rule.ts); locked once registration opens.
+  // The default is for tournaments made before it existed (December 2026): a new one must choose.
+  @Column({ type: 'enum', enum: TournamentGender, default: TournamentGender.MIXED })
+  gender: TournamentGender;
 
   @Column({ type: 'enum', enum: TournamentStatus, default: TournamentStatus.DRAFT })
   status: TournamentStatus;

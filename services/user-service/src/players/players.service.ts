@@ -8,7 +8,7 @@ import { PlayerQueryDto, PlayerSort } from './dto/player-query.dto.js'
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto.js'
 import { applyChanges } from '../common/apply-changes.js'
 import { SortOrder } from '../common/dto/sort.dto.js'
-import { conflict, duplicateColumn, notFound } from '../common/errors.js'
+import { conflict, duplicateColumn, forbidden, notFound } from '../common/errors.js'
 import { nameSearch } from '../common/name-search.js'
 import { EventsService } from '../messaging/events.service.js'
 
@@ -69,9 +69,13 @@ export class PlayersService {
         }
     }
 
-    async updateProfile(userId: string, actorId: string, dto: UpdatePlayerProfileDto): Promise<PlayerProfile> {
+    /** byAdmin: PATCH /players/:userId. A player sets their own gender once; after that only an admin changes it */
+    async updateProfile(userId: string, actorId: string, dto: UpdatePlayerProfileDto, byAdmin = false): Promise<PlayerProfile> {
         return this.events.transaction(async (m, emit) => {
             const profile = await this.lock(m, userId);
+            if (!byAdmin && dto.gender !== undefined && profile.gender !== null && dto.gender !== profile.gender) {
+                throw forbidden('gender_locked', 'Your gender is already set. Only an admin can change it.');
+            }
             if (applyChanges(profile, dto).length === 0) return profile;
             await m.save(profile);
             emit('user.player_profile_updated', this.event(profile, actorId));
@@ -97,6 +101,7 @@ export class PlayersService {
             username: profile.user.username,
             position: profile.position,
             jerseyNumber: profile.jerseyNumber,
+            gender: profile.gender,
         };
     }
 

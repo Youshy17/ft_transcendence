@@ -9,18 +9,19 @@ const country = `Land ${tag}`;
 const nameTag = [...parseInt(tag, 36).toString(26)].map((d) => String.fromCharCode(97 + parseInt(d, 26))).join('');
 // created one after the other, so "newest first" is known: cleo, bea_x, axel
 const people = {};
-for (const [name, data, player] of [
-  ['axel', { firstName: 'Axel', lastName: `Zed${nameTag}` }, { position: 'goalkeeper', jerseyNumber: 1 }],
-  ['bea_x', { firstName: `Bea${nameTag}`, lastName: 'Moon' }, { position: 'forward', jerseyNumber: 9 }],
-  ['cleo', { firstName: 'Cleo', lastName: 'Star', nationality: 'FR' }, { position: 'forward', jerseyNumber: 7 }],
+for (const [name, data, player, gender] of [
+  ['axel', { firstName: 'Axel', lastName: `Zed${nameTag}` }, { position: 'goalkeeper', jerseyNumber: 1 }, 'male'],
+  ['bea_x', { firstName: `Bea${nameTag}`, lastName: 'Moon' }, { position: 'forward', jerseyNumber: 9 }, 'female'],
+  ['cleo', { firstName: 'Cleo', lastName: 'Star', nationality: 'FR' }, { position: 'forward', jerseyNumber: 7 }, 'female'],
 ]) {
-  const p = await makePlayer(name);
+  const p = await makePlayer(name, { gender });
   await api('PATCH', `${U}/me`, p.tok, { nationality: country, ...data });
   await api('PATCH', `${U}/players/me`, p.tok, player);
   people[name] = p;
 }
 const { axel, bea_x: bea, cleo } = people;
 const ids = [axel, bea, cleo].map((p) => p.id);
+const noPlayer = await makePlayer('nop', { profile: false });
 const list = (query, who) => api('GET', `${U}/?${query}`, who?.tok);
 /** 'axel,cleo': the usernames in the order of the answer, without the tag */
 const names = async (query, who) => {
@@ -43,11 +44,14 @@ await expectNames('sort=username: A to Z', `ids=${ids}&sort=username`, 'axel,bea
 await expectNames('sort=username&order=desc', `ids=${ids}&sort=username&order=desc`, 'cleo,bea_x,axel');
 await expectNames('sort=createdAt&order=asc', `ids=${ids}&sort=createdAt&order=asc`, 'axel,bea_x,cleo');
 await expectNames('page 2 of 2', `ids=${ids}&sort=username&limit=2&page=2`, 'cleo');
+await expectNames('gender: users whose player profile has it', `ids=${ids}&gender=female`, 'cleo,bea_x');
+await expectNames('gender with a search', `search=${nameTag}&nationality=${encodeURIComponent(country)}&gender=male`, 'axel');
+await expectNames('a user without a player profile has none', `ids=${[...ids, noPlayer.id]}&gender=male`, 'axel');
 r = await list(`ids=${ids}&limit=2`);
 check('{items, total, page, limit}', r.body.total === 3 && r.body.page === 1 && r.body.limit === 2 && r.body.items.length === 2, show(r));
 r = await list('');
 check('20 per page by default', r.body.limit === 20 && r.body.items.length === 20, `limit ${r.body.limit}`);
-for (const [bad, field] of [['ids=abc', 'ids'], ['sort=email', 'sort'], ['order=up', 'order'], ['status=x', 'status'], ['limit=51', 'limit'], ['page=0', 'page'], ['page=99999999999999999999', 'page']]) {
+for (const [bad, field] of [['ids=abc', 'ids'], ['gender=other', 'gender'], ['sort=email', 'sort'], ['order=up', 'order'], ['status=x', 'status'], ['limit=51', 'limit'], ['page=0', 'page'], ['page=99999999999999999999', 'page']]) {
   r = await list(bad);
   check(`${bad} -> 400`, is(r, 400, 'invalid_input') && r.body.details.fields[field], show(r));
 }
@@ -84,6 +88,7 @@ check('"_" is a character here too', r.body.total === 1 && r.body.items[0].frien
 console.log('\n# deleted users');
 await api('DELETE', `${U}/${axel.id}`, admin.tok);
 await expectNames('gone from the list', `ids=${ids}&sort=username`, 'bea_x,cleo');
+await expectNames('and from a gender search', `ids=${ids}&gender=male`, '');
 check('and from the players', (await players(`search=${tag}&sort=jerseyNumber`)) === '7,9');
 await expectNames('an admin finds them with status=deleted', `ids=${ids}&status=deleted`, 'axel', admin);
 check('a player cannot -> 403', is(await list('status=deleted', bea), 403, 'forbidden'));

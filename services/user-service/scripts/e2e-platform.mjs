@@ -79,7 +79,7 @@ const fresh = { id: randomUUID() };
 fresh.tok = token('player', fresh.id);
 r = await api('GET', `${U}/me`, fresh.tok);
 check('GET /me before onboarding -> 204, no body', r.status === 204 && r.body === '', show(r));
-r = await api('POST', `${U}/players/me`, fresh.tok, { position: 'forward', preferredFoot: 'left', height: 180, weight: 75, jerseyNumber: 9 });
+r = await api('POST', `${U}/players/me`, fresh.tok, { position: 'forward', preferredFoot: 'left', height: 180, weight: 75, jerseyNumber: 9, gender: 'female' });
 check('player profile before onboarding -> 404 profile_required', is(r, 404, 'profile_required'), show(r));
 r = await api('POST', `${U}/friends/requests`, fresh.tok, { addresseeId: ana.id });
 check('friend request before onboarding -> 404 profile_required', is(r, 404, 'profile_required'), show(r));
@@ -90,7 +90,7 @@ r = await api('POST', `${U}/me`, sameMail.tok, me('mail'));
 check('email in use -> 409 email_taken', is(r, 409, 'email_taken'), show(r));
 r = await api('POST', `${U}/me`, ana.tok, me('again'));
 check('POST /me twice -> 409 user_exists', is(r, 409, 'user_exists'), show(r));
-r = await api('POST', `${U}/players/me`, ana.tok, { position: 'forward', preferredFoot: 'left', height: 180, weight: 75, jerseyNumber: 9 });
+r = await api('POST', `${U}/players/me`, ana.tok, { position: 'forward', preferredFoot: 'left', height: 180, weight: 75, jerseyNumber: 9, gender: 'female' });
 check('second player profile -> 409 player_profile_exists', is(r, 409, 'player_profile_exists'), show(r));
 
 const bad = async (name, path, body, field) => {

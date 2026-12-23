@@ -12,7 +12,7 @@ const [lead1, lead2, lead3, mod] = await makePlayers('og', 4);
 const post = (p, who, body) => api('POST', `${C}${p}`, who.tok, body);
 const patch = (p, who, body) => api('PATCH', `${C}${p}`, who.tok, body);
 const base = {
-  format: 'single_elimination', startDate: inDays(10), registrationDeadline: inDays(5),
+  format: 'single_elimination', gender: 'mixed', startDate: inDays(10), registrationDeadline: inDays(5),
   minTeams: 2, maxTeams: 8, minPlayersPerTeam: 1, maxPlayersPerTeam: 5, seeding: 'random',
 };
 let r;

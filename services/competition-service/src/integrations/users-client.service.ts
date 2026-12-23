@@ -3,6 +3,13 @@ import { errorBody } from '../common/errors.js';
 
 const TIMEOUT_MS = 3000;
 
+export type PlayerGender = 'male' | 'female';
+
+/** what this service needs of a player profile */
+export interface PlayerInfo {
+  gender: PlayerGender | null; // null: a profile made before the field existed
+}
+
 /**
  * HTTP calls to user-service, inside the Docker network (never through Caddy).
  * Any failure (down, timeout, odd answer) becomes 503 dependency_unavailable.
@@ -13,27 +20,32 @@ export class UsersClient {
   private readonly baseUrl = (process.env.USER_SERVICE_URL ?? 'http://user-service:3002').replace(/\/+$/, '');
   private readonly prefix = process.env.USER_SERVICE_PREFIX ?? '/api/users';
 
-  /** does this user have an active player profile? */
-  playerExists(userId: string): Promise<boolean> {
-    return this.exists(`/internal/players/${encodeURIComponent(userId)}`);
+  /** the user's active player profile, or null when they have none */
+  async findPlayer(userId: string): Promise<PlayerInfo | null> {
+    const url = `${this.baseUrl}/internal/players/${encodeURIComponent(userId)}`;
+    const res = await this.get(url);
+    if (!res) return null;
+    const player = (await res.json().catch(() => null)) as Partial<PlayerInfo> | null;
+    if (!player) throw this.unavailable(url, 'the answer is not JSON');
+    return { gender: player.gender ?? null };
   }
 
   /** does this user have an active profile (player or not)? A public route: guests may read profiles. */
-  userExists(userId: string): Promise<boolean> {
-    return this.exists(`${this.prefix}/${encodeURIComponent(userId)}`);
+  async userExists(userId: string): Promise<boolean> {
+    return (await this.get(`${this.baseUrl}${this.prefix}/${encodeURIComponent(userId)}`)) !== null;
   }
 
-  private async exists(path: string): Promise<boolean> {
-    const url = `${this.baseUrl}${path}`;
+  /** the answer, or null for 404 */
+  private async get(url: string): Promise<Response | null> {
     let res: Response;
     try {
       res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
       throw this.unavailable(url, (err as Error).message);
     }
-    if (res.status === 404) return false;
+    if (res.status === 404) return null;
     if (!res.ok) throw this.unavailable(url, `HTTP ${res.status}`);
-    return true;
+    return res;
   }
 
   private unavailable(url: string, reason: string) {

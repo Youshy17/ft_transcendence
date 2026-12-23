@@ -9,7 +9,7 @@ const referee = await makePlayer('mdref', { profile: false });
 let r;
 
 console.log('\n# settings');
-const base = { name: `Set ${tag}`, startDate: new Date(Date.now() + 9e8).toISOString(), registrationDeadline: new Date(Date.now() + 5e8).toISOString() };
+const base = { name: `Set ${tag}`, gender: 'mixed', startDate: new Date(Date.now() + 9e8).toISOString(), registrationDeadline: new Date(Date.now() + 5e8).toISOString() };
 r = await api('POST', `${C}/tournaments`, admin.tok, { ...base, format: 'round_robin' });
 check('defaults: 1 leg, 3/1/0, random seeding', r.status === 201 && r.body.legs === 1 && r.body.pointsWin === 3 && r.body.pointsDraw === 1 && r.body.pointsLoss === 0 && r.body.seeding === 'random' && r.body.winnerTeamId === null, show(r));
 r = await api('POST', `${C}/tournaments`, admin.tok, { ...base, format: 'single_elimination', legs: 2 });

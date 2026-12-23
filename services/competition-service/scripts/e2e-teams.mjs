@@ -15,14 +15,14 @@ for (const n of names) {
   const r = await api('POST', '/api/users/me', T[n], { firstName: 'T', lastName: 'Player', username: `${n}_${tag}`, dateOfBirth: '2000-01-01', nationality: 'MA' });
   if (r.status !== 201) console.log('   user', n, show(r));
   if (n === 'noprofile') continue;
-  const p = await api('POST', '/api/users/players/me', T[n], { position: 'midfielder', preferredFoot: 'right', height: 180, weight: 75, jerseyNumber: 8 });
+  const p = await api('POST', '/api/users/players/me', T[n], { position: 'midfielder', preferredFoot: 'right', height: 180, weight: 75, jerseyNumber: 8, gender: 'male' });
   if (p.status !== 201) console.log('   profile', n, show(p));
 }
 check('7 players with profiles + 1 user without', true);
 
 // ---------- tournaments ----------
 console.log('\n# tournaments (admin)');
-const base = { name: `Cup ${tag}`, format: 'single_elimination', startDate: inDays(10), registrationDeadline: inDays(5),
+const base = { name: `Cup ${tag}`, format: 'single_elimination', gender: 'mixed', startDate: inDays(10), registrationDeadline: inDays(5),
   minTeams: 2, maxTeams: 2, minPlayersPerTeam: 2, maxPlayersPerTeam: 3 };
 let r = await api('POST', `${C}/tournaments`, T.l1, base);
 check('player cannot create a tournament -> 403', r.status === 403, show(r));

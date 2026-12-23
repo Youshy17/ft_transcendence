@@ -57,7 +57,7 @@ export function makeAdmin() {
 }
 
 /** a user in user-service, with a player profile unless profile = false */
-export async function makePlayer(name, { profile = true } = {}) {
+export async function makePlayer(name, { profile = true, gender = 'male' } = {}) {
   const id = randomUUID();
   const tok = token('player', id);
   const u = await api('POST', '/api/users/me', tok, {
@@ -66,7 +66,7 @@ export async function makePlayer(name, { profile = true } = {}) {
   if (u.status !== 201) throw new Error(`user ${name}: ${show(u)}`);
   if (profile) {
     const p = await api('POST', '/api/users/players/me', tok, {
-      position: 'midfielder', preferredFoot: 'right', height: 180, weight: 75, jerseyNumber: 8,
+      position: 'midfielder', preferredFoot: 'right', height: 180, weight: 75, jerseyNumber: 8, gender,
     });
     if (p.status !== 201) throw new Error(`profile ${name}: ${show(p)}`);
   }
@@ -78,7 +78,7 @@ export const makePlayers = (prefix, n) =>
 /** creates and opens a tournament */
 export async function openTournament(admin, data = {}) {
   const r = await api('POST', `${C}/tournaments`, admin.tok, {
-    name: `Cup ${tag}`, format: 'single_elimination', startDate: inDays(10), registrationDeadline: inDays(5),
+    name: `Cup ${tag}`, format: 'single_elimination', gender: 'mixed', startDate: inDays(10), registrationDeadline: inDays(5),
     minTeams: 2, maxTeams: 16, minPlayersPerTeam: 1, maxPlayersPerTeam: 5, ...data,
   });
   if (r.status !== 201) throw new Error(`tournament: ${show(r)}`);

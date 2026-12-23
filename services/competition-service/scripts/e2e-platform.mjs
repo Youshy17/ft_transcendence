@@ -11,7 +11,7 @@ let r;
 console.log('\n# guests');
 const tour = await openTournament(admin, { name: `B platform ${tag}`, maxPlayersPerTeam: 3 });
 const draft = (await api('POST', `${C}/tournaments`, admin.tok, {
-  name: `A draft ${tag}`, format: 'round_robin', startDate: tour.startDate, registrationDeadline: tour.registrationDeadline,
+  name: `A draft ${tag}`, format: 'round_robin', gender: 'mixed', startDate: tour.startDate, registrationDeadline: tour.registrationDeadline,
 })).body;
 const team = (await api('POST', `${C}/tournaments/${tour.id}/teams`, lead.tok, { name: 'Guests Welcome' })).body;
 r = await api('GET', `${C}/tournaments?search=${tag}`);
@@ -47,7 +47,7 @@ r = await api('GET', `${C}/tournaments?limit=999`);
 check('bad query -> 400 with details.fields.limit', is(r, 400, 'invalid_input') && r.body.details.fields.limit.length > 0, show(r));
 r = await api('GET', `${C}/tournaments?page=99999999999999999999`);
 check('a huge page number -> 400, not 500', is(r, 400, 'invalid_input') && r.body.details.fields.page, show(r));
-r = await api('POST', `${C}/tournaments`, admin.tok, { name: 'a\u0000b', format: 'round_robin', startDate: tour.startDate, registrationDeadline: tour.registrationDeadline });
+r = await api('POST', `${C}/tournaments`, admin.tok, { name: 'a\u0000b', format: 'round_robin', gender: 'mixed', startDate: tour.startDate, registrationDeadline: tour.registrationDeadline });
 check('a NUL character -> 400, not 500', is(r, 400, 'invalid_input'), show(r));
 r = await api('POST', `${C}/tournaments`, admin.tok, '{"name":');
 check('broken JSON -> 400 invalid_input', is(r, 400, 'invalid_input') && shape(r), show(r));

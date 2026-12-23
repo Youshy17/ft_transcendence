@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
-import { Seeding, TournamentFormat } from '../entities/tournament.entity.js';
+import { Seeding, TournamentFormat, TournamentGender } from '../entities/tournament.entity.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value;
@@ -22,6 +22,10 @@ export class CreateTournamentDto {
 
   @IsEnum(TournamentFormat)
   format: TournamentFormat;
+
+  /** who may play: men, women or mixed */
+  @IsEnum(TournamentGender)
+  gender: TournamentGender;
 
   @IsDateString()
   startDate: string;

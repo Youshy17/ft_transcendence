@@ -77,6 +77,7 @@ user-service ignores the roles in the token: an admin here needs a profile that 
   Search: <input name="search" size="30" value=""> (username, first or last name)<br>
   Ids: <input name="ids" size="50" value=""> (up to 50, separated by commas)<br>
   Nationality: <input name="nationality" size="20" value=""><br>
+  Gender: <select name="gender"><option value="">(any)</option><option>male</option><option>female</option></select> (users whose player profile has it)<br>
   Sort: <select name="sort"><option value="">(any)</option><option>createdAt</option><option>username</option></select><br>
   Order: <select name="order"><option value="">(any)</option><option>asc</option><option>desc</option></select><br>
   Status: <select name="status"><option value="">(any)</option><option>active</option><option>deleted</option></select> (deleted: admins only)<br>
@@ -98,6 +99,7 @@ user-service ignores the roles in the token: an admin here needs a profile that 
   Height: <input name="height" type="number" value="180"> (cm)<br>
   Weight: <input name="weight" type="number" value="75"> (kg)<br>
   Jersey number: <input name="jerseyNumber" type="number" value="10"> (1 to 99)<br>
+  Gender: <select name="gender"><option>male</option><option>female</option></select> (after this, only an admin changes it)<br>
   <button>Create</button>
 </form>
 <form class="api" data-method="GET" data-path="/api/users/players/me">
@@ -111,6 +113,7 @@ user-service ignores the roles in the token: an admin here needs a profile that 
   Height: <input name="height" type="number" value=""> (cm)<br>
   Weight: <input name="weight" type="number" value=""> (kg)<br>
   Jersey number: <input name="jerseyNumber" type="number" value=""> (1 to 99)<br>
+  Gender: <select name="gender"><option value="">(any)</option><option>male</option><option>female</option></select> (only if not set yet: then 403 gender_locked)<br>
   <button>Save</button>
 </form>
 <form class="api" data-method="DELETE" data-path="/api/users/players/me">
@@ -249,6 +252,7 @@ user-service ignores the roles in the token: an admin here needs a profile that 
   Height: <input name="height" type="number" value=""> (cm)<br>
   Weight: <input name="weight" type="number" value=""> (kg)<br>
   Jersey number: <input name="jerseyNumber" type="number" value=""> (1 to 99)<br>
+  Gender: <select name="gender"><option value="">(any)</option><option>male</option><option>female</option></select> (an admin may change it)<br>
   <button>Save</button>
 </form>
 <form class="api" data-method="DELETE" data-path="/api/users/players/{userId}">

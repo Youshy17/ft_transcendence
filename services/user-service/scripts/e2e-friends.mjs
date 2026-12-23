@@ -1,4 +1,4 @@
-// Friend requests, friends, blocks, the routes chat-service uses, and changes that arrive at the same moment.
+// Friend requests, friends, blocks, the internal friend and block routes, and changes that arrive at the same moment.
 // Run: node services/user-service/scripts/e2e-friends.mjs
 import { randomUUID } from 'node:crypto';
 import { api, check, finish, internal, is, makeAdmin, makePlayers, show, sql, token, U } from './e2e-lib.mjs';
@@ -52,10 +52,11 @@ for (const [name, x] of [['send a request', await send(bob, ana)], ['block back'
 check('blocked person cannot unblock -> 404 block_not_found', is(await api('DELETE', `${F}/blocks/${ana.id}`, bob.tok), 404, 'block_not_found'));
 check('unblock', (await api('DELETE', `${F}/blocks/${bob.id}`, ana.tok)).status === 204);
 
-console.log('\n# relationship, and what chat-service asks');
+console.log('\n# relationship, and the internal friend and block routes');
 const [dan, eli, fay] = await makePlayers('rel', 3);
 const rel = async (who, other) => (await api('GET', `${F}/relationship/${other.id}`, who.tok)).body;
-const ask = (path) => internal('chat-service', `http://user-service:3002/internal/${path}`);
+// they were for chat-service, which the team removed: another container on the Docker network asks instead
+const ask = (path) => internal('competition-service', `http://user-service:3002/internal/${path}`);
 const blocks = (x, y) => JSON.stringify(ask(`blocks/${x.id}/${y.id}`).body);
 /** what dan and eli each see */
 const both = async (name, forDan, forEli) => {

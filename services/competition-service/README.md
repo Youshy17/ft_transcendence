@@ -43,12 +43,21 @@ The admin or the organizer can cancel at any point before the end. Results are f
 
 **Match length:** `halfDurationMinutes`, the minutes in each half, from 1 to 45 (45 when left out). It can change until the start, like the name, the dates and the seeding; after that it is locked (409 `tournament_locked`). match-service gets it with every fixture.
 
+**Who may play:** `gender` is `men`, `women` or `mixed`, and a new tournament must have it (400 `invalid_input` otherwise). It can change while the tournament is a draft. Once registration opens it is locked (409 `field_locked`), since teams exist from then on. Tournaments made before it are `mixed`. `GET /tournaments?gender=women` lists them by it.
+
+It is checked each time a player asks to come in: the leader who creates a team, the players invited with it or later, and a player who asks to join. A men's tournament takes male players only, a women's one female players only, a mixed one everybody. The gender comes from the player profile in user-service, and `teams/gender-rule.ts` decides. A refusal is 422:
+
+- `gender_not_allowed`, for example "This is a women's tournament: only female players can join."
+- `gender_required`: the player profile has no gender yet (one made before it existed), in a men's or women's tournament. The message says where to set it.
+
+Accepting an invite or a join request does not check again: the player was checked when it was sent, and only an admin can change a player's gender.
+
 ## Code
 
 | Folder | What it holds |
 |---|---|
 | `tournaments/` | Settings and status. `tournament-rules.ts` lists every allowed status change |
-| `teams/` | Teams, members, invites and join requests |
+| `teams/` | Teams, members, invites and join requests. `gender-rule.ts`: who may join, by gender |
 | `moderators/` | Who may schedule and run the matches of a tournament |
 | `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
@@ -124,7 +133,7 @@ To change an entity:
 
 `npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
 
-A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded; `DropApiKeys` then removes the table of the old public API.
+A database from before migrations (December 2026) has no `migrations` table. At its first start, the migrations run, the first one only recorded since its tables are there, and `DropApiKeys` removes the table of the old public API. Then `synchronize` runs one last time, for what older code left different. It runs last, so it never adds what a migration adds.
 
 ## Tests
 
@@ -134,10 +143,10 @@ Unit tests (generators, standings, result rules):
 docker compose exec -T competition-service npx vitest run
 ```
 
-End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`.
+End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `gender`.
 
 ```bash
 node services/competition-service/scripts/e2e-teams.mjs
 ```
 
-Two of them touch other containers for a moment: `teams` pauses user-service, and `events` publishes fake `match.*` events.
+Three of them touch other containers: `teams` pauses user-service for a moment, `events` publishes fake `match.*` events, and `gender` clears the gender of one test player in the database, to play a profile from before it existed.

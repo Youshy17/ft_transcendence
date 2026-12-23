@@ -27,7 +27,7 @@ const notified = (e) => [...e.notify].sort().join();
 let r;
 
 console.log('\n# tournaments');
-const base = { name: `Events ${tag}`, format: 'single_elimination', startDate: inDays(9), registrationDeadline: inDays(5), maxPlayersPerTeam: 3, halfDurationMinutes: 25 };
+const base = { name: `Events ${tag}`, format: 'single_elimination', gender: 'mixed', startDate: inDays(9), registrationDeadline: inDays(5), maxPlayersPerTeam: 3, halfDurationMinutes: 25 };
 const draft = (await post('/tournaments', admin, base)).body;
 await expectEvents('tournament_created, with the full envelope', ['tournament_created'], (e) =>
   e.tournamentId === draft.id && e.name === base.name && e.v === 1 && e.eventId && e.occurredAt && e.actorId === admin.id && notified(e) === ids(admin));

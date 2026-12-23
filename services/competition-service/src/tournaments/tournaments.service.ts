@@ -61,24 +61,9 @@ export class TournamentsService {
     return this.findOneUnchecked(t.id);
   }
 
-  /** PUT of the public API: every field is replaced, what is left out goes back to its default */
-  async replace(id: string, dto: CreateTournamentDto, adminId: string) {
-    await this.locked(id, async (m, t, emit) => {
-      if (t.status !== S.DRAFT) {
-        throw conflict('tournament_not_draft', 'Only a draft can be replaced.', { status: t.status });
-      }
-      const fields = this.fromDto(dto);
-      Object.assign(t, fields);
-      this.validate(t);
-      await m.save(t);
-      emit('competition.tournament_updated', this.adminEvent(t, adminId, { name: t.name, fields: Object.keys(fields) }));
-    });
-    return this.findOneUnchecked(id);
-  }
-
   /** players never see drafts; an organizer sees their own */
   async findAll(query: TournamentQueryDto, caller?: JwtUser) {
-    const { page, limit, search, status, format, sort, order } = query;
+    const { page, limit, search, status, format, gender, sort, order } = query;
     const qb = this.tournaments.createQueryBuilder('t');
     if (status) qb.andWhere('t.status = :status', { status });
     if (caller?.roles.includes(UserRole.ORGANIZER) && !isAdmin(caller)) {
@@ -87,6 +72,7 @@ export class TournamentsService {
       qb.andWhere('t.status <> :draft', { draft: S.DRAFT });
     }
     if (format) qb.andWhere('t.format = :format', { format });
+    if (gender) qb.andWhere('t.gender = :gender', { gender });
     if (search?.trim()) qb.andWhere('t.name ILIKE :search', { search: `%${escapeLike(search.trim())}%` });
     qb.orderBy(`t.${sort}`, toSqlOrder(order)).addOrderBy('t.id', 'ASC').skip((page - 1) * limit).take(limit);
 
@@ -276,6 +262,7 @@ export class TournamentsService {
       name: dto.name,
       description: dto.description ?? null,
       format: dto.format,
+      gender: dto.gender,
       startDate: toDate('startDate', dto.startDate),
       endDate: toDate('endDate', dto.endDate),
       registrationDeadline: toDate('registrationDeadline', dto.registrationDeadline),
@@ -347,6 +334,7 @@ export class TournamentsService {
       name: t.name,
       description: t.description,
       format: t.format,
+      gender: t.gender,
       status: t.status,
       startDate: t.startDate,
       endDate: t.endDate,

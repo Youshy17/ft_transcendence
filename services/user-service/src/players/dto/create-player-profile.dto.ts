@@ -1,6 +1,7 @@
 import { IsEnum, IsInt, Max, Min } from 'class-validator';
 import { PlayerPosition } from '../../common/enums/player-position.enum.js';
 import { PreferredFoot } from '../../common/enums/preferred-foot.enum.js';
+import { Gender } from '../../common/enums/gender.enum.js';
 
 export class CreatePlayerProfileDto {
   @IsEnum(PlayerPosition)
@@ -23,4 +24,8 @@ export class CreatePlayerProfileDto {
   @Min(1)
   @Max(99)
   jerseyNumber: number;
+
+  // competition-service checks it when the player joins a team: men's tournaments take male players, women's female ones
+  @IsEnum(Gender)
+  gender: Gender;
 }

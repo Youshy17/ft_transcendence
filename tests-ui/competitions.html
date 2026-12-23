@@ -32,6 +32,7 @@ Reading tournaments, teams and matches works without a token.</p>
   <h4>List — GET /tournaments</h4>
   Status: <select name="status"><option value="">(any)</option><option>draft</option><option>registration_open</option><option>registration_closed</option><option>in_progress</option><option>completed</option><option>cancelled</option></select><br>
   Format: <select name="format"><option value="">(any)</option><option>single_elimination</option><option>round_robin</option></select><br>
+  Gender: <select name="gender"><option value="">(any)</option><option>men</option><option>women</option><option>mixed</option></select><br>
   Search: <input name="search" size="30" value=""><br>
   Sort: <select name="sort"><option value="">(any)</option><option>startDate</option><option>createdAt</option><option>name</option></select><br>
   Order: <select name="order"><option value="">(any)</option><option>asc</option><option>desc</option></select><br>
@@ -46,6 +47,7 @@ Reading tournaments, teams and matches works without a token.</p>
   <h4>Admin: create (draft) — POST /tournaments</h4>
   Name: <input name="name" size="30" value="Summer Cup"><br>
   Format: <select name="format"><option>single_elimination</option><option>round_robin</option></select><br>
+  Gender: <select name="gender"><option>men</option><option>women</option><option selected>mixed</option></select> (who may play)<br>
   Registration deadline: <input name="registrationDeadline" size="26" data-days="5"><br>
   Start date: <input name="startDate" size="26" data-days="9"><br>
   End date: <input name="endDate" size="26" data-days="20"> (optional)<br>
@@ -64,6 +66,7 @@ Reading tournaments, teams and matches works without a token.</p>
   Name: <input name="name" size="30" value=""><br>
   Description: <input name="description" size="50" value=""><br>
   Max teams: <input name="maxTeams" type="number" value=""><br>
+  Gender: <select name="gender"><option value="">(any)</option><option>men</option><option>women</option><option>mixed</option></select> (draft only)<br>
   Minutes per half: <input name="halfDurationMinutes" type="number" value=""> (1 to 45; until the start)<br>
   Seeding: <select name="seeding"><option value="">(any)</option><option>random</option><option>manual</option></select><br>
   <button>Save</button>

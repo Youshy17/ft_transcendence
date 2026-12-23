@@ -111,7 +111,7 @@ To change an entity:
 
 `npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
 
-A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded.
+A database from before migrations (December 2026) has no `migrations` table. At its first start, the migrations run, the first one only recorded since its tables are there. Then `synchronize` runs one last time, for what older code left different. It runs last, so it never adds what a migration adds.
 
 ## Tests
 

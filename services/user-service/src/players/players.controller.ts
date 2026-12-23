@@ -91,7 +91,7 @@ export class PlayersController {
         @Param('userId', ParseUUIDPipe) userId: string,
         @Body() dto: UpdatePlayerProfileDto,
     ) {
-        return toResponse(await this.playersService.updateProfile(userId, adminId, dto));
+        return toResponse(await this.playersService.updateProfile(userId, adminId, dto, true));
     }
 
     @Delete(':userId')

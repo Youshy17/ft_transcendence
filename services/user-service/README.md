@@ -2,7 +2,7 @@
 
 Profiles, global roles, player profiles, avatars, friends and blocks. NestJS 12 + TypeORM, port 3002, prefix `/api/users`.
 
-It does not own logins and tokens (auth-service), team membership (competition-service), statistics (stats-service) or chat (chat-service).
+It does not own logins and tokens (auth-service), team membership (competition-service) or statistics (stats-service).
 
 ## Try it
 
@@ -42,6 +42,16 @@ Rules of `POST /me` and `PATCH /me` (400 `invalid_input` otherwise):
 - `dateOfBirth`: `YYYY-MM-DD`, a real day, for an age from 12 to 120 on the day of the request (in UTC). Born on 29 February, the birthday is on 1 March in other years.
 
 Profiles saved before these rules keep their values until they are changed.
+
+## Gender
+
+A player profile has a `gender`: `male` or `female`. competition-service checks it when the player joins a team: a men's tournament takes male players, a women's one female players, a mixed one everybody.
+
+- `POST /players/me` needs it (400 `invalid_input` otherwise).
+- Everybody sees it, guests too, like the position and the height.
+- The player chooses it once. After that `PATCH /players/me` takes only the same value (403 `gender_locked` otherwise), and an admin changes it with `PATCH /players/:userId`. Deleting the player profile and making a new one lets the player choose again.
+- Player profiles made before it (December 2026) have `null` until their player sets it. Until then they can only join mixed tournaments.
+- `GET /?gender=female` lists only the users whose player profile has that gender: the invite search of a men's or women's team. A user without a player profile has none.
 
 ## Roles
 
@@ -117,9 +127,11 @@ Every error is `{ statusCode, error, message, details? }`. Programs should read 
 
 | Route | Answer |
 |---|---|
-| `GET /internal/players/:userId` | userId, username, position, jerseyNumber; 404 `player_not_found` |
+| `GET /internal/players/:userId` | userId, username, position, jerseyNumber, gender (`null` on an old profile); 404 `player_not_found` |
 | `GET /internal/users/:id/friend-ids` | `{ userId, friendIds }`; empty for an unknown user |
 | `GET /internal/blocks/:userA/:userB` | `{ blocked, blockedById }`; 404 `user_not_found` |
+
+competition-service calls the first one. The other two were for chat-service, which the team removed: nothing calls them today.
 
 **Events published** on `ft.events`, each with `eventId`, `v`, `occurredAt`, `actorId` and `notify` (who to tell):
 
@@ -169,7 +181,7 @@ To change an entity:
 
 `npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
 
-A database from before migrations (December 2026) has no `migrations` table. At its first start, `synchronize` runs one last time, and the first migration is only recorded; `DropPlayerStats` then removes the old unused `player_stats` table. `src/database/rename-roles.ts` runs before all of that, for a database older than `roles`.
+A database from before migrations (December 2026) has no `migrations` table. At its first start, the migrations run, the first one only recorded since its tables are there, and `DropPlayerStats` removes the old unused `player_stats` table. Then `synchronize` runs one last time, for what older code left different. It runs last, so it never adds what a migration adds. `src/database/rename-roles.ts` runs before all of that, for a database older than `roles`.
 
 ## Tests
 

@@ -15,13 +15,15 @@ export class InternalController {
         private readonly friendshipsService: FriendshipsService,
     ) {}
 
-    // competition-service: does this player have a profile (create a team, invite, join)?
+    // competition-service: does this player have a profile, and which gender (create a team, invite, join)?
     @Get('players/:userId')
     async getPlayer(@Param('userId', ParseUUIDPipe) userId: string) {
         const player = await this.playersService.findInternal(userId);
         if (!player) throw notFound('player_not_found', 'This user has no active player profile.', { userId });
         return player;
     }
+
+    // The next two were for chat-service, which the team removed (19 December): nothing calls them today.
 
     // chat-service: who to tell when this user goes online or offline
     @Get('users/:id/friend-ids')

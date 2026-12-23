@@ -1,7 +1,7 @@
 import { IsEnum, IsOptional } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto.js';
 import { SortOrder } from '../../common/dto/sort.dto.js';
-import { TournamentFormat, TournamentStatus } from '../entities/tournament.entity.js';
+import { TournamentFormat, TournamentGender, TournamentStatus } from '../entities/tournament.entity.js';
 
 export enum TournamentSort {
   START_DATE = 'startDate',
@@ -17,6 +17,10 @@ export class TournamentQueryDto extends PaginationDto {
   @IsOptional()
   @IsEnum(TournamentFormat)
   format?: TournamentFormat;
+
+  @IsOptional()
+  @IsEnum(TournamentGender)
+  gender?: TournamentGender;
 
   @IsOptional()
   @IsEnum(TournamentSort)

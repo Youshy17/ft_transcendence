@@ -177,7 +177,7 @@ r = await result(r.body.find((f) => f.status === 'cancelled'), { homeScore: 1, a
 check('result after cancel -> 409', is(r, 409, 'tournament_not_in_progress'));
 
 console.log('\n# half length (halfDurationMinutes)');
-const halves = { name: `Halves ${tag}`, format: 'single_elimination', startDate: inDays(10), registrationDeadline: inDays(5) };
+const halves = { name: `Halves ${tag}`, format: 'single_elimination', gender: 'mixed', startDate: inDays(10), registrationDeadline: inDays(5) };
 r = await post('/tournaments', admin, halves);
 check('left out -> 45', r.status === 201 && r.body.halfDurationMinutes === 45, show(r));
 const hid = r.body.id;
