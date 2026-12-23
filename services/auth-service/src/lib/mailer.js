@@ -3,7 +3,7 @@
 const { dependency } = require('./errors');
 let transporter;
 
-async function sendVerificationCode(email, code) {
+async function sendVerificationCode(email, code, purpose = 'login') {
   try {
     if (!process.env.SMTP_HOST || !process.env.MAIL_FROM) throw new Error('SMTP configuration missing');
     if (!transporter) {
@@ -22,8 +22,10 @@ async function sendVerificationCode(email, code) {
     await transporter.sendMail({
       from: process.env.MAIL_FROM,
       to: email,
-      subject: 'Your verification code',
-      text: `Your verification code is ${code}. It expires in 10 minutes.`,
+      subject: purpose === 'verify_email' ? 'Confirm your email' : 'Your verification code',
+      text: purpose === 'verify_email'
+        ? `Welcome! Your email confirmation code is ${code}. It expires in 10 minutes.`
+        : `Your verification code is ${code}. It expires in 10 minutes.`,
     });
   } catch (_error) {
     throw dependency('mail');

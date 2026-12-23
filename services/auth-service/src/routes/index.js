@@ -25,6 +25,7 @@ function publicUser(user, admin = false) {
     email: user.email,
     roles: user.role,
     twoFactorEnabled: user.twoFactorEnabled,
+    emailVerified: Boolean(user.emailVerifiedAt),
     hasPassword: Boolean(user.passwordHash),
     googleLinked: Boolean(user.googleId),
     createdAt: user.createdAt,
@@ -100,8 +101,15 @@ router.post('/register', validateRegister, async (req, res, next) => {
       throw error;
     }
 
-    await publishAuthEvent(req, 'auth.user_registered', user, user.id, { email: user.email, provider: 'password' });
-    return res.status(201).json({ user: publicUser(user) });
+    // The account exists but cannot log in until the emailed code is confirmed.
+    // If the mail fails, the user can retry with POST /register/resend-code (login sends a new one).
+    let verification = null;
+    try {
+      verification = await twoFactor.createChallenge(user, 'verify_email', sessionMeta(req));
+    } catch (error) {
+      req.log?.warn({ err: error }, 'verification mail not sent');
+    }
+    return res.status(201).json({ user: publicUser(user), verificationRequired: true, ...(verification || {}) });
   } catch (error) {
     return next(error);
   }
@@ -123,6 +131,11 @@ router.post('/login', loginRateLimit, validateLogin, async (req, res, next) => {
     const result = await authStore.withAccount(user.id, async (current, transaction) => {
       if (current.passwordHash !== user.passwordHash) 
         throw new AppError(401, 'invalid_credentials', 'Invalid email or password.');
+      if (!current.emailVerifiedAt) {
+        // Send a fresh code so the frontend can show the verify screen directly.
+        const challenge = await twoFactor.createChallenge(current, 'verify_email', sessionMeta(req));
+        throw new AppError(403, 'email_not_verified', 'Confirm your email first.', challenge);
+      }
       if (current.twoFactorEnabled) {
         const challenge = await twoFactor.createChallenge(current, 'login', sessionMeta(req));
         return { challenge };
@@ -217,9 +230,11 @@ router.post('/refresh', async (req, res, next) => {
     });
     return sendSession(req, res, result.user, result.token);
   } catch (error) {
+    // "No session" is a normal state (logged out, cookie expired), not an error:
+    // answer 200 with nulls so Chrome does not print a red 401 on every page load.
     if (['invalid_refresh_token', 'account_disabled', 'user_not_found'].includes(error.code)) {
       clearRefreshCookie(req, res);
-     return res.json({ accessToken: null, tokenType: null, expiresIn: null, user: null });
+      return res.json({ accessToken: null, tokenType: null, expiresIn: null, user: null });
     }
     return next(error);
   }
@@ -294,6 +309,36 @@ router.get('/users/:userId', requireAuth, requireRole('admin'), validateUserId, 
     const user = await authStore.findById(req.params.userId);
     if (!user) throw new AppError(404, 'user_not_found', 'Account not found.');
     return res.json({ user: publicUser(user, true) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Confirm the registration code: marks the email verified and logs the user in.
+router.post('/register/verify', validateChallenge, async (req, res, next) => {
+  try {
+    const { challengeId, code } = req.validated;
+    const challenge = await twoFactor.verifyChallenge(challengeId, code, 'verify_email');
+    const result = await authStore.withAccount(challenge.userId, async (user, transaction) => {
+      if (twoFactor.credentialStamp(user) !== challenge.credentialStamp) throw twoFactor.expired();
+      const first = !user.emailVerifiedAt;
+      await user.update({ emailVerifiedAt: user.emailVerifiedAt || new Date(), lastLoginAt: new Date() }, { transaction });
+      const token = await refreshTokens.issue(user.id, challenge.meta);
+      return { user, token, first };
+    });
+    if (result.first) {
+      await publishAuthEvent(req, 'auth.user_registered', result.user, result.user.id, { email: result.user.email, provider: 'password' });
+    }
+    return sendSession(req, res, result.user, result.token);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/register/resend-code', validateResend, async (req, res, next) => {
+  try {
+    await twoFactor.resend(req.validated.challengeId);
+    return res.status(204).end();
   } catch (error) {
     return next(error);
   }

@@ -50,6 +50,7 @@ const User = sequelize.define('User', {
   },
   rolesEventAt: { type: DataTypes.DATE, allowNull: true, field: 'roles_event_at' },
   lifecycleEventAt: { type: DataTypes.DATE, allowNull: true, field: 'lifecycle_event_at' },
+  emailVerifiedAt: { type: DataTypes.DATE, allowNull: true, field: 'email_verified_at' },
   disabledAt: { type: DataTypes.DATE, allowNull: true, field: 'disabled_at' },
   lastLoginAt: { type: DataTypes.DATE, allowNull: true, field: 'last_login_at' },
   updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: 'updated_at' },
@@ -180,11 +181,11 @@ async function findOrCreateGoogle(profile, linkProof, verifyProof) {
         if (user.googleId || !linkProof || linkProof.userId !== user.id || !await verifyProof(linkProof)) {
           throw new AppError(409, 'oauth_link_required', 'Sign in to the existing account and link Google explicitly.');
         }
-        await user.update({ googleId: profile.googleId }, { transaction });
+        await user.update({ googleId: profile.googleId, emailVerifiedAt: user.emailVerifiedAt || new Date() }, { transaction });
         return { user, created: false };
       }
       if (linkProof) throw new AppError(400, 'oauth_failed', 'Google email must match your account.');
-      user = await User.create({ email, googleId: profile.googleId, passwordHash: null, role: DEFAULT_ROLE }, { transaction });
+      user = await User.create({ email, googleId: profile.googleId, passwordHash: null, role: DEFAULT_ROLE, emailVerifiedAt: new Date() }, { transaction });
       return { user, created: true };
     });
   } catch (error) {

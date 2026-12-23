@@ -22,17 +22,17 @@ if redis.call('HGET',KEYS[1],'codeHash')~=ARGV[3] then
 end
 local meta=redis.call('HGET',KEYS[1],'sessionMeta');local stamp=redis.call('HGET',KEYS[1],'credentialStamp');redis.call('DEL',KEYS[1],KEYS[2]);return {'ok',uid,meta,stamp}`;
 const RESEND=`
-if redis.call('HGET',KEYS[1],'purpose')~='login' then return {'expired'} end
+local p=redis.call('HGET',KEYS[1],'purpose');if p~='login' and p~='verify_email' then return {'expired'} end
 local ttl=redis.call('TTL',KEYS[1]);if tonumber(redis.call('HGET',KEYS[1],'attempts') or '0')>=5 then return {'limited',ttl} end
 local wait=redis.call('TTL',KEYS[2]);if wait>=0 then return {'limited',wait} end
-redis.call('HSET',KEYS[1],'codeHash',ARGV[1]);redis.call('SET',KEYS[2],'1','EX',60);return {'ok',redis.call('HGET',KEYS[1],'email')}`;
+redis.call('HSET',KEYS[1],'codeHash',ARGV[1]);redis.call('SET',KEYS[2],'1','EX',60);return {'ok',redis.call('HGET',KEYS[1],'email'),p}`;
 async function createChallenge(user, purpose, meta = {}) {
   const id = crypto.randomUUID();
   const code = generateCode();
   await call((client) => client.eval(CREATE, 2, key(id), cooldown(id), user.id, purpose,
     codeHash(id, code), JSON.stringify(meta), user.email, credentialStamp(user)));
   try {
-    await mailer.sendVerificationCode(user.email, code);
+    await mailer.sendVerificationCode(user.email, code, purpose);
   } catch (error) {
     await call((client) => client.del(key(id), cooldown(id))).catch(() => {});
     throw error;
@@ -52,10 +52,10 @@ async function verifyChallenge(id, code, purpose, userId = '') {
 
 async function resend(id) {
   const code = generateCode();
-  const [status, value] = await call((client) => client.eval(RESEND, 2, key(id), cooldown(id), codeHash(id, code)));
+  const [status, value, purpose] = await call((client) => client.eval(RESEND, 2, key(id), cooldown(id), codeHash(id, code)));
   if (status === 'expired') throw expired();
   if (status === 'limited') throw throttle(value);
-  await mailer.sendVerificationCode(value, code);
+  await mailer.sendVerificationCode(value, code, purpose);
 }
 
 function assertMode(user, purpose) {
