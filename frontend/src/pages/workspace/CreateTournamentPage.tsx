@@ -10,7 +10,8 @@ import { AccountField, AccountInput } from '../../components/account/AccountFiel
 import { knockoutHint } from '../../components/dashboard/dashboardModel';
 import { Button, ButtonLink, EmptyState, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
-import { tournamentSchema, type TournamentFormValues } from './workspaceSchemas';
+import { GenderField } from './GenderField';
+import { tournamentSchema, type TournamentFormOutput, type TournamentFormValues } from './workspaceSchemas';
 
 export type CreatedTournamentState = { created: { id: string; name: string; opened: boolean; openError?: string } };
 
@@ -35,10 +36,10 @@ function CreateTournamentForm() {
   const createTournament = useCreateTournament();
   const openTournament = useOpenTournament();
   const navigate = useNavigate();
-  const { register, handleSubmit, setError, control, formState: { errors, isSubmitting } } = useForm<TournamentFormValues>({
+  const { register, handleSubmit, setError, control, formState: { errors, isSubmitting } } = useForm<TournamentFormValues, unknown, TournamentFormOutput>({
     resolver: zodResolver(tournamentSchema),
     defaultValues: {
-      name: '', description: '', format: 'single_elimination', registrationDeadline: '', startDate: '', endDate: '',
+      name: '', description: '', format: 'single_elimination', gender: '', registrationDeadline: '', startDate: '', endDate: '',
       minTeams: '', maxTeams: '', minPlayersPerTeam: '', maxPlayersPerTeam: '', legs: '1', halfDurationMinutes: '45',
       pointsWin: '', pointsDraw: '', pointsLoss: '', openNow: true,
     },
@@ -52,6 +53,7 @@ function CreateTournamentForm() {
     const body: CreateTournament = {
       name: values.name,
       format: values.format,
+      gender: values.gender,
       startDate: values.startDate,
       registrationDeadline: new Date(values.registrationDeadline).toISOString(),
       ...(values.description ? { description: values.description } : {}),
@@ -98,8 +100,9 @@ function CreateTournamentForm() {
       <h3 className="workspace-form-section"><ShieldPlus size={16} aria-hidden="true" />The basics</h3>
       <AccountInput {...register('name')} id="tournament-name" label="Tournament name" required error={errors.name?.message} placeholder="Spring Cup" />
       <AccountField id="tournament-description" label="Description" optional error={errors.description?.message}>
-        {(attributes) => <textarea {...register('description')} {...attributes} rows={3} placeholder="Who can play, where and how…" />}
+        {(attributes) => <textarea {...register('description')} {...attributes} rows={3} placeholder="Where and how you play…" />}
       </AccountField>
+      <GenderField register={register('gender')} id="tournament-gender" error={errors.gender?.message} />
 
       <fieldset className="workspace-choice-group">
         <legend className="workspace-form-section"><GitFork size={16} aria-hidden="true" />Format</legend>

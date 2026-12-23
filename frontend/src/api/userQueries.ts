@@ -4,10 +4,7 @@ import { useSession } from '../session/sessionContext';
 import { profileKey } from './accountQueries';
 import type { ProfileResult } from './accountQueries';
 import { dataOf, dataOrNull, queryString, useAccountId } from './queryHelpers';
-import type {
-  BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerProfile, PublicUser, Relationship,
-  UpdatePlayerProfile, UpdateUser, UserProfile,
-} from './userTypes';
+import type { BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerGender, PlayerProfile, PublicUser, Relationship, UpdatePlayerProfile, UpdateUser, UserProfile } from './userTypes';
 
 const playerKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users', 'players', 'me'] as const;
 const usersKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users'] as const;
@@ -145,16 +142,17 @@ export function usePublicUsers(ids: readonly string[]) {
   });
 }
 
-export function useUserSearch(term: string) {
+// gender: only players with that gender, for the invite search of a men's or women's team
+export function useUserSearch(term: string, gender?: PlayerGender) {
   const { request } = useSession();
   const accountId = useAccountId();
   const search = term.trim();
   return useQuery({
-    queryKey: [...usersKey(accountId), 'search', search],
+    queryKey: [...usersKey(accountId), 'search', search, gender ?? 'all'],
     enabled: accountId !== null && search.length >= 2,
     staleTime: 30_000,
     queryFn: async ({ signal }) => dataOf(await request<Paginated<PublicUser>>(
-      `/api/users/${queryString({ search, limit: 8 })}`,
+      `/api/users/${queryString({ search, gender, limit: 8 })}`,
       { signal },
     )),
   });

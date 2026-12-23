@@ -2,6 +2,8 @@
 export type TournamentFormat = 'single_elimination' | 'round_robin';
 export type TournamentStatus = 'draft' | 'registration_open' | 'registration_closed' | 'in_progress' | 'completed' | 'cancelled';
 export type Seeding = 'random' | 'manual';
+// who may play: men's take male players, women's female ones, mixed everybody
+export type TournamentGender = 'men' | 'women' | 'mixed';
 export type TeamStatus = 'forming' | 'pending' | 'approved' | 'rejected';
 export type RequestType = 'invite' | 'join';
 export type RequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled';
@@ -15,6 +17,7 @@ export type Tournament = {
   name: string;
   description: string | null;
   format: TournamentFormat;
+  gender: TournamentGender;
   status: TournamentStatus;
   startDate: string;
   endDate: string | null;
@@ -47,6 +50,7 @@ export type CreateTournament = {
   name: string;
   description?: string;
   format: TournamentFormat;
+  gender: TournamentGender;
   startDate: string;
   endDate?: string;
   registrationDeadline: string;
@@ -61,8 +65,8 @@ export type CreateTournament = {
   pointsLoss?: number;
 };
 
-// PATCH /tournaments/:id once registration has opened: only these can change
-export type UpdateTournament = Partial<Pick<CreateTournament, 'name' | 'startDate' | 'registrationDeadline' | 'halfDurationMinutes'>> & {
+// PATCH /tournaments/:id once registration has opened: only these can change (gender only while it is a draft)
+export type UpdateTournament = Partial<Pick<CreateTournament, 'name' | 'gender' | 'startDate' | 'registrationDeadline' | 'halfDurationMinutes'>> & {
   description?: string | null;
   endDate?: string | null;
 };

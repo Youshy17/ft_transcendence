@@ -20,11 +20,12 @@ import { publicName, usePlayerProfile, usePublicUsers, useUserSearch } from '../
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
-  tournamentStatusLabels, tournamentTone,
+  genderProblem, tournamentGenderLabels, tournamentStatusLabels, tournamentTone, whoCanPlay,
 } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
-import { teamSchema, tournamentEditSchema, type TournamentEditValues } from './workspaceSchemas';
+import { GenderField } from './GenderField';
+import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
 
 type ManageStep = { action: TournamentAction; label: string; variant: 'primary' | 'secondary' | 'danger'; confirm?: string };
 
@@ -53,11 +54,12 @@ const EDITABLE: TournamentStatus[] = ['draft', 'registration_open', 'registratio
 
 function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; onDone: () => void }) {
   const update = useUpdateTournament(tournament.id);
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<TournamentEditValues>({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<TournamentEditValues, unknown, TournamentEditOutput>({
     resolver: zodResolver(tournamentEditSchema),
     defaultValues: {
       name: tournament.name,
       description: tournament.description ?? '',
+      gender: tournament.gender,
       registrationDeadline: toDateTimeInput(tournament.registrationDeadline),
       startDate: tournament.startDate.slice(0, 10),
       endDate: tournament.endDate?.slice(0, 10) ?? '',
@@ -70,6 +72,8 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
       await update.mutateAsync({
         name: values.name,
         description: values.description || null,
+        // locked once registration opens
+        ...(tournament.status === 'draft' ? { gender: values.gender } : {}),
         registrationDeadline: new Date(values.registrationDeadline).toISOString(),
         startDate: values.startDate,
         endDate: values.endDate || null,
@@ -87,6 +91,7 @@ function EditTournamentForm({ tournament, onDone }: { tournament: Tournament; on
       <AccountField id="edit-tournament-description" label="Description" optional error={errors.description?.message}>
         {(attributes) => <textarea {...register('description')} {...attributes} rows={3} />}
       </AccountField>
+      {tournament.status === 'draft' && <GenderField register={register('gender')} id="edit-tournament-gender" error={errors.gender?.message} />}
       <AccountInput {...register('registrationDeadline')} id="edit-tournament-deadline" label="Registration closes" type="datetime-local" required
         error={errors.registrationDeadline?.message} />
       <div className="account-pair">
@@ -256,6 +261,15 @@ function ParticipationPanel({ tournament }: { tournament: Tournament }) {
         <p>Create your <Link to="/account/player">player profile</Link> first. Teams only accept players with a profile.</p>
       </EmptyState>
     );
+  } else if (genderProblem(tournament.gender, player.data.player.gender)) {
+    const only = tournament.gender === 'men' ? 'male' : 'female';
+    content = (
+      <EmptyState icon={UserPlus} compact>
+        {player.data.player.gender === null
+          ? <p>This is a {tournamentGenderLabels[tournament.gender].toLowerCase()} tournament. <Link to="/account/player">Choose your gender</Link> in your player profile to take part.</p>
+          : <p>This is a {tournamentGenderLabels[tournament.gender].toLowerCase()} tournament: only {only} players can take part.</p>}
+      </EmptyState>
+    );
   } else {
     content = (
       <>
@@ -314,7 +328,8 @@ function TeamsPanel({ tournament, canReview }: { tournament: Tournament; canRevi
   const player = usePlayerProfile();
 
   const inTournament = myTeams.data?.some((team) => team.tournamentId === tournament.id) ?? true;
-  const canJoin = tournament.registrationOpen && !inTournament && player.data?.status === 'ready';
+  const canJoin = tournament.registrationOpen && !inTournament && player.data?.status === 'ready'
+    && !genderProblem(tournament.gender, player.data.player.gender);
   const requestedTeams = new Set(myRequests.data?.filter((r) => r.type === 'join' && r.status === 'pending').map((r) => r.teamId));
 
   let content;
@@ -593,6 +608,7 @@ export default function TournamentDetailPage() {
   const winner = t.winnerTeamId ? teams.data?.items.find((team) => team.id === t.winnerTeamId)?.name : undefined;
   const details: [string, string][] = [
     ['Format', formatLabels[t.format]],
+    ['Who can play', whoCanPlay[t.gender]],
     ['Registration deadline', formatDate(t.registrationDeadline)],
     ['Starts', formatDate(t.startDate)],
     ['Ends', formatDate(t.endDate)],
@@ -610,7 +626,7 @@ export default function TournamentDetailPage() {
     <>
       <PageHeader
         back={back}
-        eyebrow={formatLabels[t.format]}
+        eyebrow={`${formatLabels[t.format]} · ${tournamentGenderLabels[t.gender]}`}
         title={t.name}
         subtitle={(
           <>

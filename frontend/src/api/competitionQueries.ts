@@ -1,9 +1,6 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
-import type {
-  Bracket, CreateTeam, CreateTournament, Fixture, FixtureResult, Moderator, MyTeam, Paged, StandingRow, TeamDetail,
-  TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentStatus, UpdateTeam, UpdateTournament,
-} from './competitionTypes';
+import type { Bracket, CreateTeam, CreateTournament, Fixture, FixtureResult, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentGender, TournamentStatus, UpdateTeam, UpdateTournament } from './competitionTypes';
 import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
@@ -19,7 +16,7 @@ function useCompetitionRead() {
   return { request, accountId, base: competitionKey(accountId), enabled: accountId !== null };
 }
 
-export type TournamentFilters = { status?: TournamentStatus; format?: TournamentFormat; search?: string; page: number };
+export type TournamentFilters = { status?: TournamentStatus; format?: TournamentFormat; gender?: TournamentGender; search?: string; page: number };
 
 export function useTournaments(filters: TournamentFilters) {
   const { request, base, enabled } = useCompetitionRead();

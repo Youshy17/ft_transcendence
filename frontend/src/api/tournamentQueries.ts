@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { Bracket, Paged, StandingRow, TeamSummary, Tournament, TournamentFormat } from './competitionTypes';
+import type { Bracket, Paged, StandingRow, TeamSummary, Tournament, TournamentFormat, TournamentGender } from './competitionTypes';
 import { dataOf, queryString } from './queryHelpers';
 import { requestJson } from './request';
 import type { ApiPath } from './request';
@@ -28,13 +28,13 @@ async function readAll<T>(path: string, filters: Record<string, string | undefin
 
 // The newest tournaments that match, at most 200, without the cancelled ones: the service cannot leave those out,
 // so the pages are cut here and not there.
-export function usePublicTournaments({ search, format }: { search?: string; format?: TournamentFormat } = {}) {
+export function usePublicTournaments({ search, format, gender }: { search?: string; format?: TournamentFormat; gender?: TournamentGender } = {}) {
   return useQuery({
-    queryKey: ['public', 'tournaments', { search, format }] as const,
+    queryKey: ['public', 'tournaments', { search, format, gender }] as const,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      const found = await readAll<Tournament>('', { search, format, sort: 'createdAt', order: 'desc' }, signal);
+      const found = await readAll<Tournament>('', { search, format, gender, sort: 'createdAt', order: 'desc' }, signal);
       return found.filter((tournament) => tournament.status !== 'cancelled' && tournament.status !== 'draft');
     },
   });

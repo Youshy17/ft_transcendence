@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChartNoAxesColumn, CircleUserRound, PenLine } from 'lucide-react';
+import { ChartNoAxesColumn, CircleUserRound, PenLine, VenusAndMars } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTournamentNames } from '../../api/competitionQueries';
 import { apiErrorText } from '../../api/errors';
@@ -10,13 +10,17 @@ import { usePlayerStats } from '../../api/statsQueries';
 import { useDeletePlayerProfile, usePlayerProfile, useSavePlayerProfile } from '../../api/userQueries';
 import type { PlayerProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
-import { confirmAction, footLabels, positionLabels } from '../../components/dashboard/dashboardModel';
-import { Button, DetailList, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { confirmAction, footLabels, genderLabels, positionLabels } from '../../components/dashboard/dashboardModel';
+import { Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { playerProfileSchema } from '../accountSchemas';
 
+const GENDER_NOTE = "Men's and women's tournaments check it. You choose it once: after that only an administrator can change it.";
+
 function PlayerForm({ player, onDone }: { player?: PlayerProfile; onDone?: () => void }) {
   const save = useSavePlayerProfile(Boolean(player));
+  // chosen once: a new profile, or one made before gender existed (null), asks for it
+  const askGender = !player || player.gender === null;
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(playerProfileSchema),
     defaultValues: {
@@ -25,12 +29,13 @@ function PlayerForm({ player, onDone }: { player?: PlayerProfile; onDone?: () =>
       height: player ? String(player.height) : '',
       weight: player ? String(player.weight) : '',
       jerseyNumber: player ? String(player.jerseyNumber) : '',
+      gender: player?.gender ?? '',
     },
   });
 
-  const submit = handleSubmit(async (values) => {
+  const submit = handleSubmit(async ({ gender, ...values }) => {
     try {
-      await save.mutateAsync(values);
+      await save.mutateAsync(askGender ? { ...values, gender } : values);
       onDone?.();
     } catch (error) {
       setError('root', { message: apiErrorText(error, 'Your player profile could not be saved.') });
@@ -39,6 +44,18 @@ function PlayerForm({ player, onDone }: { player?: PlayerProfile; onDone?: () =>
 
   return (
     <form className="account-form workspace-form" noValidate onSubmit={submit}>
+      {askGender ? (
+        <AccountField id="player-gender" label="Gender" hint={GENDER_NOTE} error={errors.gender?.message}>
+          {(attributes) => (
+            <select {...register('gender')} {...attributes}>
+              <option value="" disabled>Choose your gender</option>
+              {Object.entries(genderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          )}
+        </AccountField>
+      ) : player?.gender && (
+        <p className={ui.panelText}>Gender: {genderLabels[player.gender]}. Only an administrator can change it.</p>
+      )}
       <div className="account-pair">
         <AccountField id="player-position" label="Position" error={errors.position?.message}>
           {(attributes) => (
@@ -134,10 +151,19 @@ function PlayerView({ player }: { player: PlayerProfile }) {
   return (
     <div className="workspace-content-grid">
       <div className="workspace-left-stack">
+        {player.gender === null && !editing && (
+          <Panel title="Choose your gender" icon={VenusAndMars}>
+            <EmptyState icon={VenusAndMars} compact>
+              <p>Until you choose it, you can only play in mixed tournaments. {GENDER_NOTE}</p>
+            </EmptyState>
+            <Button variant="primary" onClick={() => setEditing(true)}>Choose my gender</Button>
+          </Panel>
+        )}
         <Panel title="Player details" icon={CircleUserRound}
           actions={!editing && <Button variant="ghost" onClick={() => setEditing(true)}><PenLine size={14} aria-hidden="true" />Edit</Button>}>
           {editing ? <PlayerForm player={player} onDone={() => setEditing(false)} /> : (
             <DetailList items={[
+              ['Gender', player.gender ? genderLabels[player.gender] : 'Not set'],
               ['Position', positionLabels[player.position]],
               ['Preferred foot', footLabels[player.preferredFoot]],
               ['Height', `${player.height} cm`],

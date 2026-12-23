@@ -34,11 +34,15 @@ export function apiStatus(error: unknown): number | undefined {
   return error instanceof ApiError ? error.status : undefined;
 }
 
+// A few service messages name the API route that fixes the problem, e.g. "Set your gender in your player profile first
+// (PATCH /api/users/players/me).": leave the route out on the site.
+const withoutRoute = (message: string) => message.replace(/\s*\((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^)]*\)/g, '');
+
 // competition-service and user-service write readable English messages: show them, else a generic text.
 export function apiErrorText(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (error instanceof ApiError && error.kind === 'http' && error.status !== undefined && error.status < 500) {
     const messages = apiErrorMessages(error);
-    if (messages.length) return messages.join(' ');
+    if (messages.length) return withoutRoute(messages.join(' '));
   }
   return describeApiError(error, fallback);
 }

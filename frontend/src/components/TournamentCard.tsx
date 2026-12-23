@@ -24,7 +24,7 @@ export function TournamentCard({ tournament, details, onUnavailable }: Tournamen
         </span>
       </div>
       <div className="tournament-copy">
-        <p>{tournament.format}</p>
+        <p>{tournament.format}{tournament.gender && ` · ${tournament.gender}`}</p>
         <h3 id={`title-${tournament.id}`}>{tournament.name}</h3>
         <p className="tournament-note">{tournament.note}</p>
       </div>

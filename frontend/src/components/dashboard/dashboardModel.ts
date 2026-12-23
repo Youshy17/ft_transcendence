@@ -1,7 +1,7 @@
 import { displayNameFor } from '../../api/accountQueries';
-import type { FixtureStatus, TeamStatus, TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
+import type { FixtureStatus, TeamStatus, TournamentFormat, TournamentGender, TournamentStatus } from '../../api/competitionTypes';
 import { avatarSrc } from '../../api/userQueries';
-import type { PlayerPosition, PreferredFoot, UserProfile } from '../../api/userTypes';
+import type { PlayerGender, PlayerPosition, PreferredFoot, UserProfile } from '../../api/userTypes';
 
 // Frontend presentation data, mapped from confirmed service DTOs.
 export type DashboardViewModel = {
@@ -58,6 +58,18 @@ export const formatLabels: Record<TournamentFormat, string> = {
   single_elimination: 'Knockout',
   round_robin: 'League',
 };
+
+export const tournamentGenderLabels: Record<TournamentGender, string> = { men: "Men's", women: "Women's", mixed: 'Mixed' };
+// who may play, in a sentence
+export const whoCanPlay: Record<TournamentGender, string> = { men: 'Men only', women: 'Women only', mixed: 'Everybody (mixed)' };
+export const genderLabels: Record<PlayerGender, string> = { male: 'Male', female: 'Female' };
+
+// Why this player cannot play in this tournament, or null: the same rule as competition-service (teams/gender-rule.ts).
+export function genderProblem(tournament: TournamentGender, player: PlayerGender | null): 'gender_required' | 'gender_not_allowed' | null {
+  if (tournament === 'mixed') return null;
+  if (player === null) return 'gender_required';
+  return player === (tournament === 'men' ? 'male' : 'female') ? null : 'gender_not_allowed';
+}
 
 // two halves: "2 × 45 min"
 export const matchLength = (halfMinutes: number) => `2 × ${halfMinutes} min`;

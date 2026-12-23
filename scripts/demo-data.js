@@ -88,6 +88,7 @@ async function createAccounts() {
         height: 168 + random(25),
         weight: 62 + random(24),
         jerseyNumber: [1, 4, 5, 8, 9, 11, 14][i],
+        gender: 'male', // the demo teams are men's teams
       });
     }
     console.log(`  ${team.name}: ${team.players.length} players`);
@@ -189,7 +190,7 @@ const roundReady = (tournamentId, round) => waitFor('the next round', async () =
 async function createTournaments() {
   const soon = new Date(Date.now() + HOUR).toISOString();
 
-  const winter = await createTournament({ name: 'Demo Winter Cup', description: 'Demo data: a finished knockout with four teams.', format: 'single_elimination', startDate: soon, registrationDeadline: soon, maxTeams: 4 });
+  const winter = await createTournament({ name: 'Demo Winter Cup', description: 'Demo data: a finished knockout with four teams.', format: 'single_elimination', gender: 'men', startDate: soon, registrationDeadline: soon, maxTeams: 4 });
   await startTournament(winter, [TEAMS[0], TEAMS[2], TEAMS[4], TEAMS[6]]);
   const [semi1, semi2] = await roundOf(winter, 1);
   await play(semi1, [2, 1]);
@@ -197,7 +198,7 @@ async function createTournaments() {
   await play((await roundReady(winter, 2))[0], [2, 2], { penalties: [4, 3] });
   console.log('  Demo Winter Cup: finished');
 
-  const league = await createTournament({ name: 'Demo League', description: 'Demo data: six teams, everyone plays everyone once.', format: 'round_robin', startDate: soon, registrationDeadline: soon, maxTeams: 6 });
+  const league = await createTournament({ name: 'Demo League', description: 'Demo data: six teams, everyone plays everyone once.', format: 'round_robin', gender: 'mixed', startDate: soon, registrationDeadline: soon, maxTeams: 6 });
   await startTournament(league, TEAMS.slice(0, 6));
   const results = [[[2, 1], [0, 0], [3, 1]], [[1, 1], [2, 0], [1, 2]]];
   for (const [i, scores] of results.entries()) {
@@ -211,7 +212,7 @@ async function createTournaments() {
   for (const [n, fixture] of (await roundOf(league, 5)).entries()) await schedule(fixture, day(5, 16 + 2 * n));
   console.log('  Demo League: two rounds played, one match live');
 
-  const cup = await createTournament({ name: 'Demo Cup', description: 'Demo data: a knockout with eight teams.', format: 'single_elimination', startDate: soon, registrationDeadline: soon, maxTeams: 8 });
+  const cup = await createTournament({ name: 'Demo Cup', description: 'Demo data: a knockout with eight teams.', format: 'single_elimination', gender: 'men', startDate: soon, registrationDeadline: soon, maxTeams: 8 });
   await startTournament(cup, TEAMS);
   const quarters = await roundOf(cup, 1);
   await play(quarters[0], [2, 0]);
@@ -224,7 +225,7 @@ async function createTournaments() {
   await schedule(semis[1], day(1, 19));
   console.log('  Demo Cup: first semi-final live');
 
-  const open = await createTournament({ name: 'Demo Open Cup', description: 'Demo data: registration is open. Create a team or ask to join one.', format: 'single_elimination', startDate: day(21, 15).toISOString(), endDate: day(28, 15).toISOString(), registrationDeadline: day(14, 20).toISOString(), maxTeams: 16 });
+  const open = await createTournament({ name: 'Demo Open Cup', description: 'Demo data: registration is open. Create a team or ask to join one.', format: 'single_elimination', gender: 'mixed', startDate: day(21, 15).toISOString(), endDate: day(28, 15).toISOString(), registrationDeadline: day(14, 20).toISOString(), maxTeams: 16 });
   await enterTeam(open, TEAMS[1]);
   await enterTeam(open, TEAMS[3]);
   await enterTeam(open, TEAMS[5], 'pending');

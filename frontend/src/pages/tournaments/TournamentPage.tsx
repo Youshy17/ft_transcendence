@@ -9,7 +9,7 @@ import type { MatchTournament } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
 import type { Match } from '../../api/matchTypes';
 import { tournamentKey, usePublicBracket, usePublicStandings, usePublicTeams, usePublicTournament } from '../../api/tournamentQueries';
-import { formatDate, formatLabels, matchLength, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
+import { formatDate, formatLabels, matchLength, tournamentStatusLabels, whoCanPlay } from '../../components/dashboard/dashboardModel';
 import { formatDay, matchDate, sortMatches, teamColor } from '../../components/matches/matchModel';
 import { Crest, LiveTag, PitchLines } from '../../components/matches/MatchParts';
 import { MatchRow } from '../../components/matches/MatchRow';
@@ -41,6 +41,7 @@ function Band({ tournament, live, champion }: { tournament: Tournament; live: bo
   const t = tournament;
   const facts: [string, string][] = [
     ['Format', formatLabels[t.format]],
+    ['Who can play', whoCanPlay[t.gender]],
     [t.startedAt ? 'Started' : 'Starts', formatDate(t.startDate)],
     ...(t.endDate ? [['Ends', formatDate(t.endDate)] as [string, string]] : []),
     ...(t.registrationOpen ? [['Register before', formatDate(t.registrationDeadline)] as [string, string]] : []),

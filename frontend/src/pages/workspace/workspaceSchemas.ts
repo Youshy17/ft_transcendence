@@ -37,6 +37,8 @@ const tournamentDescription = z.string().trim().max(2000, 'Use 2000 characters o
 const halfDurationMinutes = z.string().trim()
   .refine((value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 45, 'Enter a whole number from 1 to 45.');
 const startDate = z.iso.date({ error: 'Choose a start date.' });
+// men's, women's or mixed: required for a new tournament, editable while it is a draft
+const tournamentGender = z.string().pipe(z.enum(['men', 'women', 'mixed'], { error: 'Choose who can play.' }));
 const endDate = z.string().refine((value) => !value || z.iso.date().safeParse(value).success, 'Enter a valid date.');
 
 // competition-service CreateTournamentDto. Cross-field rules are checked here and again by the service.
@@ -44,6 +46,7 @@ export const tournamentSchema = z.object({
   name: tournamentName,
   description: tournamentDescription,
   format: z.enum(['single_elimination', 'round_robin']),
+  gender: tournamentGender,
   registrationDeadline: z.string().min(1, 'Choose when registration closes.'),
   startDate,
   endDate,
@@ -75,11 +78,13 @@ export const tournamentSchema = z.object({
 });
 
 export type TournamentFormValues = z.input<typeof tournamentSchema>;
+export type TournamentFormOutput = z.output<typeof tournamentSchema>;
 
 // Once registration has opened, the service only lets these fields change, until the tournament starts.
 export const tournamentEditSchema = z.object({
   name: tournamentName,
   description: tournamentDescription,
+  gender: tournamentGender,
   registrationDeadline: z.string().min(1, 'Choose when registration closes.'),
   startDate,
   endDate,
@@ -87,3 +92,4 @@ export const tournamentEditSchema = z.object({
 }).superRefine(checkDates);
 
 export type TournamentEditValues = z.input<typeof tournamentEditSchema>;
+export type TournamentEditOutput = z.output<typeof tournamentEditSchema>;

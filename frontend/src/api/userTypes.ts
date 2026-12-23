@@ -2,6 +2,7 @@ import type { GlobalRole } from '../auth';
 
 export type PlayerPosition = 'goalkeeper' | 'defender' | 'midfielder' | 'forward';
 export type PreferredFoot = 'left' | 'right' | 'both';
+export type PlayerGender = 'male' | 'female';
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
 
 export type Paginated<T> = { items: T[]; total: number; page: number; limit: number };
@@ -39,9 +40,12 @@ export type CreatePlayerProfile = {
   height: number;
   weight: number;
   jerseyNumber: number;
+  // men's tournaments take male players, women's female ones. Chosen once: after that only an admin changes it.
+  gender: PlayerGender;
 };
 export type UpdatePlayerProfile = Partial<CreatePlayerProfile>;
-export type PublicPlayer = Omit<CreatePlayerProfile, 'weight'> & { userId: string };
+// gender is null on a profile made before it existed (December 2026): it can then join mixed tournaments only
+export type PublicPlayer = Omit<CreatePlayerProfile, 'weight' | 'gender'> & { userId: string; gender: PlayerGender | null };
 export type PlayerProfile = PublicPlayer & { id: string; weight: number; createdAt: string; updatedAt: string };
 
 export type FriendRequest = {

@@ -2,9 +2,9 @@ import { useDeferredValue, useState } from 'react';
 import { CalendarDays, Plus, Search, Trophy, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { useTournaments } from '../../api/competitionQueries';
-import type { TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
+import type { TournamentFormat, TournamentGender, TournamentStatus } from '../../api/competitionTypes';
 import { useCanOrganize } from '../../api/queryHelpers';
-import { formatDate, formatLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
+import { formatDate, formatLabels, tournamentGenderLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 
@@ -15,9 +15,12 @@ export default function TournamentsPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<TournamentStatus | ''>('');
   const [format, setFormat] = useState<TournamentFormat | ''>('');
+  const [gender, setGender] = useState<TournamentGender | ''>('');
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search.trim());
-  const tournaments = useTournaments({ search: deferredSearch || undefined, status: status || undefined, format: format || undefined, page });
+  const tournaments = useTournaments({
+    search: deferredSearch || undefined, status: status || undefined, format: format || undefined, gender: gender || undefined, page,
+  });
 
   const totalPages = tournaments.data ? Math.max(1, Math.ceil(tournaments.data.total / tournaments.data.limit)) : 1;
   const resetPage = () => setPage(1);
@@ -53,6 +56,13 @@ export default function TournamentsPage() {
             <option value="round_robin">{formatLabels.round_robin}</option>
           </select>
         </label>
+        <label className="workspace-select">
+          <span>Who can play</span>
+          <select value={gender} onChange={(event) => { setGender(event.target.value as TournamentGender | ''); resetPage(); }}>
+            <option value="">Everybody</option>
+            {(['men', 'women', 'mixed'] as const).map((value) => <option key={value} value={value}>{tournamentGenderLabels[value]}</option>)}
+          </select>
+        </label>
       </form>
 
       {tournaments.isPending ? (
@@ -62,7 +72,7 @@ export default function TournamentsPage() {
       ) : tournaments.data.items.length === 0 ? (
         <section className={`${ui.card} ${ui.panelPadding}`}>
           <EmptyState icon={Trophy}>
-            <p>{search || status || format ? 'No tournaments match these filters.' : 'No tournaments have been published yet.'}</p>
+            <p>{search || status || format || gender ? 'No tournaments match these filters.' : 'No tournaments have been published yet.'}</p>
           </EmptyState>
         </section>
       ) : (
@@ -73,7 +83,7 @@ export default function TournamentsPage() {
                 <Link className={`${ui.card} workspace-tournament-card`} to={`/account/tournaments/${t.id}`}>
                   <div className="workspace-tournament-card-top">
                     <Badge tone={tournamentTone[t.status]}>{tournamentStatusLabels[t.status]}</Badge>
-                    <span className="workspace-muted-label">{formatLabels[t.format]}</span>
+                    <span className="workspace-muted-label">{formatLabels[t.format]} · {tournamentGenderLabels[t.gender]}</span>
                   </div>
                   <h2>{t.name}</h2>
                   {t.description && <p className="workspace-clamp">{t.description}</p>}

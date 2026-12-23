@@ -1,7 +1,7 @@
 import { useDeferredValue, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useOutletContext, useSearchParams } from 'react-router';
-import type { TournamentFormat } from '../../api/competitionTypes';
+import type { TournamentFormat, TournamentGender } from '../../api/competitionTypes';
 import { usePublicTournaments } from '../../api/tournamentQueries';
 import type { SiteOutlet } from '../../components/SiteLayout';
 import { TournamentCard } from '../../components/TournamentCard';
@@ -23,6 +23,12 @@ const formats: readonly { id: string; label: string; format?: TournamentFormat }
   { id: 'knockout', label: 'Knockout', format: 'single_elimination' },
   { id: 'league', label: 'League', format: 'round_robin' },
 ];
+const genders: readonly { id: string; label: string; gender?: TournamentGender }[] = [
+  { id: 'all', label: 'Everybody' },
+  { id: 'men', label: "Men's", gender: 'men' },
+  { id: 'women', label: "Women's", gender: 'women' },
+  { id: 'mixed', label: 'Mixed', gender: 'mixed' },
+];
 
 export default function TournamentsPage() {
   const { destinations, onUnavailable } = useOutletContext<SiteOutlet>();
@@ -31,13 +37,14 @@ export default function TournamentsPage() {
   const deferredSearch = useDeferredValue(search.trim());
   const status = statuses.find(({ id }) => id === params.get('status')) ?? statuses[0];
   const format = formats.find(({ id }) => id === params.get('format')) ?? formats[0];
-  const tournaments = usePublicTournaments({ search: deferredSearch || undefined, format: format.format });
+  const gender = genders.find(({ id }) => id === params.get('gender')) ?? genders[0];
+  const tournaments = usePublicTournaments({ search: deferredSearch || undefined, format: format.format, gender: gender.gender });
 
   const found = toFeaturedTournaments(tournaments.data ?? []).filter((item) => !status.status || item.status === status.status);
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
   const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page'))) || 1));
   const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const filtered = Boolean(deferredSearch || status.status || format.format);
+  const filtered = Boolean(deferredSearch || status.status || format.format || gender.gender);
 
   // The address keeps the choices. A new choice starts again at the first page.
   const choose = (changes: Record<string, string>) => setParams((previous) => {
@@ -80,6 +87,9 @@ export default function TournamentsPage() {
           </div>
           <div className="match-filters" role="group" aria-label="Format">
             {formats.map(({ id, label }) => <button type="button" key={id} aria-pressed={id === format.id} onClick={() => choose({ format: id === 'all' ? '' : id })}>{label}</button>)}
+          </div>
+          <div className="match-filters" role="group" aria-label="Who can play">
+            {genders.map(({ id, label }) => <button type="button" key={id} aria-pressed={id === gender.id} onClick={() => choose({ gender: id === 'all' ? '' : id })}>{label}</button>)}
           </div>
         </div>
         <p className="visually-hidden" aria-live="polite">

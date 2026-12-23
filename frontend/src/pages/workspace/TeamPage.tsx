@@ -4,7 +4,7 @@ import { ChartNoAxesColumn, Crown, Inbox, PenLine, Search, Shield, UserPlus, Use
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
-  useAnswerRequest, useInvitePlayer, useRemoveMember, useTeam, useTeamAction, useTeamRequests, useUpdateTeam,
+  useAnswerRequest, useInvitePlayer, useRemoveMember, useTeam, useTeamAction, useTeamRequests, useTournament, useUpdateTeam,
 } from '../../api/competitionQueries';
 import type { TeamDetail } from '../../api/competitionTypes';
 import { apiErrorText } from '../../api/errors';
@@ -12,7 +12,7 @@ import { useTeamStats } from '../../api/statsQueries';
 import { publicName, usePublicUsers, useUserSearch } from '../../api/userQueries';
 import type { PublicUser } from '../../api/userTypes';
 import { AccountInput } from '../../components/account/AccountField';
-import { confirmAction, teamStatusLabels, teamTone, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
+import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
@@ -54,7 +54,9 @@ function EditTeamForm({ team }: { team: TeamDetail }) {
 
 function InvitePlayers({ team, excluded }: { team: TeamDetail; excluded: Set<string> }) {
   const [term, setTerm] = useState('');
-  const search = useUserSearch(term);
+  // a men's or women's team only finds players it can invite
+  const gender = useTournament(team.tournamentId).data?.gender;
+  const search = useUserSearch(term, gender === 'men' ? 'male' : gender === 'women' ? 'female' : undefined);
   const invite = useInvitePlayer(team.id);
   const results = search.data?.items.filter((user) => !excluded.has(user.id)) ?? [];
 
@@ -66,7 +68,10 @@ function InvitePlayers({ team, excluded }: { team: TeamDetail; excluded: Set<str
         <input type="search" value={term} placeholder="Search players by name or username" onChange={(event) => setTerm(event.target.value)} />
       </label>
       {term.trim().length < 2 ? (
-        <p className={ui.panelText}>Type at least 2 characters. Only players with a player profile can be invited.</p>
+        <p className={ui.panelText}>
+          Type at least 2 characters. Only players with a player profile can be invited
+          {gender && gender !== 'mixed' ? `, and in a ${tournamentGenderLabels[gender].toLowerCase()} tournament only ${gender === 'men' ? 'male' : 'female'} players` : ''}.
+        </p>
       ) : search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
         <p className={ui.panelText}>No players found.</p>
       ) : (

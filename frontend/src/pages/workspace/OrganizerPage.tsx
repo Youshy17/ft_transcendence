@@ -3,9 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { useOrganizedTournaments, useTournamentAction } from '../../api/competitionQueries';
 import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
 import type { Tournament, TournamentStatus } from '../../api/competitionTypes';
-import {
-  confirmAction, formatDate, formatLabels, tournamentStatusLabels, tournamentTone,
-} from '../../components/dashboard/dashboardModel';
+import { confirmAction, formatDate, formatLabels, tournamentGenderLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import type { CreatedTournamentState } from './CreateTournamentPage';
@@ -38,7 +36,7 @@ function TournamentRow({ tournament: t }: { tournament: Tournament }) {
     <li className="workspace-list-row workspace-list-row--wrap">
       <div className="workspace-list-copy">
         <strong><Link className="workspace-row-link" to={`/account/tournaments/${t.id}`}>{t.name}</Link></strong>
-        <span>{formatLabels[t.format]} · Starts {formatDate(t.startDate)} · {t.teams.approved}/{t.maxTeams} teams</span>
+        <span>{formatLabels[t.format]} · {tournamentGenderLabels[t.gender]} · Starts {formatDate(t.startDate)} · {t.teams.approved}/{t.maxTeams} teams</span>
         <span className={attention ? 'workspace-attention' : undefined}>{nextStep(t)}</span>
       </div>
       <div className="workspace-row-actions">

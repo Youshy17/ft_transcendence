@@ -80,6 +80,7 @@ export const playerProfileSchema = z.object({
   height: wholeNumber('a height in cm', 100, 250),
   weight: wholeNumber('a weight in kg', 30, 200),
   jerseyNumber: wholeNumber('a jersey number', 1, 99),
+  gender: z.string().pipe(z.enum(['male', 'female'], { error: 'Choose your gender.' })),
 });
 
 export type PlayerProfileFormValues = z.input<typeof playerProfileSchema>;
