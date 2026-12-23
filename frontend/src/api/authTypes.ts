@@ -22,5 +22,6 @@ export type SessionResponse = { accessToken: string | null; user: AuthUser | nul
 export type TwoFactorChallenge = { challengeId: string; expiresIn: number; emailHint: string };
 export type LoginResponse = SessionResponse | ({ twoFactorRequired: true } & TwoFactorChallenge);
 
-// POST /api/auth/register
-export type RegisterResponse = { user: AuthUser };
+// POST /api/auth/register: the account cannot log in until the emailed code is confirmed (POST /register/verify).
+// The challenge is missing when the email could not be sent: logging in sends a new code.
+export type RegisterResponse = { user: AuthUser; verificationRequired: true } & Partial<TwoFactorChallenge>;

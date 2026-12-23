@@ -1,26 +1,30 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { AccountInput } from '../components/account/AccountField';
 import { AccountForm } from '../components/account/AccountForm';
 import { AuthSplit } from '../components/account/AuthSplit';
 import { GoogleButton } from '../components/account/GoogleButton';
 import { apiErrorCode, apiStatus, describeApiError } from '../api/errors';
 import { useSession } from '../session/sessionContext';
+import { signInReturnPath } from '../components/returnPath';
 import { registrationSchema } from './accountSchemas';
+import type { TwoFactorState } from './TwoFactorPage';
 
 export default function RegisterPage() {
   const session = useSession();
   // keeps "where to go after registering" when switching to the login page
   const location = useLocation();
+  const navigate = useNavigate();
   const { register, handleSubmit, resetField, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registrationSchema),
     defaultValues: { email: '', password: '', confirmPassword: '' },
   });
 
   const submit = handleSubmit(async (values) => {
+    let challenge;
     try {
-      await session.register(values);
+      challenge = await session.register(values);
     } catch (error) {
       resetField('password');
       resetField('confirmPassword');
@@ -32,14 +36,15 @@ export default function RegisterPage() {
       return;
     }
 
-    // The account exists now; sign in so onboarding can continue. Success redirects to the account.
-    try {
-      await session.login(values);
-    } catch {
-      resetField('password');
-      resetField('confirmPassword');
-      setError('root', { message: 'Your account was created, but signing in failed. Please log in to continue.' });
+    // The account exists, but logs in only once its email is confirmed with the emailed code.
+    if (challenge) {
+      const state: TwoFactorState = { from: signInReturnPath(location), emailHint: challenge.emailHint };
+      navigate(`/register/verify?${new URLSearchParams({ challengeId: challenge.challengeId })}`, { state });
+      return;
     }
+    resetField('password');
+    resetField('confirmPassword');
+    setError('root', { message: 'Your account was created, but the confirmation email could not be sent. Log in to get a new code.' });
   });
 
   return (

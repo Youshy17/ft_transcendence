@@ -54,6 +54,7 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
         <Route element={<GuestAccountRoutes auth={auth} accountPath={destinations.account} />}>
           <Route path={destinations.login} element={<LoginPage />} />
           <Route path="/login/2fa" element={<TwoFactorPage />} />
+          <Route path="/register/verify" element={<TwoFactorPage purpose="verify_email" />} />
           <Route path={destinations.signUp} element={<RegisterPage />} />
           {/* Google log-ins come back here with the refresh cookie set: restoring the session signs them in */}
           <Route path="/auth/callback" element={<Navigate to="/login?error=oauth_failed" replace />} />

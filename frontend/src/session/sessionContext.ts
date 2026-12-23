@@ -12,8 +12,11 @@ export type SessionValue = {
   // Resolves null when signed in, or the challenge to complete with verifyTwoFactor when the account uses 2FA.
   login: (credentials: Credentials) => Promise<TwoFactorChallenge | null>;
   verifyTwoFactor: (challengeId: string, code: string) => Promise<void>;
-  // Creates the account only. Call login afterwards to start a session.
-  register: (credentials: Credentials) => Promise<void>;
+  // Creates the account and emails a confirmation code. Resolves the challenge to complete with verifyEmail,
+  // or null when the email could not be sent (logging in then sends a new code).
+  register: (credentials: Credentials) => Promise<TwoFactorChallenge | null>;
+  // Confirms the emailed code of a new account, which also logs it in.
+  verifyEmail: (challengeId: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   // requestJson with the current access token. An expired token is renewed once, then the request is retried.
   request: <T = unknown, TBody = never>(path: ApiPath, options?: AuthorizedOptions<TBody>) => Promise<ApiResponse<T>>;

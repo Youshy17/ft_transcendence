@@ -131,8 +131,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [signIn]);
 
   const register = useCallback(async ({ email, password }: Credentials) => {
-    await requestJson<RegisterResponse, Credentials>('/api/auth/register', { method: 'POST', body: { email, password } });
+    const response = await requestJson<RegisterResponse, Credentials>('/api/auth/register', { method: 'POST', body: { email, password } });
+    const { challengeId, expiresIn, emailHint } = response.kind === 'data' ? response.data : {};
+    return challengeId ? { challengeId, expiresIn: expiresIn ?? 600, emailHint: emailHint ?? '' } : null;
   }, []);
+
+  const verifyEmail = useCallback(async (challengeId: string, code: string) => {
+    await signIn(await requestJson<SessionResponse, { challengeId: string; code: string }>('/api/auth/register/verify', {
+      method: 'POST',
+      body: { challengeId, code },
+    }));
+  }, [signIn]);
 
   const logout = useCallback(async () => {
     leavingRef.current = true;
@@ -230,8 +239,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const value = useMemo<SessionValue>(
-    () => ({ auth, notice, login, verifyTwoFactor, register, logout, request }),
-    [auth, notice, login, verifyTwoFactor, register, logout, request],
+    () => ({ auth, notice, login, verifyTwoFactor, register, verifyEmail, logout, request }),
+    [auth, notice, login, verifyTwoFactor, register, verifyEmail, logout, request],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

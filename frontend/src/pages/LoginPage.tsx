@@ -7,7 +7,7 @@ import { AuthSplit } from '../components/account/AuthSplit';
 import { GoogleButton } from '../components/account/GoogleButton';
 import { signInReturnPath } from '../components/returnPath';
 import { useCountdown } from '../components/useCountdown';
-import { apiErrorCode, apiStatus, describeApiError, retryAfter } from '../api/errors';
+import { apiErrorCode, apiErrorDetail, apiStatus, describeApiError, retryAfter } from '../api/errors';
 import { useSession } from '../session/sessionContext';
 import { loginSchema } from './accountSchemas';
 import type { TwoFactorState } from './TwoFactorPage';
@@ -57,6 +57,14 @@ export default function LoginPage() {
         navigate(`/login/2fa?${new URLSearchParams({ challengeId: challenge.challengeId })}`, { state });
       }
     } catch (error) {
+      // the account exists but its email is not confirmed: auth-service sent a new code
+      const challengeId = apiErrorDetail(error, 'challengeId');
+      if (apiErrorCode(error) === 'email_not_verified' && typeof challengeId === 'string') {
+        const emailHint = apiErrorDetail(error, 'emailHint');
+        const state: TwoFactorState = { from: signInReturnPath(location), emailHint: typeof emailHint === 'string' ? emailHint : undefined, unconfirmed: true };
+        navigate(`/register/verify?${new URLSearchParams({ challengeId })}`, { state });
+        return;
+      }
       resetField('password');
       setError('root', { message: loginError(error) });
       startWait(retryAfter(error) ?? 0);

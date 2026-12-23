@@ -2,9 +2,11 @@
 //   node - accounts      creates the demo accounts
 //   node - tournaments   creates the demo tournaments and plays their matches
 //   node - goal          adds one goal to a live demo match
-// Everything goes through the real services, like a user of the website.
+// Everything goes through the real services, like a user of the website, except creating the logins: /register
+// emails a confirmation code, so the demo accounts are made here, already confirmed, and no email is sent.
 if (process.env.NODE_ENV === 'production') throw new Error('Demo data is for development only.');
 
+const bcrypt = require('bcryptjs');
 const authStore = require('./src/lib/authStore');
 const { generateAccessToken } = require('./src/lib/jwt'); // no /login: it allows 5 attempts a minute
 
@@ -72,7 +74,8 @@ async function waitFor(what, check) {
 
 async function createAccount(fullName, email, nationality, player) {
   const [firstName, lastName] = fullName.split(' ');
-  await api('POST', 'auth', '/register', { body: { email, password: PASSWORD } });
+  const login = await authStore.createUser({ email, passwordHash: await bcrypt.hash(PASSWORD, 10) });
+  await login.update({ emailVerifiedAt: new Date() });
   const dateOfBirth = `${1994 + random(11)}-0${1 + random(9)}-1${random(10)}`;
   await api('POST', 'users', '/me', { as: email, body: { firstName, lastName, username: username(fullName), dateOfBirth, nationality, bio: 'Demo account' } });
   if (player) await api('POST', 'users', '/players/me', { as: email, body: player });

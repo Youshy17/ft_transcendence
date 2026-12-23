@@ -16,18 +16,49 @@ import { twoFactorSchema } from './accountSchemas';
 
 const DISABLED = 'This account is disabled. Contact a PITCH administrator.';
 
-// LoginPage passes the masked email address. Google log-ins arrive without it.
-export type TwoFactorState = SignInState & { emailHint?: string };
+// The masked email address comes from the previous page. Google log-ins arrive without it.
+// unconfirmed: a log-in to an account whose email is not confirmed yet (auth-service sent a new code).
+export type TwoFactorState = SignInState & { emailHint?: string; unconfirmed?: boolean };
 
-// Second step of a password or Google log-in: the code sent by email. The challenge is in the address,
-// because auth-service redirects Google log-ins here.
-export default function TwoFactorPage() {
-  const { verifyTwoFactor } = useSession();
+export type CodePurpose = 'login' | 'verify_email';
+
+// What changes between the two kinds of emailed code.
+const purposes = {
+  login: {
+    resendPath: '/api/auth/login/2fa/resend',
+    photoTitle: <>One more<br /><span>touch.</span></>,
+    photoDescription: 'A second check keeps your account yours, even if someone learns your password.',
+    title: 'Check your email.',
+    action: 'Log in',
+    expired: 'This log-in has expired. Log in again to get a new code.',
+  },
+  verify_email: {
+    resendPath: '/api/auth/register/resend-code',
+    photoTitle: <>Almost<br /><span>there.</span></>,
+    photoDescription: 'One code from your inbox and your account is ready.',
+    title: 'Confirm your email.',
+    action: 'Confirm email',
+    expired: 'This code has expired. Log in to get a new one.',
+  },
+} as const;
+
+// The code sent by email: the second step of a password or Google log-in (/login/2fa), or the confirmation of a
+// new account's email (/register/verify). The challenge is in the address, because auth-service redirects Google log-ins here.
+export default function TwoFactorPage({ purpose = 'login' }: { purpose?: CodePurpose }) {
+  const { verifyTwoFactor, verifyEmail } = useSession();
+  const text = purposes[purpose];
   const location = useLocation();
   const [params] = useSearchParams();
   const challengeId = params.get('challengeId');
-  const emailHint = (location.state as TwoFactorState | null)?.emailHint;
+  const state = location.state as TwoFactorState | null;
+  const emailHint = state?.emailHint;
   const back: SignInState = { from: signInReturnPath(location) };
+  const sentTo = emailHint ?? 'your email address';
+  const introduction = purpose === 'login'
+    ? `We sent a 6-digit code to ${sentTo}. It works for 10 minutes.`
+    : state?.unconfirmed
+      ? `Your email address is not confirmed yet. We sent a new 6-digit code to ${sentTo}. It works for 10 minutes.`
+      : `We sent a 6-digit code to ${sentTo}. Enter it to finish creating your account. It works for 10 minutes.`;
 
   // set when this challenge cannot be used any more
   const [ended, setEnded] = useState<string | null>(null);
@@ -44,13 +75,13 @@ export default function TwoFactorPage() {
   const submit = handleSubmit(async ({ code }) => {
     setResend({});
     try {
-      await verifyTwoFactor(challengeId, code);
+      await (purpose === 'login' ? verifyTwoFactor : verifyEmail)(challengeId, code);
     } catch (error) {
       resetField('code');
       const problem = codeProblem(error);
       if (apiStatus(error) === 403) setEnded(DISABLED);
       else if ('code' in problem) setError('code', { message: problem.code }, { shouldFocus: true });
-      else if ('ended' in problem) setEnded(`${problem.ended} Log in again to get a new one.`);
+      else if ('ended' in problem) setEnded(`${problem.ended} Log in ${purpose === 'login' ? 'again ' : ''}to get a new one.`);
       else setError('root', { message: problem.form });
     }
   });
@@ -59,12 +90,12 @@ export default function TwoFactorPage() {
     clearErrors();
     setResend({ pending: true });
     try {
-      await requestJson('/api/auth/login/2fa/resend', { method: 'POST', body: { challengeId } });
+      await requestJson(text.resendPath, { method: 'POST', body: { challengeId } });
       setResend({ notice: 'We sent you a new code. The previous one no longer works.' });
       startWait(RESEND_SECONDS);
     } catch (error) {
       setResend({});
-      if (apiStatus(error) === 410 || apiStatus(error) === 400) setEnded('This log-in has expired. Log in again to get a new code.');
+      if (apiStatus(error) === 410 || apiStatus(error) === 400) setEnded(text.expired);
       else if (apiStatus(error) === 429) startWait(retryAfter(error) ?? RESEND_SECONDS);
       else {
         setResend({ error: 'The new code could not be sent. Please ask for another one in a minute.' });
@@ -75,10 +106,10 @@ export default function TwoFactorPage() {
 
   return (
     <AuthSplit
-      photoTitle={<>One more<br /><span>touch.</span></>}
-      photoDescription="A second check keeps your account yours, even if someone learns your password."
-      title="Check your email."
-      introduction={`We sent a 6-digit code to ${emailHint ?? 'your email address'}. It works for 10 minutes.`}
+      photoTitle={text.photoTitle}
+      photoDescription={text.photoDescription}
+      title={text.title}
+      introduction={introduction}
     >
       {ended ? (
         <>
@@ -88,7 +119,7 @@ export default function TwoFactorPage() {
       ) : (
         <>
           {resend.notice && <p className="account-form-notice" role="status">{resend.notice}</p>}
-          <AccountForm actionLabel="Log in" pending={isSubmitting} error={errors.root?.message ?? resend.error} onSubmit={submit}>
+          <AccountForm actionLabel={text.action} pending={isSubmitting} error={errors.root?.message ?? resend.error} onSubmit={submit}>
             <AccountInput
               {...register('code')} id="two-factor-code" label="Code" type="text" required autoFocus className="account-code"
               inputMode="numeric" autoComplete="one-time-code" placeholder="123456" error={errors.code?.message}
