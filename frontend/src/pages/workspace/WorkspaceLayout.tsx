@@ -6,7 +6,7 @@ import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
 import { avatarSrc, useIncomingFriendRequests } from '../../api/userQueries';
 import { PageStatus } from '../../components/PageStatus';
 import { WorkspaceShell } from '../../components/dashboard/WorkspaceShell';
-import { LoadingText } from '../../components/dashboard/WorkspaceUi';
+import { PageSkeleton } from '../../components/dashboard/WorkspaceUi';
 import { useSession } from '../../session/sessionContext';
 
 // Shell for every /account page. RequireProfile guarantees a ready profile.
@@ -47,7 +47,7 @@ export default function WorkspaceLayout() {
       reviewsWaiting={reviewsWaiting}
       onLogout={handleLogout}
     >
-      <Suspense fallback={<LoadingText>Loading page…</LoadingText>}>
+      <Suspense fallback={<PageSkeleton label="Loading page…" />}>
         <Outlet />
       </Suspense>
     </WorkspaceShell>

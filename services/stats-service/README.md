@@ -1,47 +1,18 @@
 # stats-service
 
-Statistics of players, teams and tournaments. NestJS 12 + TypeORM, port 3005, prefix `/api/stats`.
+Statistics of players, teams and tournaments for the platform.
+NestJS 12 + TypeORM + Postgres, port 3005, routes under `/api/stats`.
 
-It only listens: events come in through RabbitMQ, and the API is read only. There is no route that changes a number. A wrong goal is undone in match-service, and its `match.event_deleted` corrects the statistics.
+It only listens. Events come in through RabbitMQ, and the API is read-only: no route changes a number. A wrong goal is undone in match-service, and its `match.event_deleted` corrects the statistics.
 
-## Try it
+## Features
 
-| What | Where |
-|---|---|
-| Test page (every route) | http://localhost:8080/test/stats.html |
-| Health | http://localhost:8080/api/stats/health |
-| Queues | http://localhost:15672 → `stats.events`, `stats.events.dead` |
+- **Player statistics:** goals, assists, own goals, cards, matches played and starts, per tournament and over a career.
+- **Leaderboards:** top scorers, top assists and discipline per tournament, and boards across tournaments or teams.
+- **Team and tournament totals:** results, goals for and against, clean sheets, goals per match and the top scorer.
+- **Safe counting:** every event is applied once, in one transaction, and every goal and card is kept in a ledger so an undo takes away exactly what was added.
 
-match-service does not publish events yet. This plays a small tournament, checks the answers, and prints ids for the test page:
-
-```bash
-docker compose exec -T stats-service node scripts/simulate.mjs
-```
-
-It publishes on the shared `ft.events` exchange, so competition-service logs its unknown matches as `dropped`. The simulated tournament stays in the database.
-
-## Routes
-
-All are `GET` and need no token. Names of players come from user-service; rows carry ids.
-
-| Route | Answer |
-|---|---|
-| `/players/:userId?tournamentId` | `{userId, totals, byTournament}`. Unknown player: zeros, not 404 |
-| `/players?tournamentId&teamId&sort&order&page&limit` | `{items, total, page, limit}`. `sort`: `goals`, `assists`, `matchesPlayed`, `yellowCards`, `redCards`. Without a filter: career totals, where `tournamentId`, `teamId` and `teamName` are null |
-| `/teams/:teamId` | one team. Unknown team: zeros, with `tournamentId` and `teamName` null, not 404 |
-| `/tournaments/:id` | summary with `goalsPerMatch` and `topScorer` (null before the first goal). Unknown tournament: zeros, with `name` and `status` null, not 404 |
-| `/tournaments/:id/teams?sort&order` | array of teams. `sort`: `goalsFor`, `goalsAgainst`, `won`, `cleanSheets` |
-| `/tournaments/:id/top-scorers?limit` | array: goals, then assists, then fewer matches |
-| `/tournaments/:id/top-assists?limit` | array: assists, then goals |
-| `/tournaments/:id/discipline?limit` | array: red cards, then yellow cards |
-
-The three top lists leave out players with 0. Players who are equal on every criterion share a `rank` (1, 2, 2, 4). For a tournament with no event yet, the lists are empty (`[]`).
-
-"No statistics yet" is a normal state, before the first match, so it is never an error: Chrome prints every 4xx answer in red in the console.
-
-Errors are `{ statusCode, error, message, details? }`: `invalid_input` (400), and `not_found` (404) for a route that does not exist.
-
-## What counts, and when
+### What counts, and when
 
 | | Counted |
 |---|---|
@@ -49,13 +20,76 @@ Errors are `{ statusCode, error, message, details? }`: `invalid_input` (400), an
 | Matches played, starts | when the match finishes: starters, and substitutes who came on |
 | Team results, team goals, tournament goals | when the match finishes, from the final score |
 
-- A penalty shoot-out is a win for `winnerTeamId` and a loss for the other team. Its goals are not counted.
-- An own goal is never a goal of the player.
+- A penalty shoot-out is a win for `winnerTeamId` and a loss for the other team. Its goals aren't counted.
+- An own goal never counts as a goal for the player.
 - A cancelled match adds nothing: its goals and cards are taken away again.
 
-## Events
+## Setup
 
-Queue `stats.events`. Every event needs `eventId` (UUID) and `occurredAt`; ids are UUIDs. Other fields are ignored.
+stats-service runs with the rest of the stack:
+
+```bash
+docker compose up -d
+```
+
+In development the container runs `nest start --watch` on the mounted `src/`, so a saved file restarts the service. At each start it runs the pending database migrations (see [Database](#database)).
+
+| What | Where |
+|---|---|
+| Test page (every route) | https://localhost:8443/test/stats.html |
+| Health | https://localhost:8443/api/stats/health |
+| Queues | http://localhost:15672, then `stats.events` and `stats.events.dead` |
+
+To try it without playing real matches, this script plays a small tournament by publishing events, checks the answers, and prints ids for the test page:
+
+```bash
+docker compose exec -T stats-service node scripts/simulate.mjs
+```
+
+It publishes on the shared `ft.events` exchange, so competition-service logs its unknown matches as `dropped`. The simulated tournament stays in the database.
+
+## Environment variables
+
+| Name | Default | Used for |
+|---|---|---|
+| `DATABASE_URL` | none | Postgres connection. The database role's `search_path` puts the tables in the `stats` schema |
+| `RABBITMQ_URL` | none | RabbitMQ connection. Without it the service runs but receives no events, so nothing is counted |
+| `PORT` | `3005` | HTTP port |
+| `ROUTE_PREFIX` | `/api/stats` | Prefix of the public routes |
+| `SERVICE_NAME` | `stats-service` | Name shown by `/health` and `/ping` |
+
+`docker-compose.yml` sets them all. It also sets `JWT_PUBLIC_KEY_PATH` and `JWT_ALGORITHM`, which this service doesn't read, since its routes need no token.
+
+## API
+
+All routes are `GET`, under `/api/stats`, and need no token. Rows carry ids; names of players come from user-service.
+
+| Route | Answer |
+|---|---|
+| `/players/:userId?tournamentId` | `{userId, totals, byTournament}`. An unknown player gets zeros, not 404 |
+| `/players?tournamentId&teamId&sort&order&page&limit` | `{items, total, page, limit}`. `sort`: `goals`, `assists`, `matchesPlayed`, `yellowCards`, `redCards`. Without a filter these are career totals, where `tournamentId`, `teamId` and `teamName` are null |
+| `/teams/:teamId` | One team. An unknown team gets zeros, with `tournamentId` and `teamName` null, not 404 |
+| `/tournaments/:id` | Summary with `goalsPerMatch` and `topScorer` (null before the first goal). An unknown tournament gets zeros, with `name` and `status` null, not 404 |
+| `/tournaments/:id/teams?sort&order` | Array of teams. `sort`: `goalsFor`, `goalsAgainst`, `won`, `cleanSheets` |
+| `/tournaments/:id/top-scorers?limit` | Array: goals, then assists, then fewer matches |
+| `/tournaments/:id/top-assists?limit` | Array: assists, then goals |
+| `/tournaments/:id/discipline?limit` | Array: red cards, then yellow cards |
+
+`limit` is 10 by default for the top lists and 20 for `/players`, and at most 50. The three top lists leave out players with 0. Players equal on every criterion share a `rank` (1, 2, 2, 4). For a tournament with no events yet, the lists are empty (`[]`).
+
+"No statistics yet" is a normal state before the first match, so it's never an error. Chrome logs every 4xx answer in red in the console.
+
+**Service routes:** `GET /health` (Postgres and RabbitMQ status, 503 when one is down), `GET /ping`, and `GET /metrics` for Prometheus (at the root, not under the prefix).
+
+## Errors
+
+Errors are `{ statusCode, error, message, details? }`: 400 `invalid_input` for a bad query (with the problem of each field in `details.fields`), and 404 `not_found` for a route that doesn't exist.
+
+## Other services
+
+stats-service calls no other service, and no service calls it: only the frontend reads its routes.
+
+**Events consumed** on the queue `stats.events`, bound to the `ft.events` exchange. Every event needs `eventId` (a UUID) and `occurredAt`; ids are UUIDs, and other fields are ignored. The `competition.*` events come from competition-service, the `match.*` ones from match-service.
 
 | Event | Fields used |
 |---|---|
@@ -74,29 +108,23 @@ Queue `stats.events`. Every event needs `eventId` (UUID) and `occurredAt`; ids a
 | `match.finished` | matchId, tournamentId, homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId? |
 | `match.cancelled` | matchId, tournamentId |
 
-- The same `eventId` is applied once.
+- The same `eventId` is applied only once.
 - While the database is down, messages wait in the queue.
-- A message that can't be valid, or still fails after 5 retries, moves to `stats.events.dead` with the reason in the logs. Once the cause is fixed, publish it again on `ft.events` with its original routing key (shown in its `x-death` header).
-- Events sent before stats-service ran for the first time are lost. Later matches of those tournaments count, but a name stays `null` until an event carries it.
+- A message that can never be valid, or still fails after 5 retries, moves to `stats.events.dead`, with the reason in the logs. Once the cause is fixed, publish it again on `ft.events` with its original routing key (shown in its `x-death` header).
+- Events sent before stats-service first ran are lost. Later matches of those tournaments still count, but a name stays `null` until an event carries it.
 
-## Code
+**Events published:** none.
 
-| Folder | What it holds |
+**If a dependency is down**
+
+| Down | What happens |
 |---|---|
-| `messaging/` | The consumer and the handlers, the only code that writes. `events.ts` checks the messages |
-| `ledger/` | Every goal and card that was counted, so that an undo takes away exactly the same |
-| `players/`, `teams/`, `tournaments/` | Tables and read routes. `players/leaderboard.ts` is the ranking query |
-| `migrations/`, `database/` | The changes of the tables, and the code that runs them at start (see [Database](#database)) |
-| `common/` | Errors, validation, request metrics |
-
-Two rules to keep when you change something:
-
-- **Write only in a handler.** It runs in one transaction with the event id, so an event is applied completely or not at all.
-- **Change counters with `add(…)`** (`SET goals = goals + 1`), never by reading a value and writing it back.
+| Postgres | `/health` answers 503, reads fail, and events wait in the queue |
+| RabbitMQ | Reads still work, but nothing new is counted until it's back |
 
 ## Database
 
-Tables change only through migrations, in `src/migrations/`: `synchronize` is off, in development too. At every start, before it listens, stats-service runs the migrations its database has not run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists those done.
+Tables change only through migrations, in `src/migrations/`. `synchronize` is off, in development too. At each start, before it listens, stats-service runs the migrations its database hasn't run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists the ones done.
 
 To change an entity:
 
@@ -109,9 +137,24 @@ To change an entity:
 
 3. Read the new file, add its class at the end of `src/migrations/index.ts`, and restart stats-service.
 
-`npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
+`npm run migration:create -- src/migrations/Name` makes an empty one, for data changes. `npm run migration:revert` undoes the last one.
 
-A database from before migrations (December 2026) has no `migrations` table. At its first start, the migrations run, the first one only recorded since its tables are there. Then `synchronize` runs one last time, for what older code left different. It runs last, so it never adds what a migration adds.
+A database from before migrations has no `migrations` table. On its first start the migrations run too (the first one is only recorded, since its tables already exist), then `synchronize` runs one last time for whatever older code left different.
+
+## Code
+
+| Folder | What it holds |
+|---|---|
+| `messaging/` | The consumer and its handlers, the only code that writes. `events.ts` checks the messages |
+| `ledger/` | Every goal and card that was counted, so an undo takes away exactly the same |
+| `players/`, `teams/`, `tournaments/` | Tables and read routes. `players/leaderboard.ts` is the ranking query |
+| `migrations/`, `database/` | Table changes, and the code that runs them at startup |
+| `common/` | Errors, validation, request metrics |
+
+Two rules when you change something:
+
+- **Write only in a handler.** It runs in one transaction with the event id, so an event is applied completely or not at all.
+- **Change counters with `add(…)`** (`SET goals = goals + 1`), never by reading a value and writing it back.
 
 ## Tests
 

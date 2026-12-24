@@ -5,8 +5,8 @@ import { OPTIONAL_AUTH_KEY } from '../common/decorators/optional-auth.decorator.
 import { unauthorized } from '../common/errors.js';
 
 /**
- * Requires a valid token, except on routes marked @OptionalAuth() called without one (guests).
- * A bad or expired token is always 401, so the frontend knows it must refresh.
+ * Needs a valid token, except on @OptionalAuth() routes called without one.
+ * A bad or expired token always gets 401, so the app knows it has to refresh it.
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -23,7 +23,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(ctx);
   }
 
-  // err is a failure while reading the caller's roles (the database): it is not the token's fault
+  // err comes from loading the roles from the database, not from a bad token
   handleRequest(err: unknown, user: any) {
     if (err) throw err;
     if (!user) throw unauthorized('invalid_token', 'The access token is invalid or has expired.');

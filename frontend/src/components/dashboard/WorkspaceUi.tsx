@@ -42,9 +42,11 @@ export function PageHeader({ back, ...intro }: {
   );
 }
 
-export function Panel({ title, icon: Icon, actions, children, className = '', id }: {
+export function Panel({ title, icon: Icon, count, actions, children, className = '', id }: {
   title: string;
   icon?: LucideIcon;
+  // how many items the panel lists, shown as a small badge after the title
+  count?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -54,7 +56,9 @@ export function Panel({ title, icon: Icon, actions, children, className = '', id
   return (
     <section className={`${ui.card} ${ui.panelPadding} ${className}`.trim()} aria-labelledby={titleId}>
       <div className="workspace-panel-heading flex items-center justify-between gap-2.5 border-b border-divider pb-3 [&_svg]:flex-none [&_svg]:text-green">
-        <h2 id={titleId} className="flex items-center gap-2 text-base tracking-[-0.02em]">{Icon && <Icon size={18} aria-hidden="true" />}{title}</h2>
+        <h2 id={titleId} className="flex items-center gap-2 text-base tracking-[-0.02em]">{Icon && <Icon size={18} aria-hidden="true" />}{title}
+          {count !== undefined && <span className="min-w-6 rounded-full bg-surface px-2 py-0.5 text-center text-2xs leading-[1.4] font-bold text-ink-soft">{count}</span>}
+        </h2>
         {actions}
       </div>
       {children}
@@ -153,8 +157,56 @@ export function SuccessText({ children }: { children: ReactNode }) {
   );
 }
 
-export function LoadingText({ children = 'Loading…' }: { children?: ReactNode }) {
-  return <p className={ui.panelText} role="status">{children}</p>;
+// Grey shapes where the content will appear; screen readers hear the text instead.
+const bone = 'block rounded-full bg-[#e8ede1] motion-safe:animate-pulse';
+
+function SkeletonRow() {
+  return (
+    <div className="flex items-center gap-3 rounded-[10px] border border-divider bg-white px-3 py-3">
+      <div className="grid flex-1 gap-2">
+        <span className={`${bone} h-3 w-2/5`} />
+        <span className={`${bone} h-2.5 w-3/5`} />
+      </div>
+      <span className={`${bone} h-5 w-16`} />
+    </div>
+  );
+}
+
+export function LoadingText({ children = 'Loading…', rows = 3 }: { children?: ReactNode; rows?: number }) {
+  return (
+    <div role="status" className="mt-3 grid gap-2">
+      <span className="sr-only">{children}</span>
+      <div aria-hidden="true" className="grid gap-2">{Array.from({ length: rows }, (_, index) => <SkeletonRow key={index} />)}</div>
+    </div>
+  );
+}
+
+// A whole page still loading: its header (unless the page shows its own) and two cards.
+export function PageSkeleton({ label, header = true }: { label: string; header?: boolean }) {
+  const card = (rows: number) => (
+    <div className={`${ui.card} ${ui.panelPadding} grid gap-2`}>
+      <span className={`${bone} mb-2 h-3.5 w-1/3`} />
+      {Array.from({ length: rows }, (_, index) => <SkeletonRow key={index} />)}
+    </div>
+  );
+  return (
+    <div role="status" className="grid gap-4">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="grid gap-4">
+        {header && (
+          <div className="grid gap-3 pt-1">
+            <span className={`${bone} h-2.5 w-24`} />
+            <span className={`${bone} h-9 w-72 max-w-full`} />
+            <span className={`${bone} h-3.5 w-[420px] max-w-full`} />
+          </div>
+        )}
+        <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(270px,0.8fr)] items-start gap-3.5 tablet:grid-cols-1">
+          {card(3)}
+          {card(2)}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ErrorText({ error, fallback }: { error: unknown; fallback?: string }) {

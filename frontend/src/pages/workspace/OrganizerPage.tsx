@@ -58,12 +58,12 @@ function TournamentRow({ tournament: t }: { tournament: Tournament }) {
 
 function Section({ title, icon, items, empty }: { title: string; icon: typeof Trophy; items: Tournament[]; empty: string }) {
   return (
-    <Panel title={`${title} (${items.length})`} icon={icon} id={`organizer-${title.toLowerCase()}`}>
+    <Panel title={title} count={items.length} icon={icon} id={`organizer-${title.toLowerCase()}`}>
       {items.length ? (
         <ul className="workspace-list" role="list">
           {items.map((t) => <TournamentRow key={t.id} tournament={t} />)}
         </ul>
-      ) : <p className={ui.panelText}>{empty}</p>}
+      ) : <EmptyState icon={icon} compact><p>{empty}</p></EmptyState>}
     </Panel>
   );
 }

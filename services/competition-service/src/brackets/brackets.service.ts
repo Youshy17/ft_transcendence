@@ -20,7 +20,7 @@ import { orderTeams } from './generators/seeding.js';
 import { knockoutRoundName, singleElimination } from './generators/single-elimination.js';
 import { standings, StandingRow } from './standings.js';
 
-const INSERT_CHUNK = 500; // Postgres allows 65535 parameters per statement
+const INSERT_CHUNK = 500;
 const teamSummary = (t: Team | null) =>
   t ? { id: t.id, name: t.name, shortName: t.shortName, logoUrl: t.logoUrl } : null;
 

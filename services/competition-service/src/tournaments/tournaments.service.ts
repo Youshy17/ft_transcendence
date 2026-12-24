@@ -22,9 +22,8 @@ import { assertTransition } from './tournament-rules.js';
 type TeamCounts = Record<'forming' | 'pending' | 'approved' | 'rejected', number>;
 const emptyCounts = (): TeamCounts => ({ forming: 0, pending: 0, approved: 0, rejected: 0 });
 
-// fields an admin may still change once registration has opened
-// (seeding and the half length too: they change nothing for the players before the start,
-// and no match exists before the start)
+// fields that can still change once registration has opened (seeding and the half length too,
+// since no match exists before the start)
 const EDITABLE_AFTER_OPEN = new Set([
   'name', 'description', 'startDate', 'endDate', 'registrationDeadline', 'seeding', 'halfDurationMinutes',
 ]);
@@ -50,7 +49,7 @@ export class TournamentsService {
     private readonly events: EventsService,
   ) {}
 
-  /** the creator (an admin or an organizer) is saved in createdById: an organizer runs only their own */
+  /** saves the creator in createdById; organizers only run their own tournaments */
   async create(adminId: string, dto: CreateTournamentDto) {
     const t = this.tournaments.create({ ...this.fromDto(dto), createdById: adminId });
     this.validate(t);
@@ -129,20 +128,17 @@ export class TournamentsService {
     return this.findOneUnchecked(id);
   }
 
-  /**
-   * only a draft can be deleted (nothing depends on it yet); otherwise cancel it.
-   * caller: the logged-in user, who must run this tournament. The public API leaves it out: only admins make keys.
-   */
-  async remove(id: string, adminId: string, caller?: JwtUser): Promise<void> {
+  /** only a draft can be deleted, since nothing depends on it yet; later ones are cancelled instead */
+  async remove(id: string, caller: JwtUser): Promise<void> {
     await this.locked(id, async (m, t, emit) => {
-      if (caller) assertCanManage(t, caller);
+      assertCanManage(t, caller);
       if (t.status !== S.DRAFT) {
         throw conflict('tournament_not_draft', 'Only a draft can be deleted. Cancel the tournament instead.', {
           status: t.status,
         });
       }
       await m.delete(Tournament, { id: t.id });
-      emit('competition.tournament_deleted', this.adminEvent(t, adminId, { name: t.name }));
+      emit('competition.tournament_deleted', this.adminEvent(t, caller.sub, { name: t.name }));
     });
   }
 
@@ -204,10 +200,9 @@ export class TournamentsService {
   }
 
   /**
-   * Runs fn in a transaction that holds the tournament's row lock. EVERY write inside a tournament
-   * (its settings, teams, members, requests, fixtures) goes through here: two requests can't interleave
-   * (a team can't withdraw while the bracket is generated), and with one lock there is no deadlock.
-   * Events given to emit leave after the commit. Keep HTTP calls out of fn.
+   * Runs fn in a transaction holding the tournament's row lock. Every write inside a tournament goes
+   * through here, so two requests can't interleave (a team can't withdraw while the bracket is built),
+   * and one lock means no deadlocks. Events are sent after the commit. Don't make HTTP calls inside fn.
    */
   locked<T>(id: string, fn: (m: EntityManager, t: Tournament, emit: Emit) => Promise<T>): Promise<T> {
     return this.events.transaction(async (m, emit) => {

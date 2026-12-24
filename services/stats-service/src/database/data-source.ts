@@ -1,5 +1,4 @@
-// For the TypeORM command line only (npm run migration:generate, see the README).
-// The service opens its database in app.module.ts.
+// Only for the TypeORM CLI (npm run migration:generate). The app opens its database in app.module.ts.
 import { DataSource } from 'typeorm';
 import { MIGRATIONS } from '../migrations/index.js';
 

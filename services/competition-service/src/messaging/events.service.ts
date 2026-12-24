@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { RabbitService } from './rabbit.service.js';
 
-/** every event this service publishes (catalog: platform contracts, "Events and sockets") */
+/** every event this service publishes */
 export type CompetitionEvent = `competition.${
   | 'tournament_created' | 'tournament_updated' | 'tournament_deleted' | 'tournament_approved'
   | 'tournament_started' | 'tournament_completed' | 'tournament_cancelled'
@@ -31,10 +31,7 @@ export class EventsService {
     private readonly rabbit: RabbitService,
   ) {}
 
-  /**
-   * A transaction that can emit events. They are published only after the commit, in order:
-   * a rolled back change never reaches the other services.
-   */
+  /** Runs fn in a transaction. Its events are published after the commit, in order, so a rollback sends nothing. */
   async transaction<T>(fn: (m: EntityManager, emit: Emit) => Promise<T>): Promise<T> {
     const queue: [CompetitionEvent, EventInput][] = [];
     const result = await this.dataSource.transaction((m) => fn(m, (key, event) => queue.push([key, event])));

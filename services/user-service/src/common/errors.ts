@@ -9,10 +9,7 @@ import {
 } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
-/**
- * One error shape for the whole API, so the front end can switch on `error`:
- * { statusCode, error: 'username_taken', message: 'This username is already taken.', details? }
- */
+/** Body of every error answer: `{ statusCode, error, message, details? }`. Clients check `error`. */
 export function errorBody(
   statusCode: number,
   error: string,

@@ -14,7 +14,7 @@ interface Consumer {
   queue: string;
   keys: string[];
   handler: Handler;
-  /** can the handler work at all? (is its database up?) While it can't, messages wait instead of being dropped */
+  /** is the handler's database up? While it isn't, messages wait instead of being dropped */
   isReady: () => Promise<boolean>;
 }
 
@@ -30,7 +30,7 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
   private channel: amqp.Channel | null = null;
   private closing = false;
 
-  /** false when RABBITMQ_URL is not set (the service then runs without events) */
+  // without RABBITMQ_URL the service runs without events
   get enabled(): boolean {
     return Boolean(this.url);
   }
@@ -40,7 +40,7 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
-    // Don't block start-up: the broker may still be booting. /health says "down" until connected.
+    // don't wait for the broker at startup; /health says "down" until we are connected
     if (this.enabled) void this.connect();
   }
 
@@ -49,10 +49,7 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
     await this.connection?.close().catch(() => undefined); // closes its channels too
   }
 
-  /**
-   * Publishes `{ eventId, v: 1, occurredAt, ...data }` with routing key `<domain>.<event>`.
-   * Throws when not connected, so the caller knows the event was not sent.
-   */
+  /** Sends `{ eventId, v: 1, occurredAt, ...data }`. Throws when not connected. */
   publish(routingKey: string, data: Record<string, unknown>): string {
     if (!this.channel) throw new Error('RabbitMQ channel not ready');
     const eventId = randomUUID();
@@ -66,8 +63,8 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Durable queue bound to these routing keys; created again after every reconnection.
-   * One message at a time, in order. Acked after the handler finished (so after its commit).
+   * A durable queue bound to these keys, created again after every reconnection.
+   * Messages come one at a time, in order, and are acked once the handler has committed.
    */
   async consume(consumer: Consumer): Promise<void> {
     this.consumers.push(consumer);
@@ -153,7 +150,7 @@ export class RabbitService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** a channel that breaks on its own takes the connection down, so everything is rebuilt cleanly */
+  // a broken channel closes the connection, so everything reconnects cleanly
   private watch(channel: amqp.Channel, connection: Connection) {
     channel.on('error', (err) => {
       this.logger.warn(`channel error: ${err.message}`);

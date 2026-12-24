@@ -69,7 +69,7 @@ export class PlayersService {
         }
     }
 
-    /** byAdmin: PATCH /players/:userId. A player sets their own gender once; after that only an admin changes it */
+    /** byAdmin is true for PATCH /players/:userId. Players set their gender once; after that only an admin can change it */
     async updateProfile(userId: string, actorId: string, dto: UpdatePlayerProfileDto, byAdmin = false): Promise<PlayerProfile> {
         return this.events.transaction(async (m, emit) => {
             const profile = await this.lock(m, userId);

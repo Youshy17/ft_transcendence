@@ -23,7 +23,7 @@ import { PresenceModule } from './presence/presence.module.js';
           url: process.env.DATABASE_URL,
           uuidExtension: 'pgcrypto' as const,
           autoLoadEntities: true,
-          synchronize: false, // tables change only through src/migrations, run by openDatabase at every start
+          synchronize: false, // tables only change through migrations (see open-database.ts)
           migrations: MIGRATIONS,
         };
       },

@@ -5,7 +5,6 @@ export class TeamSeedDto {
   @IsUUID()
   teamId: string;
 
-  // 1 = strongest
   @IsInt() @Min(1) @Max(64)
   seed: number;
 }

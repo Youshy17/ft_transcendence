@@ -17,12 +17,12 @@ import { Tournament } from '../../tournaments/entities/tournament.entity.js';
 import { TeamMember } from './team-member.entity.js';
 
 /**
- * The team's own status IS its registration:
- *   forming  -> leader invites, players ask to join (roster open)
- *   pending  -> submitted, waiting for the admin (roster locked)
- *   approved -> registered in the tournament (roster locked)
- *   rejected -> admin said no (roster open again; fix and resubmit)
- * withdraw: pending/approved -> forming.  disband: soft delete.
+ * A team's status is its registration:
+ *   forming   the leader invites and players ask to join (roster open)
+ *   pending   submitted, waiting for review (roster locked)
+ *   approved  registered in the tournament (roster locked)
+ *   rejected  refused; the roster opens again so the team can fix it and resubmit
+ * Withdrawing goes from pending or approved back to forming. Disbanding is a soft delete.
  */
 export enum TeamStatus {
   FORMING = 'forming',
@@ -31,7 +31,6 @@ export enum TeamStatus {
   REJECTED = 'rejected',
 }
 
-// new table name: the Step 2 "teams" table (global teams) is no longer used
 @Entity('tournament_teams')
 // a name is unique inside one tournament (case-insensitive); a disbanded team frees it
 @Index('UQ_tournament_teams_name', ['tournamentId', 'nameKey'], { unique: true, where: '"deleted_at" IS NULL' })

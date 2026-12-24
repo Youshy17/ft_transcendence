@@ -5,9 +5,8 @@ import { ModeratorsService } from '../moderators/moderators.service.js';
 import { TeamsService } from '../teams/teams.service.js';
 
 /**
- * Service-to-service routes. NO JWT: they are excluded from the /api/competitions
- * prefix (see main.ts), and Caddy only forwards /api/..., so only containers on
- * the Docker network can reach them.
+ * Routes for other services, without a token. They sit outside the /api/competitions prefix (see main.ts)
+ * and Caddy only forwards /api/..., so only containers on the Docker network can reach them.
  */
 @Controller('internal')
 export class InternalController {

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarClock, ChartNoAxesColumn, ListOrdered, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChartNoAxesColumn, ListOrdered, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
@@ -22,7 +22,7 @@ import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   genderProblem, tournamentGenderLabels, tournamentStatusLabels, tournamentTone, whoCanPlay,
 } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { GenderField } from './GenderField';
 import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
@@ -181,7 +181,7 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
             <span className="visually-hidden">Find a user to add as moderator</span>
             <input type="search" value={term} placeholder="Add a moderator: search by name or username" onChange={(event) => setTerm(event.target.value)} />
           </label>
-          {term.trim().length >= 2 && (search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
+          {term.trim().length >= 2 && (search.isPending ? <LoadingText rows={2}>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
             <p className={ui.panelText}>No users found.</p>
           ) : (
             <ul className="workspace-list" role="list">
@@ -348,7 +348,7 @@ function TeamsPanel({ tournament, canReview }: { tournament: Tournament; canRevi
 
   const pending = canReview && tournament.teams.pending > 0;
   return (
-    <Panel title={`Teams (${teams.data?.total ?? 0})`} id="tournament-teams" icon={Users}
+    <Panel title="Teams" count={teams.data?.total ?? 0} id="tournament-teams" icon={Users}
       actions={pending && <Badge tone="warning">{tournament.teams.pending} to review</Badge>}>
       {content}
     </Panel>
@@ -490,7 +490,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
             <div className="workspace-table-wrap">
               <table className="workspace-table">
                 <thead>
-                  <tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">P</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col">GD</th><th scope="col">Pts</th></tr>
+                  <tr><th scope="col">#</th><th scope="col" data-align="start">Team</th><th scope="col">P</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col">GD</th><th scope="col">Pts</th></tr>
                 </thead>
                 <tbody>
                   {standings.data.map((row) => (
@@ -507,7 +507,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
       )}
       <Panel title={league ? 'Fixtures' : 'Bracket'} icon={Trophy}>
         {bracket.isPending ? <LoadingText /> : bracket.isError ? <ErrorText error={bracket.error} /> : bracket.data.rounds.length === 0 ? (
-          <p className={ui.panelText}>No fixtures yet.</p>
+          <EmptyState icon={CalendarDays} compact><p>No fixtures yet. They appear when the tournament starts.</p></EmptyState>
         ) : (
           <div className="workspace-rounds">
             {bracket.data.rounds.map((round) => (
@@ -541,7 +541,7 @@ function Leaders({ title, rows, value, names }: {
         <ol>
           {rows.map((row) => (
             <li key={row.userId}>
-              <span>{row.rank}. {names.get(row.userId) ?? 'Player'}{row.teamName ? ` · ${row.teamName}` : ''}</span>
+              <span><span>{row.rank}. {names.get(row.userId) ?? 'Player'}</span>{row.teamName && <small>{row.teamName}</small>}</span>
               <strong>{value(row)}</strong>
             </li>
           ))}
@@ -561,7 +561,7 @@ function StatisticsPanel({ tournament }: { tournament: Tournament }) {
   return (
     <Panel title="Statistics" icon={ChartNoAxesColumn}>
       {stats.isPending ? <LoadingText /> : stats.isError ? <ErrorText error={stats.error} fallback="The statistics could not be loaded." /> : !stats.data ? (
-        <p className={ui.panelText}>No statistics yet. They appear once the first match is played.</p>
+        <EmptyState icon={ChartNoAxesColumn} compact><p>No statistics yet. They appear once the first match is played.</p></EmptyState>
       ) : (
         <>
           <DetailList items={[
@@ -594,7 +594,7 @@ export default function TournamentDetailPage() {
   const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
   const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'All tournaments' };
 
-  if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><LoadingText>Loading the tournament…</LoadingText></>;
+  if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><PageSkeleton label="Loading the tournament…" header={false} /></>;
   if (tournament.isError) {
     return (
       <>

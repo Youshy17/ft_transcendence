@@ -2,11 +2,9 @@ import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 /**
- * One-time rename for databases made before "roles": the column users.role becomes users.roles,
- * and the value manager becomes organizer. Such a database is also from before migrations, so
- * openDatabase runs synchronize on it once, which would otherwise drop the old column, and every saved
- * role with it. That is why this runs first, and is not a migration. Each step checks first, so it is
- * safe on every start.
+ * One-time fix for databases from before "roles": renames users.role to users.roles, and the value
+ * manager to organizer. It runs before openDatabase, whose synchronize would otherwise drop the old
+ * column and the roles in it. Each step checks first, so it is safe on every start.
  */
 const RENAME = `
 DO $$
@@ -25,7 +23,7 @@ END $$;`;
 
 const logger = new Logger('RenameRoles');
 
-/** retries while Postgres starts: skipping the rename would lose the roles, so it never gives up quietly */
+/** retries while Postgres starts up, and throws in the end: skipping the rename would lose the roles */
 export async function renameRoles(url: string | undefined, tries = 20): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     const db = new DataSource({ type: 'postgres', url });

@@ -39,8 +39,8 @@ export class PlayerProfile {
   @Column({ name: 'jersey_number', type: 'smallint' })
   jerseyNumber: number;
 
-  // A player chooses it once; after that only an admin changes it (PlayersService.updateProfile).
-  // null only on player profiles made before it existed (December 2026).
+  // set once by the player; after that only an admin can change it (PlayersService.updateProfile)
+  // null only on profiles created before this field existed
   @Column({ type: 'enum', enum: Gender, nullable: true })
   gender: Gender | null;
 

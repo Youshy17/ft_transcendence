@@ -25,8 +25,8 @@ import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
 import { TournamentsService } from './tournaments.service.js';
 
 /**
- * Everyone can browse, guests included. Admins and organizers create tournaments. A tournament is run by
- * an admin or by the organizer who created it (checked in the service), and only they see it as a draft.
+ * Anyone can browse, guests too. Admins and organizers create tournaments. Each one is run by an admin
+ * or by the organizer who created it (checked in the service), and only they can see it as a draft.
  */
 @Controller('tournaments')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -65,7 +65,7 @@ export class TournamentsController {
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
-    return this.tournamentsService.remove(id, user.sub, user);
+    return this.tournamentsService.remove(id, user);
   }
 
   // draft -> registration_open

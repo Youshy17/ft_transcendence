@@ -9,5 +9,5 @@ export class PublicPlayerResponseDto {
     @Expose() preferredFoot: PreferredFoot;
     @Expose() height: number;
     @Expose() jerseyNumber: number;
-    @Expose() gender: Gender | null; // null: a profile from before it existed
+    @Expose() gender: Gender | null; // null on profiles created before this field existed
 }

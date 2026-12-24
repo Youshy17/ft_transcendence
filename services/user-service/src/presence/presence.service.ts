@@ -4,8 +4,8 @@ import { Injectable } from '@nestjs/common';
 export const ONLINE_FOR_MS = 90_000;
 
 /**
- * Who is online, kept in memory: the time of each user's last call.
- * Enough while one copy of user-service runs. After a restart, people show as offline until their next call.
+ * Who is online, kept in memory as each user's last call time. Fine while only one copy of user-service
+ * runs; after a restart everyone shows offline until their next call.
  */
 @Injectable()
 export class PresenceService {

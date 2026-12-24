@@ -17,7 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  /** the global roles are in "roles" (an array). Unknown ones are dropped, the old "role" claim is not read. */
+  /** roles come from the "roles" array in the token; unknown ones are dropped */
   validate({ role: _old, ...payload }: Record<string, unknown>): JwtUser {
     return { ...payload, roles: knownRoles(payload.roles) } as JwtUser;
   }
