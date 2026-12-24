@@ -44,7 +44,6 @@
 }
 
 .account-main { display: flex; flex-direction: column; min-width: 0; }
-.account-main:focus:not(:focus-visible) { outline: none; }
 
 .account-stage {
   display: grid;

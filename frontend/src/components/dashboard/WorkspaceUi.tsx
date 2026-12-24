@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeft } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { apiErrorText } from '../../api/errors';
 import type { Tone } from './dashboardModel';
@@ -82,6 +82,34 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return (
     <span className={`inline-flex flex-none items-center gap-1 rounded-full px-[9px] py-[3px] text-2xs leading-[1.4] font-bold whitespace-nowrap ${toneColors[tone]}`} data-tone={tone}>
       {children}
+    </span>
+  );
+}
+
+// A message above a page or panel: green when something worked, yellow when it needs attention, red when it failed.
+const noticeTones = {
+  success: { icon: CheckCircle2, colors: 'border-[#c8dca0] bg-[#f6fbe9] text-positive', iconColor: 'text-green' },
+  champion: { icon: CheckCircle2, colors: 'border-lime bg-[linear-gradient(90deg,#eefbc8,#f9fdf0)] text-positive', iconColor: 'text-green' },
+  warning: { icon: AlertTriangle, colors: 'border-[#ecd59a] bg-warning-soft text-warning', iconColor: 'text-warning' },
+  error: { icon: AlertCircle, colors: 'border-danger-line bg-danger-soft text-danger', iconColor: 'text-danger' },
+};
+
+export function Notice({ tone = 'success', icon, children }: { tone?: keyof typeof noticeTones; icon?: LucideIcon; children: ReactNode }) {
+  const { icon: toneIcon, colors, iconColor } = noticeTones[tone];
+  const Icon = icon ?? toneIcon;
+  return (
+    <div className={`mb-3.5 flex items-start gap-[11px] rounded-card border px-[17px] py-[13px] shadow-card ${colors}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <Icon size={20} className={`mt-px flex-none ${iconColor}`} aria-hidden="true" />
+      <div className={`min-w-0 flex-1 leading-[1.55] wrap-anywhere ${tone === 'champion' ? 'text-[0.9375rem]' : 'text-sm'}`}>{children}</div>
+    </div>
+  );
+}
+
+// "Saved." next to a button.
+export function SuccessText({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-bold text-green" role="status">
+      <Check size={14} strokeWidth={3} aria-hidden="true" />{children}
     </span>
   );
 }

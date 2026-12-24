@@ -137,7 +137,6 @@
 .workspace-popover > button:disabled { color: var(--workspace-muted); cursor: not-allowed; }
 .workspace-popover > button span { font-size: 0.6875rem; }
 .workspace-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: 29px clamp(20px, 3vw, 38px) 42px; }
-.workspace-content:focus:not(:focus-visible) { outline: none; }
 .workspace-primary-action {
   display: inline-flex;
   align-items: center;

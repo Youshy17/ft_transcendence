@@ -13,7 +13,7 @@ const LatestMatches = lazy(() => import('../components/matches/LatestMatches'));
 const FEATURED = 12;
 
 export function HomePage() {
-  const { organize, join, destinations, onUnavailable } = useOutletContext<SiteOutlet>();
+  const { organize, canOrganize, join, destinations, onUnavailable } = useOutletContext<SiteOutlet>();
   const tournaments = usePublicTournaments();
   const state = tournaments.isPending ? 'loading' : tournaments.isError ? 'error' : 'ready';
 
@@ -30,7 +30,7 @@ export function HomePage() {
       {/* loaded after the rest: it brings the live connection */}
       <Suspense fallback={null}><LatestMatches /></Suspense>
       <AudienceSection organize={organize} onUnavailable={onUnavailable} />
-      <CallToAction join={join} organize={organize} onUnavailable={onUnavailable} />
+      <CallToAction join={join} organize={organize} canOrganize={canOrganize} onUnavailable={onUnavailable} />
     </>
   );
 }

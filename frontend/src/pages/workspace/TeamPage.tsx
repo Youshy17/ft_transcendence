@@ -13,7 +13,7 @@ import { publicName, usePublicUsers, useUserSearch } from '../../api/userQueries
 import type { PublicUser } from '../../api/userTypes';
 import { AccountInput } from '../../components/account/AccountField';
 import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
 import { teamSchema } from './workspaceSchemas';
@@ -45,7 +45,7 @@ function EditTeamForm({ team }: { team: TeamDetail }) {
       </div>
       <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
-        {update.isSuccess && !isDirty && <span className="workspace-muted-label" role="status">Saved.</span>}
+        {update.isSuccess && !isDirty && <SuccessText>Saved.</SuccessText>}
       </div>
       {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
@@ -88,7 +88,7 @@ function InvitePlayers({ team, excluded }: { team: TeamDetail; excluded: Set<str
           ))}
         </ul>
       )}
-      {invite.isSuccess && <p className="workspace-muted-label" role="status">Invitation sent.</p>}
+      {invite.isSuccess && <p><SuccessText>Invitation sent.</SuccessText></p>}
       <ErrorText error={invite.error} />
     </div>
   );
@@ -167,7 +167,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
         subtitle={<Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>}
       />
       {team.status === 'rejected' && team.rejectionReason && (
-        <p className={`${ui.card} workspace-notice`} role="status">Rejected: {team.rejectionReason}. Update the team and submit it again.</p>
+        <Notice tone="error">Rejected: {team.rejectionReason}. Update the team and submit it again.</Notice>
       )}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">

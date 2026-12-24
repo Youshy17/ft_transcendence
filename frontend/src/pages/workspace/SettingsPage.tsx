@@ -11,7 +11,7 @@ import {
 import type { UserProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { confirmAction, formatDate, initialsFor } from '../../components/dashboard/dashboardModel';
-import { Button, DetailList, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Button, DetailList, ErrorText, LoadingText, Notice, PageHeader, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
 import { profileUpdateSchema } from '../accountSchemas';
@@ -64,7 +64,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       </AccountField>
       <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
-        {update.isSuccess && !isDirty && <span className="workspace-muted-label" role="status">Saved.</span>}
+        {update.isSuccess && !isDirty && <SuccessText>Saved.</SuccessText>}
       </div>
       {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
@@ -115,7 +115,7 @@ function AvatarPanel({ profile }: { profile: UserProfile }) {
       </div>
       <p className={ui.panelText}>PNG, JPEG or WebP, up to 2 MB. Other players see it on your profile and in your teams.</p>
       {problem && <p className={ui.error} role="alert">{problem}</p>}
-      {upload.isSuccess && <p className="workspace-muted-label" role="status">Picture updated.</p>}
+      {upload.isSuccess && <p><SuccessText>Picture updated.</SuccessText></p>}
       <ErrorText error={upload.error} fallback="The picture could not be uploaded." />
       <ErrorText error={remove.error} fallback="The picture could not be removed." />
     </Panel>
@@ -172,7 +172,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader eyebrow="Account" title="Settings" subtitle="Your public profile, your account and how you log in." />
-      {googleError && <p className={`${ui.card} workspace-notice`} role="alert">{googleLinkError(googleError)}</p>}
+      {googleError && <Notice tone="error">{googleLinkError(googleError)}</Notice>}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
           <Panel title="Profile" icon={UserRound}><ProfileForm profile={user} /></Panel>

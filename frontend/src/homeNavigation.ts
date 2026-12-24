@@ -27,14 +27,11 @@ export function target(href: string | undefined, message: string): ActionTarget 
   return href ? { href } : { message };
 }
 
-export const ORGANIZER_INVITE = 'Organizers create the tournaments: contact a PITCH administrator to become one. '
-  + 'Meanwhile, join a tournament with your team or build your own.';
-
-// Admins and organizers create tournaments.
+// Organizers and admins get the form; players get the page that explains how to become an organizer.
+// Guests log in first, then come back to it.
 export function organizeTarget(viewer: Viewer, destinations: HomeDestinations): ActionTarget {
   if (viewer.kind === 'loading') return { message: 'Account status is still loading.' };
-  if (viewer.kind === 'guest' || !viewer.canOrganize) return { message: ORGANIZER_INVITE };
-  return target(destinations.createTournament, 'Tournament creation is not connected yet.');
+  return target(destinations.createTournament ?? destinations.login, 'Tournament creation is not connected yet.');
 }
 
 // Joining with a team or building one happens on a tournament's page. Guests log in first, then come back.

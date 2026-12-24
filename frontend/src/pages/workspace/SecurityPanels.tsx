@@ -11,7 +11,7 @@ import { AccountInput } from '../../components/account/AccountField';
 import { GoogleLogo } from '../../components/account/GoogleButton';
 import { useGoogle } from '../../components/account/useGoogle';
 import { confirmAction } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ErrorText, LoadingText, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ErrorText, LoadingText, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useCountdown } from '../../components/useCountdown';
 import { useSession } from '../../session/sessionContext';
@@ -122,7 +122,7 @@ function TwoFactorPanel({ account }: { account: AuthUser }) {
           {sending ? 'Sending a code…' : enabled ? 'Turn off' : 'Turn on'}
         </Button>
       )}
-      {done && <p className="workspace-muted-label" role="status">Two-factor authentication is now {enabled ? 'on' : 'off'}.</p>}
+      {done && <p><SuccessText>Two-factor authentication is now {enabled ? 'on' : 'off'}.</SuccessText></p>}
       {problem && <p className={ui.error} role="alert">{problem}</p>}
     </Panel>
   );
@@ -174,7 +174,7 @@ function PasswordPanel({ account }: { account: AuthUser }) {
           autoComplete="new-password" error={errors.confirmPassword?.message} />
         <div className={ui.buttonRow}>
           <Button type="submit" variant="primary" pending={isSubmitting}>{hasPassword ? 'Change password' : 'Set password'}</Button>
-          {saved && <span className="workspace-muted-label" role="status">Password saved.</span>}
+          {saved && <SuccessText>Password saved.</SuccessText>}
         </div>
         {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
       </form>

@@ -6,7 +6,6 @@
 .workspace-text-link { color: var(--green); font-size: 0.75rem; font-weight: 700; }
 .workspace-subheading { margin: 16px 0 4px; color: var(--workspace-muted); font-size: 0.75rem; font-weight: 750; letter-spacing: 0.02em; }
 .workspace-description { margin: 12px 0 4px; color: #3f4941; font-size: 0.8125rem; line-height: 1.65; white-space: pre-line; }
-.workspace-notice { margin-bottom: 14px; padding: 13px 16px; border-color: #e5b9b5; background: #fff7f6; color: #7c2525; font-size: 0.8125rem; }
 .workspace-muted-label { color: var(--workspace-muted); font-size: 0.6875rem; font-weight: 650; }
 
 /* Buttons are Tailwind (WorkspaceUi.tsx). These only make them smaller in some places. */
@@ -303,20 +302,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-check span { display: grid; gap: 3px; color: var(--workspace-muted); font-size: 0.75rem; line-height: 1.5; }
 .workspace-check strong { color: var(--ink); font-size: 0.875rem; }
 
-.workspace-success {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 14px;
-  padding: 14px 17px;
-  border-color: #c8dca0;
-  background: #f6fbe9;
-  color: #1f3527;
-}
-.workspace-success > svg { flex: none; color: var(--green); }
-.workspace-success p { font-size: 0.8125rem; line-height: 1.55; }
-.workspace-champion { border-color: var(--lime); background: linear-gradient(90deg, #eefbc8, #f9fdf0); }
-.workspace-champion p { font-size: 0.9375rem; }
 
 .workspace-stats--compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workspace-stat strong small { margin-inline-start: 2px; color: var(--workspace-muted); font-family: var(--body); font-size: 0.75rem; font-weight: 600; }

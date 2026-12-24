@@ -1,10 +1,10 @@
-import { CalendarDays, CheckCircle2, ClipboardList, Flag, Plus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, Flag, Plus, Trophy, Users } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { useOrganizedTournaments, useTournamentAction } from '../../api/competitionQueries';
 import { useCanOrganize, useIsAdmin } from '../../api/queryHelpers';
 import type { Tournament, TournamentStatus } from '../../api/competitionTypes';
 import { confirmAction, formatDate, formatLabels, tournamentGenderLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import type { CreatedTournamentState } from './CreateTournamentPage';
 
@@ -73,8 +73,7 @@ function CreatedNotice() {
   const created = state?.created;
   if (!created) return null;
   return (
-    <div className={`${ui.card} workspace-success`} role="status">
-      <CheckCircle2 size={20} aria-hidden="true" />
+    <Notice>
       <p>
         <strong>{created.name}</strong> is created.{' '}
         {created.opened
@@ -83,7 +82,7 @@ function CreatedNotice() {
             ? `It is saved as a draft: ${created.openError}`
             : 'It is saved as a draft. Open registration when you are ready.'}
       </p>
-    </div>
+    </Notice>
   );
 }
 

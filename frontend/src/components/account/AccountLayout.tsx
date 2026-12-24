@@ -18,7 +18,6 @@ export function AccountLayout() {
 
   return (
     <div className="account-layout">
-      <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="account-header">
         <PitchLogo href="/" clientSide />
         <Link className="account-back" to="/"><ArrowLeft size={16} aria-hidden="true" /> Back to home</Link>

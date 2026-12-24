@@ -8,8 +8,7 @@ import type { AdminUserAction, AuthAccount, UserListStatus } from '../../api/use
 import type { PlayerGender, PublicUser } from '../../api/userTypes';
 import { confirmAction, genderLabels } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
-import { Badge, Button, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
-import { ui } from '../../components/dashboard/uiClasses';
+import { Badge, Button, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 
 const roleLabels: Record<GlobalRole, string> = { player: 'Player', organizer: 'Organizer', admin: 'Administrator' };
 const extraRoles: readonly GlobalRole[] = ['organizer', 'admin'];
@@ -139,10 +138,10 @@ function AdminUsers() {
       </div>
       <ErrorText error={action.error} />
       {action.isSuccess && action.variables?.kind === 'roles' && (
-        <p className={`${ui.card} workspace-notice`} role="status">Roles saved. They apply when that user reloads the page, or within 15 minutes.</p>
+        <Notice>Roles saved. They apply when that user reloads the page, or within 15 minutes.</Notice>
       )}
       {action.isSuccess && action.variables?.kind === 'gender' && (
-        <p className={`${ui.card} workspace-notice`} role="status">Gender saved. It applies to the next team they create, join or are invited to.</p>
+        <Notice>Gender saved. It applies to the next team they create, join or are invited to.</Notice>
       )}
       <Panel title={users.data ? `${status === 'active' ? 'Active users' : 'Disabled or deleted'} (${users.data.total})` : 'Users'} icon={UsersRound}>
         {users.isPending ? <LoadingText>Loading users…</LoadingText> : users.isError ? <ErrorText error={users.error} fallback="The users could not be loaded." /> : items.length === 0 ? (

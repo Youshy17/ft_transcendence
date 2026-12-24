@@ -1,6 +1,6 @@
 # Homepage V9 assets
 
-The seven photos use the exact Pexels image IDs from the design handoff. They are served locally as WebP. The hero is 1920px wide and the other photos are 900px wide. The atlas photo also serves as the default tournament cover.
+The seven photos use the exact Pexels image IDs from the design handoff. They are served locally as WebP. The hero is 1920px wide, with 1440px and 960px copies (`hero-1440.webp`, `hero-960.webp`) for smaller screens; the other photos are 900px wide. The atlas photo also serves as the default tournament cover.
 
 | Local file | Pexels source |
 | --- | --- |

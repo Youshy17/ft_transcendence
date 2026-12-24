@@ -1,25 +1,48 @@
-import { Suspense, useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Suspense, useEffect, useState } from 'react';
+import { Outlet, useLocation, useNavigationType } from 'react-router';
 import { joinTarget, organizeTarget } from '../homeNavigation';
 import type { ActionTarget, HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
 import { PageStatus } from './PageStatus';
 
-export type SiteOutlet = { organize: ActionTarget; join: ActionTarget; destinations: HomeDestinations; onUnavailable: ShowNotice };
+export type SiteOutlet = {
+  organize: ActionTarget; canOrganize: boolean; join: ActionTarget; destinations: HomeDestinations; onUnavailable: ShowNotice;
+};
 
 type SiteLayoutProps = { viewer: Viewer; destinations: HomeDestinations; onLogout?: () => void };
 
 export function SiteLayout({ viewer, destinations, onLogout }: SiteLayoutProps) {
   const [notice, setNotice] = useState('');
-  const onHome = useLocation().pathname === '/';
+  const { pathname, hash } = useLocation();
+  const navigationType = useNavigationType();
+  const onHome = pathname === '/';
+
+  // A link opens the next page at its top, or at the section it names (/#features).
+  // Back and forward (POP) keep the position the browser restores.
+  useEffect(() => {
+    if (navigationType === 'POP') return;
+    if (!hash) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+    let frame = 0;
+    let tries = 0;
+    const scrollToSection = () => {
+      const section = document.getElementById(decodeURIComponent(hash.slice(1)));
+      if (section) section.scrollIntoView();
+      else if (tries++ < 60) frame = requestAnimationFrame(scrollToSection); // the page may still be loading
+    };
+    scrollToSection();
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, hash, navigationType]);
   const organize = organizeTarget(viewer, destinations);
   const join = joinTarget(viewer, destinations);
-  const outlet: SiteOutlet = { organize, join, destinations, onUnavailable: setNotice };
+  const canOrganize = (viewer.kind === 'registered' || viewer.kind === 'admin') && viewer.canOrganize;
+  const outlet: SiteOutlet = { organize, canOrganize, join, destinations, onUnavailable: setNotice };
 
   return (
     <>
-      <a className="skip-link" href="#main-content">Skip to content</a>
       <Navbar viewer={viewer} destinations={destinations} onUnavailable={setNotice} onHome={onHome} onLogout={onLogout} />
       <main id="main-content" tabIndex={-1}>
         <Suspense fallback={<PageStatus title="Loading" message="Loading the page…" loading />}>

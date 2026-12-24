@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { target } from '../homeNavigation';
 import type { HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { AccountPicture } from './AccountPicture';
-import { NotificationLink } from './notifications/NotificationLink';
+import { NotificationMenu } from './notifications/NotificationMenu';
 import { HomeAction } from './HomeAction';
 import { PitchLogo } from './PitchLogo';
 
@@ -20,7 +20,6 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
   const menuToggle = useRef<HTMLButtonElement>(null);
   const firstMenuLink = useRef<HTMLAnchorElement>(null);
   const closeMenu = () => setMenuOpen(false);
-  const homePrefix = onHome ? '' : '/';
 
   useEffect(() => {
     if (menuOpen) firstMenuLink.current?.focus();
@@ -39,19 +38,21 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
       }}
     >
       <div className="wrap nav-inner">
-        <PitchLogo href={`${homePrefix}#top`} />
+        {/* on the home page these scroll back to the top; elsewhere they open it without reloading the site */}
+        <PitchLogo href={onHome ? '#top' : '/'} clientSide={!onHome} />
         <nav className="nav-links" id="main-navigation" aria-label="Main navigation" data-open={menuOpen}>
-          <a href={`${homePrefix}#top`} aria-current={onHome ? 'page' : undefined} ref={firstMenuLink} onClick={closeMenu}>Home</a>
-          <a href={`${homePrefix}#features`} onClick={closeMenu}>Features</a>
+          {onHome
+            ? <a href="#top" aria-current="page" ref={firstMenuLink} onClick={closeMenu}>Home</a>
+            : <Link to="/" ref={firstMenuLink} onClick={closeMenu}>Home</Link>}
           <NavLink to="/tournaments" onClick={closeMenu}>Tournaments</NavLink>
           <NavLink to="/matches" onClick={closeMenu}>Matches</NavLink>
           {viewer.kind === 'registered' && (
             <HomeAction
-              action={target(destinations.myTournaments, 'My tournaments is not connected yet.')}
+              action={target(destinations.myTournaments, 'My teams is not connected yet.')}
               onUnavailable={onUnavailable}
               onActivate={handlePrivateNav}
             >
-              My tournaments
+              My teams
             </HomeAction>
           )}
           {viewer.kind === 'admin' && (
@@ -86,7 +87,7 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
             </>
           ) : (
             <>
-              <NotificationLink onActivate={closeMenu} />
+              <NotificationMenu variant="site" onOpen={closeMenu} />
               <HomeAction
                 action={target(destinations.account, 'The account page is not connected yet.')}
                 className="nav-profile"

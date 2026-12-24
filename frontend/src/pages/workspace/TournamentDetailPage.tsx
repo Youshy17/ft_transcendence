@@ -22,7 +22,7 @@ import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   genderProblem, tournamentGenderLabels, tournamentStatusLabels, tournamentTone, whoCanPlay,
 } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { GenderField } from './GenderField';
 import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
@@ -636,10 +636,7 @@ export default function TournamentDetailPage() {
         )}
       />
       {t.status === 'completed' && winner && (
-        <div className={`${ui.card} workspace-success workspace-champion`} role="status">
-          <Trophy size={22} aria-hidden="true" />
-          <p><strong>{winner}</strong> won {t.name}.</p>
-        </div>
+        <Notice tone="champion" icon={Trophy}><p><strong>{winner}</strong> won {t.name}.</p></Notice>
       )}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">

@@ -1,9 +1,9 @@
 import type { ActionTarget, ShowNotice } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
 
-type CallToActionProps = { join: ActionTarget; organize: ActionTarget; onUnavailable: ShowNotice };
+type CallToActionProps = { join: ActionTarget; organize: ActionTarget; canOrganize: boolean; onUnavailable: ShowNotice };
 
-export function CallToAction({ join, organize, onUnavailable }: CallToActionProps) {
+export function CallToAction({ join, organize, canOrganize, onUnavailable }: CallToActionProps) {
   return (
     <section className="call-to-action" aria-labelledby="create-title">
       <div className="wrap">
@@ -15,7 +15,7 @@ export function CallToAction({ join, organize, onUnavailable }: CallToActionProp
         <p className="call-to-action-note">
           Want to run your own tournament?{' '}
           <HomeAction action={organize} onUnavailable={onUnavailable} className="call-to-action-link">
-            {'href' in organize ? 'Create one' : 'Become an organizer'}
+            {canOrganize ? 'Create one' : 'Become an organizer'}
           </HomeAction>
         </p>
       </div>

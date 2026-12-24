@@ -4,7 +4,7 @@ import playersPhoto from '../assets/v9/players.webp';
 import type { ActionTarget, ShowNotice } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
 
-type AudiencePanel = { title: string; description: string; photo: string; label: string };
+type AudiencePanel = { title: string; description: string; photo: string; label: string; href?: string };
 
 const organizers: AudiencePanel = {
   title: 'For organizers.',
@@ -19,12 +19,14 @@ const audiences: readonly AudiencePanel[] = [
     description: 'Find your next competition, play with your team and follow your progress.',
     photo: playersPhoto,
     label: 'Find a tournament',
+    href: '/tournaments',
   },
   {
     title: 'For fans.',
     description: 'Stay close to the action. Explore fixtures, scores and tournament standings.',
     photo: fansPhoto,
     label: 'Follow the game',
+    href: '/matches',
   },
 ];
 
@@ -56,7 +58,7 @@ export function AudienceSection({ organize, onUnavailable }: { organize: ActionT
         <div className="audience-grid">
           <AudiencePanel panel={organizers} action={organize} onUnavailable={onUnavailable} />
           {audiences.map((panel) => (
-            <AudiencePanel key={panel.title} panel={panel} action={{ href: '#tournaments' }} onUnavailable={onUnavailable} />
+            <AudiencePanel key={panel.title} panel={panel} action={{ href: panel.href ?? '/tournaments' }} onUnavailable={onUnavailable} />
           ))}
         </div>
       </div>
