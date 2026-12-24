@@ -71,7 +71,7 @@ services:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     restart: unless-stopped
     privileged: true
-    command: ["--housekeeping_interval=15s", "--docker_only=true"]
+    command: ["--housekeeping_interval=5s", "--allow_dynamic_housekeeping=false", "--docker_only=true"]
     volumes:
       - /:/rootfs:ro
       - /sys:/sys:ro

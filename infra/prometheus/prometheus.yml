@@ -1,6 +1,6 @@
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+  scrape_interval: 5s        # read every /metrics page every 5 s: changes show up quickly in Grafana
+  evaluation_interval: 5s    # check the alert rules every 5 s
 
 # Alert rules: their state is shown at http://localhost:9090/alerts and in Grafana
 rule_files:
