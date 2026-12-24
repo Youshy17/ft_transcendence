@@ -1,48 +1,29 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  ChevronDown, CircleUserRound, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, Trophy, Users, UsersRound, X,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronDown, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, UsersRound, X } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AccountPicture } from '../AccountPicture';
 import { NotificationMenu } from '../notifications/NotificationMenu';
 import { PitchLogo } from '../PitchLogo';
 import { initialsFor } from './dashboardModel';
 import { useMenuFocus } from './useMenuFocus';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
+import { CREATE_PATH, primaryItems } from './workspaceNav';
+import type { PrimaryItem } from './workspaceNav';
 import './dashboard.css';
-
-type PrimaryItem = {
-  id: 'overview' | 'tournaments' | 'teams' | 'profile';
-  label: string;
-  desktopLabel?: string;
-  icon: LucideIcon;
-  to: string;
-  end?: boolean;
-};
-
-const primaryItems: readonly PrimaryItem[] = [
-  { id: 'overview', label: 'Overview', icon: Home, to: '/account', end: true },
-  { id: 'tournaments', label: 'Tournaments', icon: Trophy, to: '/account/tournaments' },
-  { id: 'teams', label: 'Teams', desktopLabel: 'My teams', icon: Users, to: '/account/teams' },
-  { id: 'profile', label: 'Profile', desktopLabel: 'Player profile', icon: CircleUserRound, to: '/account/player' },
-];
 
 const navClass = ({ isActive }: { isActive: boolean }) => `workspace-nav-item${isActive ? ' workspace-nav-item--active' : ''}`;
 
-const CREATE_PATH = '/account/tournaments/new';
-
-function NavigationItem({ item, mobile = false }: { item: PrimaryItem; mobile?: boolean }) {
+// One of the phone's bottom-bar pages.
+function NavigationItem({ item }: { item: PrimaryItem }) {
   const Icon = item.icon;
-  const label = mobile ? item.label : item.desktopLabel ?? item.label;
-  // the create form lives under /account/tournaments but has its own menu item
   const creating = useLocation().pathname === CREATE_PATH;
   const className = item.id === 'tournaments' && creating ? 'workspace-nav-item' : navClass;
 
   return (
     <NavLink className={className} to={item.to} end={item.end}>
       <Icon size={18} aria-hidden="true" />
-      <span>{label}</span>
+      <span>{item.label}</span>
     </NavLink>
   );
 }
@@ -190,36 +171,7 @@ export function WorkspaceShell({
   return (
     <div className="workspace-shell">
       <a className="skip-link" href="#workspace-content">Skip to dashboard content</a>
-      <aside className="workspace-sidebar" aria-label="Workspace navigation">
-        <PitchLogo href="/" clientSide />
-        <nav className="workspace-sidebar-nav" aria-label="Dashboard">
-          <div className="workspace-nav-group">
-            <p className="workspace-nav-label">Workspace</p>
-            <NavigationItem item={primaryItems[0]} />
-          </div>
-          <div className="workspace-nav-group">
-            <p className="workspace-nav-label">Your football</p>
-            {primaryItems.slice(1).map((item) => <NavigationItem key={item.id} item={item} />)}
-            <FriendsItem friendRequests={friendRequests} />
-          </div>
-          <div className="workspace-nav-group">
-            <p className="workspace-nav-label">{isOrganizer ? 'Organizer' : 'Get involved'}</p>
-            {isOrganizer && <OrganizedItem reviewsWaiting={reviewsWaiting} />}
-            <CreateTournamentItem canOrganize={canOrganize} />
-          </div>
-          {isAdmin && (
-            <div className="workspace-nav-group">
-              <p className="workspace-nav-label">Administration</p>
-              <AdminUsersItem />
-            </div>
-          )}
-          <div className="workspace-nav-group">
-            <p className="workspace-nav-label">Account</p>
-            <NavLink className={navClass} to="/account/settings"><Settings size={18} aria-hidden="true" /><span>Settings</span></NavLink>
-          </div>
-        </nav>
-        <p className="workspace-sidebar-note">Made for the love of football.</p>
-      </aside>
+      <WorkspaceSidebar isOrganizer={isOrganizer} canOrganize={canOrganize} isAdmin={isAdmin} reviewsWaiting={reviewsWaiting} friendRequests={friendRequests} />
 
       <div className="workspace-main-column">
         <header className="workspace-topbar">
@@ -233,7 +185,7 @@ export function WorkspaceShell({
       </div>
 
       <nav className="workspace-mobile-nav" aria-label="Mobile workspace navigation">
-        {primaryItems.map((item) => <NavigationItem key={item.id} item={item} mobile />)}
+        {primaryItems.map((item) => <NavigationItem key={item.id} item={item} />)}
         <MoreMenu isOrganizer={isOrganizer} canOrganize={canOrganize} isAdmin={isAdmin} reviewsWaiting={reviewsWaiting}
           friendRequests={friendRequests} onLogout={onLogout} />
       </nav>

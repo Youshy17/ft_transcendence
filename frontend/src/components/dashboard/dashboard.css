@@ -4,38 +4,13 @@
   --workspace-selected: #eff5dc;
   --workspace-icon-surface: #f3f6ed;
   display: grid;
-  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   min-height: 100svh;
   background: var(--paper);
   color: var(--ink);
 }
 
-.workspace-sidebar {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-  width: 244px;
-  height: 100svh;
-  padding: 25px 17px 18px;
-  border-right: 1px solid var(--workspace-border);
-  background: var(--white);
-}
-
-.workspace-sidebar .logo { align-self: flex-start; min-height: 44px; }
-.workspace-sidebar-nav { display: grid; gap: 23px; }
-.workspace-nav-group { display: grid; gap: 4px; }
-.workspace-nav-label {
-  margin: 0 0 5px;
-  padding-inline: 11px;
-  color: #748075;
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
+/* The desktop sidebar is Tailwind (WorkspaceSidebar.tsx). These items are the phone's bottom bar and its More menu. */
 .workspace-nav-item {
   display: flex;
   align-items: center;
@@ -57,10 +32,6 @@
 
 .workspace-nav-item > svg { flex: none; color: var(--green); }
 .workspace-nav-item--active { background: var(--workspace-selected); color: #1f3527; font-weight: 750; }
-.workspace-nav-item--disabled { color: #727b73; opacity: 0.78; cursor: not-allowed; }
-.workspace-nav-item--disabled > svg { color: #667769; }
-.workspace-coming-soon { margin-inline-start: auto; color: #788176; font-size: 0.625rem; font-weight: 600; white-space: nowrap; }
-.workspace-sidebar-note { margin-top: auto; padding: 14px 11px 0; border-top: 1px solid var(--workspace-border); color: var(--workspace-muted); font-size: 0.75rem; }
 
 .workspace-main-column { min-width: 0; }
 .workspace-topbar {
@@ -182,8 +153,6 @@
 .workspace-mobile-nav { display: none; }
 
 @media (max-width: 1050px) {
-  .workspace-shell { grid-template-columns: 220px minmax(0, 1fr); }
-  .workspace-sidebar { width: 220px; padding-inline: 13px; }
   .workspace-content { padding-inline: 22px; }
   .workspace-summary-grid { grid-template-columns: minmax(0, 1fr) 250px; }
   .workspace-content-grid { grid-template-columns: minmax(0, 1fr); }
@@ -192,7 +161,6 @@
 
 @media (max-width: 760px) {
   .workspace-shell { display: block; min-height: 100svh; }
-  .workspace-sidebar { display: none; }
   .workspace-topbar { height: 64px; justify-content: flex-end; gap: 9px; padding-inline: 13px; }
   .workspace-mobile-brand { display: block; margin-right: auto; }
   .workspace-mobile-brand .logo { min-height: 44px; font-size: 1.5rem; }
@@ -242,7 +210,6 @@
 
   .workspace-mobile-nav .workspace-nav-item > svg, .workspace-mobile-item > svg { width: 19px; height: 19px; }
   .workspace-mobile-nav .workspace-nav-item--active, .workspace-mobile-item--active { background: var(--workspace-selected); color: var(--green); font-weight: 800; }
-  .workspace-mobile-nav .workspace-nav-item--disabled { color: #747c74; opacity: 0.65; cursor: not-allowed; }
   .workspace-more-menu { position: fixed; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); left: 10px; width: auto; }
   .workspace-more-menu .workspace-nav-item { flex-direction: row; justify-content: flex-start; min-height: 44px; padding: 8px 10px; font-size: 0.8125rem; text-align: start; }
 }
