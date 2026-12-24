@@ -15,10 +15,10 @@ const google = require('../lib/google');
 
 const router = Router();
 
-
 const REFRESH_COOKIE = 'ft_refresh';
 const REFRESH_COOKIE_PATH = process.env.ROUTE_PREFIX || '/api/auth';
 
+// Returns the account fields that can be sent to the client, with more fields for an admin.
 function publicUser(user, admin = false) {
   return {
     id: user.id,
@@ -33,6 +33,7 @@ function publicUser(user, admin = false) {
   };
 }
 
+// Returns the security options of the refresh cookie.
 function cookieOptions(req) {
   return {
     httpOnly: true,
@@ -42,11 +43,12 @@ function cookieOptions(req) {
   };
 }
 
+// Deletes the refresh cookie from the browser.
 function clearRefreshCookie(req, res) {
   res.clearCookie(REFRESH_COOKIE, cookieOptions(req));
 }
 
-// Answers the token response and sets the refresh cookie.
+// Sets the refresh cookie and answers with a new access token.
 function sendSession(req, res, user, refreshToken) {
   const accessToken = generateAccessToken(user);
   const claims = require('jsonwebtoken').decode(accessToken);
@@ -54,11 +56,12 @@ function sendSession(req, res, user, refreshToken) {
   return res.json({ accessToken, tokenType: 'Bearer', expiresIn: claims.exp - claims.iat, user: publicUser(user) });
 }
 
+// Returns the browser and the IP address saved with a session.
 function sessionMeta(req) {
   return { userAgent: req.get('user-agent') || '', ip: req.ip || '' };
 }
 
-// Best-effort publisher confirms delivery to the broker. Publish after commit.
+// Publishes an auth event to RabbitMQ, without failing the request if RabbitMQ is down.
 async function publishAuthEvent(req, key, user, actorId, data) {
   if (!rabbit.enabled) return;
   try {
@@ -76,11 +79,12 @@ async function publishAuthEvent(req, key, user, actorId, data) {
   }
 }
 
+// GET /ping: shows that the service is running.
 router.get('/ping', (_req, res) => {
   res.json({ pong: true, service: process.env.SERVICE_NAME });
 });
 
-// POST <ROUTE_PREFIX>/register
+// POST /register: creates an account and sends the email confirmation code.
 router.post('/register', validateRegister, async (req, res, next) => {
   try {
     const { email, password } = req.validated;
@@ -101,8 +105,6 @@ router.post('/register', validateRegister, async (req, res, next) => {
       throw error;
     }
 
-    // The account exists but cannot log in until the emailed code is confirmed.
-    // If the mail fails, the user can retry with POST /register/resend-code (login sends a new one).
     let verification = null;
     try {
       verification = await twoFactor.createChallenge(user, 'verify_email', sessionMeta(req));
@@ -115,7 +117,7 @@ router.post('/register', validateRegister, async (req, res, next) => {
   }
 });
 
-// POST <ROUTE_PREFIX>/login
+// POST /login: checks the password, then opens a session or asks for an emailed code.
 router.post('/login', loginRateLimit, validateLogin, async (req, res, next) => {
   try {
     const { email, password } = req.validated;
@@ -132,7 +134,6 @@ router.post('/login', loginRateLimit, validateLogin, async (req, res, next) => {
       if (current.passwordHash !== user.passwordHash) 
         throw new AppError(401, 'invalid_credentials', 'Invalid email or password.');
       if (!current.emailVerifiedAt) {
-        // Send a fresh code so the frontend can show the verify screen directly.
         const challenge = await twoFactor.createChallenge(current, 'verify_email', sessionMeta(req));
         throw new AppError(403, 'email_not_verified', 'Confirm your email first.', challenge);
       }
@@ -151,22 +152,22 @@ router.post('/login', loginRateLimit, validateLogin, async (req, res, next) => {
   }
 });
 
-// Google OAuth uses the same account, session and 2FA logic as password login.
-// The temporary browser cookie must be Lax (Google redirects from another site).
+// Returns the options of the temporary cookie used during the Google login.
 function oauthCookieOptions(req) {
   return { ...cookieOptions(req), sameSite: 'lax', path: `${REFRESH_COOKIE_PATH}/oauth/google` };
 }
 
+// Stops the browser from caching or sharing the Google login URLs.
 function oauthHeaders(res) {
   res.set('Cache-Control', 'no-store');
   res.set('Referrer-Policy', 'no-referrer');
 }
 
+// GET /oauth/google: sends the user to Google to log in or to link an account.
 router.get('/oauth/google', async (req, res, next) => {
   oauthHeaders(res);
   try {
     let linkProof = null;
-    // Linking is explicit and requires an already authenticated browser session.
     if (req.query.link === '1') {
       const token = parseCookies(req.get('cookie'))[REFRESH_COOKIE];
       linkProof = await refreshTokens.sessionProof(token);
@@ -180,6 +181,7 @@ router.get('/oauth/google', async (req, res, next) => {
   }
 });
 
+// GET /oauth/google/callback: finishes the Google login and opens a session or starts the 2FA step.
 router.get('/oauth/google/callback', async (req, res) => {
   oauthHeaders(res);
   const browser = parseCookies(req.get('cookie'))[google.COOKIE];
@@ -204,11 +206,9 @@ router.get('/oauth/google/callback', async (req, res) => {
     });
     const returnTo = google.safeReturnTo(flow.returnTo);
     if (result.challenge) {
-      // The existing POST /login/2fa endpoint completes this login.
       return res.redirect(302, `/login/2fa?${new URLSearchParams({ challengeId: result.challenge.challengeId, returnTo })}`);
     }
     res.cookie(REFRESH_COOKIE, result.token, { ...cookieOptions(req), maxAge: refreshTokens.TTL_SECONDS * 1000 });
-    // Frontend callback calls POST /api/auth/refresh to obtain the platform JWT.
     return res.redirect(302, `/auth/callback?${new URLSearchParams({ returnTo })}`);
   } catch (error) {
     const codes = ['oauth_email_unverified', 'oauth_link_required', 'account_disabled', 'dependency_unavailable'];
@@ -218,8 +218,7 @@ router.get('/oauth/google/callback', async (req, res) => {
   }
 });
 
-// POST <ROUTE_PREFIX>/refresh
-// Uses the HttpOnly cookie; rotation preserves the session UUID.
+// POST /refresh: renews the session and returns a new access token, or nulls if there is no session.
 router.post('/refresh', async (req, res, next) => {
   try {
     const token = parseCookies(req.get('cookie'))[REFRESH_COOKIE];
@@ -230,8 +229,6 @@ router.post('/refresh', async (req, res, next) => {
     });
     return sendSession(req, res, result.user, result.token);
   } catch (error) {
-    // "No session" is a normal state (logged out, cookie expired), not an error:
-    // answer 200 with nulls so Chrome does not print a red 401 on every page load.
     if (['invalid_refresh_token', 'account_disabled', 'user_not_found'].includes(error.code)) {
       clearRefreshCookie(req, res);
       return res.json({ accessToken: null, tokenType: null, expiresIn: null, user: null });
@@ -240,13 +237,12 @@ router.post('/refresh', async (req, res, next) => {
   }
 });
 
-// GET <ROUTE_PREFIX>/me
+// GET /me: returns the account of the logged-in user.
 router.get('/me', requireAuth, (req, res) => {
   res.json({ user: publicUser(req.auth.user) });
 });
 
-// POST <ROUTE_PREFIX>/logout
-// Works without an access token (it may already have expired): the refresh cookie is revoked.
+// POST /logout: closes the current session.
 router.post('/logout', async (req, res, next) => {
   try {
     const token = parseCookies(req.get('cookie'))[REFRESH_COOKIE];
@@ -258,6 +254,7 @@ router.post('/logout', async (req, res, next) => {
   }
 });
 
+// POST /logout-all: closes all the sessions of the user.
 router.post('/logout-all', requireAuth, async (req, res, next) => {
   try {
     await authStore.withAccount(req.auth.user.id, (user) => refreshTokens.revokeAllSessions(user.id));
@@ -268,7 +265,7 @@ router.post('/logout-all', requireAuth, async (req, res, next) => {
   }
 });
 
-// Change the password and revoke other sessions.
+// PUT /me/password: changes the password and closes the other sessions.
 router.put('/me/password', requireAuth, validatePassword, async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.validated;
@@ -292,8 +289,7 @@ router.put('/me/password', requireAuth, validatePassword, async (req, res, next)
   }
 });
 
-// GET <ROUTE_PREFIX>/users?ids=a,b (admin): the accounts' email and role, for the admin users page.
-// Unknown ids are left out.
+// GET /users?ids=a,b: returns several accounts to an admin.
 router.get('/users', requireAuth, requireRole('admin'), validateIds, async (req, res, next) => {
   try {
     const users = await authStore.findByIds(req.validated.ids);
@@ -303,7 +299,7 @@ router.get('/users', requireAuth, requireRole('admin'), validateIds, async (req,
   }
 });
 
-// GET a single account (admin only).
+// GET /users/:userId: returns one account to an admin.
 router.get('/users/:userId', requireAuth, requireRole('admin'), validateUserId, async (req, res, next) => {
   try {
     const user = await authStore.findById(req.params.userId);
@@ -314,7 +310,7 @@ router.get('/users/:userId', requireAuth, requireRole('admin'), validateUserId, 
   }
 });
 
-// Confirm the registration code: marks the email verified and logs the user in.
+// POST /register/verify: confirms the email with the code and logs the user in.
 router.post('/register/verify', validateChallenge, async (req, res, next) => {
   try {
     const { challengeId, code } = req.validated;
@@ -335,6 +331,7 @@ router.post('/register/verify', validateChallenge, async (req, res, next) => {
   }
 });
 
+// POST /register/resend-code: sends a new email confirmation code.
 router.post('/register/resend-code', validateResend, async (req, res, next) => {
   try {
     await twoFactor.resend(req.validated.challengeId);
@@ -344,7 +341,7 @@ router.post('/register/resend-code', validateResend, async (req, res, next) => {
   }
 });
 
-// Finish a password or Google login only after the one-time email challenge is verified.
+// POST /login/2fa: finishes the login with the 2FA code.
 router.post('/login/2fa', validateChallenge, async (req, res, next) => {
   try {
     const { challengeId, code } = req.validated;
@@ -362,6 +359,7 @@ router.post('/login/2fa', validateChallenge, async (req, res, next) => {
   }
 });
 
+// POST /login/2fa/resend: sends a new 2FA login code.
 router.post('/login/2fa/resend', validateResend, async (req, res, next) => {
   try {
     await twoFactor.resend(req.validated.challengeId);
@@ -371,8 +369,8 @@ router.post('/login/2fa/resend', validateResend, async (req, res, next) => {
   }
 });
 
-// Enabling and disabling use separate purpose-bound challenges.
 for (const purpose of ['enable', 'disable']) {
+  // POST /2fa/enable and /2fa/disable: sends a code to confirm the change.
   router.post(`/2fa/${purpose}`, requireAuth, async (req, res, next) => {
     try {
       const user = req.auth.user;
@@ -382,6 +380,8 @@ for (const purpose of ['enable', 'disable']) {
       return next(error);
     }
   });
+
+  // POST /2fa/enable/confirm and /2fa/disable/confirm: turns 2FA on or off after checking the code.
   router.post(`/2fa/${purpose}/confirm`, requireAuth, validateChallenge, async (req, res, next) => {
     try {
       const { challengeId, code } = req.validated;

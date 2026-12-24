@@ -4,18 +4,16 @@ const { Sequelize } = require('sequelize');
 const fs = require('fs');
 const path = require('path');
 
-// Sequelize is the ORM: it turns model operations into SQL and turns returned
-// database rows into JavaScript objects.
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: 'postgres',
   logging: false,
   pool: { max: 10, min: 0, acquire: 30000, idle: 10000 },
 });
 
+// Connects to the database and runs the migrations that were not applied yet.
 async function initialize() {
   await sequelize.authenticate();
 
-  // Apply the migration once; never rewrite roles on each startup.
   await sequelize.transaction(async (transaction) => {
     const options = { transaction };
     await sequelize.query('SELECT pg_advisory_xact_lock(1764603001)', options);
@@ -31,6 +29,7 @@ async function initialize() {
   });
 }
 
+// Tells if the database is "up" or "down".
 async function check() {
   try {
     await sequelize.authenticate();

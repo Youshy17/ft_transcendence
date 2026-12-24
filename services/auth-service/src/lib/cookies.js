@@ -1,6 +1,6 @@
 'use strict';
 
-// Minimal Cookie header parser (Express does not parse cookies on its own).
+// Turns the Cookie header into an object and ignores malformed values.
 function parseCookies(header) {
   const cookies = Object.create(null);
   if (typeof header !== 'string') return cookies;
@@ -13,12 +13,9 @@ function parseCookies(header) {
     try {
       cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
     } catch (_error) {
-      // a malformed value is ignored, not fatal
     }
   }
   return cookies;
 }
 
 module.exports = { parseCookies };
-
-

@@ -3,6 +3,7 @@
 const { dependency } = require('./errors');
 let transporter;
 
+// Sends the 6-digit code by email.
 async function sendVerificationCode(email, code, purpose = 'login') {
   try {
     if (!process.env.SMTP_HOST || !process.env.MAIL_FROM) throw new Error('SMTP configuration missing');

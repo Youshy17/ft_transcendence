@@ -7,6 +7,7 @@ const QUEUE = 'auth.user_events';
 const ROUTES = ['user.roles_changed', 'user.user_deleted', 'user.user_restored'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Checks the content of a user event and puts its ids in lowercase.
 function validateUserEvent(key, event) {
   if (!ROUTES.includes(key) || !event || typeof event !== 'object'
       || event.v !== 1 || typeof event.eventId !== 'string' || !UUID.test(event.eventId)
@@ -32,8 +33,10 @@ function validateUserEvent(key, event) {
   };
 }
 
+// Builds the consumer that applies the user-service events to the accounts.
 function createUserConsumer({ exchange = 'ft.events', logger = console,
   processEvent = authStore.applyUserEvent, retryDelay = 3000 } = {}) {
+  // Creates the queue, binds it to the user events and starts reading the messages.
   return async function registerUserConsumer(channel) {
     await channel.assertQueue(QUEUE, { durable: true });
     for (const key of ROUTES) {
@@ -49,6 +52,7 @@ function createUserConsumer({ exchange = 'ft.events', logger = console,
       void handleDelivery(message).catch(() => logger.error('User event delivery channel closed'));
     }, { noAck: false });
 
+    // Processes one message, then confirms it, retries it or rejects it.
     async function handleDelivery(message) {
       const key = message.fields.routingKey;
       let event;
@@ -71,7 +75,6 @@ function createUserConsumer({ exchange = 'ft.events', logger = console,
         return;
       }
 
-      // ACK only after the account update and processed_events insert commit.
       channel.ack(message);
       logger.info({ routingKey: key, eventId: event.eventId, result }, 'user event processed');
     }

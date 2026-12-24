@@ -1,5 +1,6 @@
 'use strict';
 
+// Error with the HTTP status, code and details to send to the client.
 class AppError extends Error {
   constructor(statusCode, code, message, details = {}) {
     super(message);
@@ -9,18 +10,22 @@ class AppError extends Error {
   }
 }
 
+// Builds the JSON body used by every error answer.
 function errorBody(statusCode, error, message, details = {}) {
   return { statusCode, error, message, details };
 }
 
+// Builds the 400 error that lists the invalid fields.
 function invalid(fields) {
   return new AppError(400, 'invalid_input', 'Invalid input.', { fields });
 }
 
+// Builds the 503 error used when another service, such as Redis or the mail server, does not answer.
 function dependency(name) {
   return new AppError(503, 'dependency_unavailable', 'Dependency unavailable.', { dependency: name });
 }
 
+// Turns any error into a clean JSON answer without leaking internal details.
 function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
   if (err instanceof AppError) {

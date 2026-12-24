@@ -6,6 +6,7 @@ const { AppError } = require('../lib/errors');
 const { validRoles } = require('../lib/roles');
 const { UUID } = require('./validate');
 
+// Reads the access token from the "Authorization: Bearer <token>" header.
 function getBearerToken(req) {
   const header = req.get('authorization');
   if (!header)
@@ -20,6 +21,7 @@ function getBearerToken(req) {
   return parts[1];
 }
 
+// Lets the request continue only with a valid access token of an active account.
 function requireAuth(req, res, next) {
   const token = getBearerToken(req);
   if (!token)
@@ -45,6 +47,7 @@ function requireAuth(req, res, next) {
   }
 }
 
+// Lets the request continue only if the user has one of the allowed roles.
 function requireRole(...allowedRoles) {
   return (req, res, next) => {
     const user = req.auth && req.auth.user;
@@ -58,4 +61,3 @@ function requireRole(...allowedRoles) {
 }
 
 module.exports = { requireAuth, requireRole, getBearerToken };
-

@@ -11,6 +11,7 @@ let loop = null;
 let markReady;
 const ready = new Promise(resolve => { markReady = resolve; });
 
+// Connects to RabbitMQ and reconnects every time the connection is lost.
 function connect(registerConsumer) {
   if (!enabled || closing) return Promise.resolve();
   if (loop) return loop;
@@ -25,6 +26,8 @@ function connect(registerConsumer) {
         if (closing) break;
 
         let channelClosed = false;
+
+        // Logs the channel errors and closes the connection when a channel closes, so that it reconnects.
         function watchChannel(ch) {
           ch.on('error', error => console.error('RabbitMQ channel error:', error.code || error.name));
           ch.once('close', () => {
@@ -61,12 +64,13 @@ function connect(registerConsumer) {
   return loop;
 }
 
+// Tells if RabbitMQ is "up", "down" or "disabled".
 async function check() {
   if (!enabled) return 'disabled';
   return connection && channel && consumer ? 'up' : 'down';
 }
 
-// A publisher confirm indicates broker acceptance, not consumer processing.
+// Publishes an event and waits until RabbitMQ confirms that it received it.
 async function publish(routingKey, payload) {
   const ch = channel;
   if (!ch) throw new Error('RabbitMQ publisher not ready');
@@ -85,6 +89,7 @@ async function publish(routingKey, payload) {
   }
 }
 
+// Closes the connection and stops the reconnections.
 async function close() {
   closing = true;
   const conn = connection;

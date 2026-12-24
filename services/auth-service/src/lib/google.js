@@ -9,11 +9,20 @@ const COOKIE = 'ft_oauth';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+
+// Creates a random secret.
 const random = () => crypto.randomBytes(32).toString('base64url');
+
+// Returns the SHA-256 hash of a value.
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+
+// Checks that a value has the format of our random secrets.
 const validSecret = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+
+// Builds the error used when the Google login fails.
 const failed = () => new AppError(400, 'oauth_failed', 'Google sign-in failed.');
 
+// Reads the Google settings and checks that they are complete and safe.
 function config() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -25,7 +34,7 @@ function config() {
   return { clientId, clientSecret, redirectUri: `${publicUrl.origin}${prefix}/oauth/google/callback`, origin: publicUrl.origin };
 }
 
-// Only relative frontend paths; never redirect to an external site.
+// Keeps the return path only if it stays on our site, otherwise returns "/".
 function safeReturnTo(value) {
   if (typeof value !== 'string' || value.length > 1024 || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '/';
   try {
@@ -34,12 +43,12 @@ function safeReturnTo(value) {
     const url = new URL(value, 'https://local.invalid');
     if (url.origin !== 'https://local.invalid' || url.pathname.startsWith('//')) return '/';
     const result = url.pathname + url.search + url.hash;
-    // Reject ambiguous encoded path separators at the start of normalized paths.
     if (decodeURIComponent(result).startsWith('//')) return '/';
     return result;
   } catch (_error) { return '/'; }
 }
 
+// Saves a temporary login state in Redis and returns the Google login URL.
 async function start(returnTo, linkProof = null) {
   const settings = config();
   const state = random();
@@ -55,11 +64,13 @@ async function start(returnTo, linkProof = null) {
   return { url: url.toString(), browser };
 }
 
-// Verify the initiating browser and consume the state in one Redis operation.
+// Lua script that checks the browser and deletes the login state in one step, so it is used only once.
 const CONSUME = `
 local raw=redis.call('GET',KEYS[1]); if not raw then return nil end
 local data=cjson.decode(raw); if data.browserHash~=ARGV[1] then return nil end
 redis.call('DEL',KEYS[1]); return raw`;
+
+// Returns the saved login state, only once and only to the browser that started the login.
 async function consume(state, browser) {
   if (!validSecret(state) || !validSecret(browser)) throw failed();
   const raw = await refreshTokens.call(client => client.eval(CONSUME, 1, `auth:oauth:${state}`, hash(browser)));
@@ -67,6 +78,7 @@ async function consume(state, browser) {
   return JSON.parse(raw);
 }
 
+// Calls a Google URL and returns its JSON answer.
 async function googleJson(url, options) {
   let response;
   try {
@@ -77,8 +89,7 @@ async function googleJson(url, options) {
   try { return await response.json(); } catch (_error) { throw dependency('google'); }
 }
 
-// The code is exchanged on the backend only. The Google token is used only
-// for the HTTPS UserInfo request, never accepted from the browser or persisted.
+// Exchanges the Google code for the user's Google id and verified email.
 async function identity(code, codeVerifier) {
   if (typeof code !== 'string' || !code || code.length > 4096 || !validSecret(codeVerifier)) throw failed();
   const settings = config();

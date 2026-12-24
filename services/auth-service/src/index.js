@@ -18,16 +18,13 @@ const PREFIX = process.env.ROUTE_PREFIX || '/api/unnamed';
 const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]', 'res.headers.location'] });
 const app = express();
 app.disable('x-powered-by');
-// Caddy (on the private Docker network) terminates HTTPS: trust its X-Forwarded-Proto
-// so req.secure is right and the refresh cookie gets the Secure flag.
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.use(express.json());
 
-// ---- structured request logs (JSON on stdout -> Filebeat -> Logstash -> Elasticsearch)
 const quiet = new Set(['/health', '/metrics', `${PREFIX}/health`]);
 app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => quiet.has(req.url) }, serializers: {
+  // Hides the query string of Google login URLs in the logs, because it contains secret codes.
   req(req) {
-    // OAuth callback query strings contain authorization codes and state.
     if (typeof req.url === 'string' && req.url.split('?')[0].includes('/oauth/google')) {
       return { id: req.id, method: req.method, url: req.url.split('?')[0] };
     }
@@ -35,7 +32,6 @@ app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => quiet.has(req.url) },
   },
 } }));
 
-// ---- Prometheus metrics
 client.collectDefaultMetrics();
 const httpDuration = new client.Histogram({
   name: 'http_request_duration_seconds',
@@ -43,6 +39,8 @@ const httpDuration = new client.Histogram({
   labelNames: ['method', 'route', 'status_code'],
   buckets: [0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5],
 });
+
+// Measures the duration of every request for Prometheus.
 app.use((req, res, next) => {
   const stop = httpDuration.startTimer();
   res.on('finish', () => {
@@ -55,12 +53,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// GET /metrics: returns the metrics read by Prometheus.
 app.get('/metrics', async (_req, res) => {
   res.set('Content-Type', client.register.contentType);
   res.end(await client.register.metrics());
 });
 
-// ---- Health
+// GET /health: answers 200 if Postgres, Redis and RabbitMQ are up, otherwise 503.
 async function health(_req, res) {
   const checks = { postgres: await db.check() };
   if (redis.enabled) checks.redis = await redis.check();
@@ -76,24 +75,24 @@ async function health(_req, res) {
 app.get('/health', health);
 app.get(`${PREFIX}/health`, health);
 
-// ---- Business routes (devs: work in ./routes)
 app.use(PREFIX, routes);
 
-// ---- 404 + error handlers
+// Answers 404 for every unknown route.
 app.use((req, res) => res.status(404).json(errorBody(404, 'not_found', 'Route not found.')));
 app.use(errorHandler);
 
-// ---- Start / stop
 let server;
 
+// Prepares the database, starts the HTTP server and connects to RabbitMQ.
 async function start() {
   await db.initialize();
   logger.info('postgres orm initialized');
 
   server = app.listen(PORT, () => logger.info({ port: PORT, prefix: PREFIX }, 'service listening'));
-  rabbit.connect(createUserConsumer({ exchange: rabbit.EXCHANGE, logger })); // no-op without RABBITMQ_URL
+  rabbit.connect(createUserConsumer({ exchange: rabbit.EXCHANGE, logger }));
 }
 
+// Closes the server and all the connections before the process exits.
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   server.close(async () => {
