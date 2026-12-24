@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { KeyRound, Link2, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import type { AuthUser, TwoFactorChallenge } from '../../api/authTypes';
@@ -11,7 +10,7 @@ import { AccountInput } from '../../components/account/AccountField';
 import { GoogleLogo } from '../../components/account/GoogleButton';
 import { useGoogle } from '../../components/account/useGoogle';
 import { confirmAction } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ErrorText, LoadingText, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ErrorText, LoadingText, SettingsCard, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useCountdown } from '../../components/useCountdown';
 import { useSession } from '../../session/sessionContext';
@@ -101,13 +100,22 @@ function TwoFactorPanel({ account }: { account: AuthUser }) {
   };
 
   return (
-    <Panel title="Two-factor authentication" icon={ShieldCheck} actions={<Badge tone={enabled ? 'positive' : 'neutral'}>{enabled ? 'On' : 'Off'}</Badge>}>
-      <p className={ui.panelText}>
-        {enabled
-          ? `Each time you log in, we send a code to ${account.email}. Keep access to that mailbox.`
-          : `Protect your account even if someone learns your password: each time you log in, we send a code to ${account.email}.`}
-      </p>
-      {challenge ? (
+    <SettingsCard
+      title="Two-factor authentication"
+      badge={<Badge tone={enabled ? 'positive' : 'neutral'}>{enabled ? 'On' : 'Off'}</Badge>}
+      description={enabled
+        ? `Each time you log in, we send a code to ${account.email}. Keep access to that mailbox.`
+        : `Protect your account even if someone learns your password: each time you log in, we send a code to ${account.email}.`}
+      footer={challenge ? undefined : (
+        <>
+          {done && <p><SuccessText>Two-factor authentication is now {enabled ? 'on' : 'off'}.</SuccessText></p>}
+          <Button variant={enabled ? 'danger' : 'primary'} pending={sending} onClick={() => void send()}>
+            {sending ? 'Sending a code…' : enabled ? 'Turn off' : 'Turn on'}
+          </Button>
+        </>
+      )}
+    >
+      {challenge && (
         <CodeForm
           enabled={enabled}
           challenge={challenge}
@@ -117,14 +125,9 @@ function TwoFactorPanel({ account }: { account: AuthUser }) {
           onDone={() => { setChallenge(null); setProblem(null); setDone(true); }}
           onCancel={() => { setChallenge(null); setProblem(null); }}
         />
-      ) : (
-        <Button variant={enabled ? 'danger' : 'primary'} pending={sending} onClick={() => void send()}>
-          {sending ? 'Sending a code…' : enabled ? 'Turn off' : 'Turn on'}
-        </Button>
       )}
-      {done && <p><SuccessText>Two-factor authentication is now {enabled ? 'on' : 'off'}.</SuccessText></p>}
       {problem && <p className={ui.error} role="alert">{problem}</p>}
-    </Panel>
+    </SettingsCard>
   );
 }
 
@@ -157,47 +160,55 @@ function PasswordPanel({ account }: { account: AuthUser }) {
   });
 
   return (
-    <Panel title={hasPassword ? 'Password' : 'Set a password'} icon={KeyRound} id="settings-password">
-      <p className={ui.panelText}>
-        {hasPassword ? 'Changing it logs you out on your other devices.' : 'You log in with Google. With a password you can also log in with your email address.'}
-      </p>
-      <form className="account-form workspace-form" noValidate onSubmit={submit}>
-        {/* lets password managers save the new password for the right account */}
-        <input type="text" name="username" autoComplete="username" value={account.email} readOnly hidden />
-        {hasPassword && (
-          <AccountInput {...register('currentPassword')} id="settings-current-password" label="Current password" required revealPassword
-            autoComplete="current-password" error={errors.currentPassword?.message} />
-        )}
+    <SettingsCard
+      title={hasPassword ? 'Password' : 'Set a password'}
+      id="settings-password"
+      description={hasPassword ? 'Changing it logs you out on your other devices.' : 'You log in with Google. With a password you can also log in with your email address.'}
+      onSubmit={submit}
+      footer={(
+        <>
+          {saved && <p><SuccessText>Password saved.</SuccessText></p>}
+          <Button type="submit" variant="primary" pending={isSubmitting}>{hasPassword ? 'Change password' : 'Set password'}</Button>
+        </>
+      )}
+    >
+      {/* lets password managers save the new password for the right account */}
+      <input type="text" name="username" autoComplete="username" value={account.email} readOnly hidden />
+      {hasPassword && (
+        <AccountInput {...register('currentPassword')} id="settings-current-password" label="Current password" required revealPassword
+          autoComplete="current-password" error={errors.currentPassword?.message} />
+      )}
+      <div className="account-pair">
         <AccountInput {...register('newPassword')} id="settings-new-password" label="New password" required revealPassword
           autoComplete="new-password" hint="At least 8 characters." error={errors.newPassword?.message} />
         <AccountInput {...register('confirmPassword')} id="settings-confirm-password" label="Confirm new password" type="password" required
           autoComplete="new-password" error={errors.confirmPassword?.message} />
-        <div className={ui.buttonRow}>
-          <Button type="submit" variant="primary" pending={isSubmitting}>{hasPassword ? 'Change password' : 'Set password'}</Button>
-          {saved && <SuccessText>Password saved.</SuccessText>}
-        </div>
-        {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
-      </form>
-    </Panel>
+      </div>
+      {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
+    </SettingsCard>
   );
 }
 
 function GooglePanel({ account }: { account: AuthUser }) {
-  const google = useGoogle({ returnTo: '/account/settings', link: true });
+  const google = useGoogle({ returnTo: '/account/settings?section=security', link: true });
   return (
-    <Panel title="Google" icon={Link2} actions={<Badge tone={account.googleLinked ? 'positive' : 'neutral'}>{account.googleLinked ? 'Linked' : 'Not linked'}</Badge>}>
-      {account.googleLinked ? <p className={ui.panelText}>You can log in with your Google account.</p> : (
-        <>
-          <p className={ui.panelText}>Link Google to log in without your password. It must be the Google account of {account.email}.</p>
-          <Button pending={google.pending} onClick={google.start}><GoogleLogo />{google.pending ? 'Opening Google…' : 'Link Google'}</Button>
-        </>
+    <SettingsCard
+      title="Google"
+      badge={<Badge tone={account.googleLinked ? 'positive' : 'neutral'}>{account.googleLinked ? 'Linked' : 'Not linked'}</Badge>}
+      description={account.googleLinked
+        ? 'You can log in with your Google account.'
+        : `Link Google to log in without your password. It must be the Google account of ${account.email}.`}
+      footer={account.googleLinked ? undefined : (
+        <Button pending={google.pending} onClick={google.start}><GoogleLogo />{google.pending ? 'Opening Google…' : 'Link Google'}</Button>
       )}
+    >
       {google.error && <p className={ui.error} role="alert">{google.error}</p>}
-    </Panel>
+    </SettingsCard>
   );
 }
 
-function DevicesPanel() {
+// Settings › Devices.
+export function DevicesSection() {
   const { logoutEverywhere } = useSecurityActions();
   const { logout } = useSession();
   const navigate = useNavigate();
@@ -219,26 +230,31 @@ function DevicesPanel() {
   };
 
   return (
-    <Panel title="Your devices" icon={MonitorSmartphone}>
-      <p className={ui.panelText}>Did you leave your account open somewhere? Log out everywhere. Other devices can take up to 15 minutes.</p>
-      <Button pending={pending} onClick={() => void run()}>Log out everywhere</Button>
+    <SettingsCard
+      title="Log out everywhere"
+      description="Did you leave your account open on another computer or phone? Log out on every device, this one included. Other devices can take up to 15 minutes."
+      footer={<Button pending={pending} onClick={() => void run()}>Log out everywhere</Button>}
+    >
       <ErrorText error={error} fallback="You could not be logged out everywhere. Please try again." />
-    </Panel>
+    </SettingsCard>
   );
 }
 
-// How you log in.
-export function LoginSecurityPanels() {
+// Settings › Security: how you log in.
+export function SecuritySection() {
   const account = useAccountSecurity();
-  if (account.data) return <><TwoFactorPanel account={account.data} /><PasswordPanel account={account.data} /></>;
+  if (!account.data) {
+    return (
+      <SettingsCard title="Security">
+        {account.isError ? <ErrorText error={account.error} fallback="Your security settings could not be loaded." /> : <LoadingText>Loading your security settings…</LoadingText>}
+      </SettingsCard>
+    );
+  }
   return (
-    <Panel title="Security" icon={ShieldCheck}>
-      {account.isError ? <ErrorText error={account.error} fallback="Your security settings could not be loaded." /> : <LoadingText>Loading your security settings…</LoadingText>}
-    </Panel>
+    <>
+      <TwoFactorPanel account={account.data} />
+      <PasswordPanel account={account.data} />
+      <GooglePanel account={account.data} />
+    </>
   );
-}
-
-export function ConnectionPanels() {
-  const account = useAccountSecurity();
-  return <>{account.data && <GooglePanel account={account.data} />}<DevicesPanel /></>;
 }

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, FormEventHandler, ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router';
@@ -60,6 +60,45 @@ export function Panel({ title, icon: Icon, actions, children, className = '', id
       {children}
     </section>
   );
+}
+
+// One setting: its title and a short explanation, the setting itself, then its main button in a footer strip.
+// Given onSubmit, the whole card is the form, so the footer button can submit it.
+export function SettingsCard({ title, description, badge, footer, danger = false, onSubmit, id, children }: {
+  title: string;
+  description?: ReactNode;
+  badge?: ReactNode;
+  // a <p> in it goes on the left (a hint or "Saved."), buttons on the right
+  footer?: ReactNode;
+  danger?: boolean;
+  onSubmit?: FormEventHandler<HTMLFormElement>;
+  id?: string;
+  children?: ReactNode;
+}) {
+  const titleId = `${id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-title`;
+  const className = `min-w-0 rounded-card border bg-white shadow-card ${danger ? 'border-danger-line' : 'border-line'}`;
+  const content = (
+    <>
+      <div className="grid gap-4 p-[22px] phone:p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="grid min-w-0 gap-1">
+            <h3 id={titleId} className={`text-[1rem] leading-[1.3] tracking-[-0.01em] ${danger ? 'text-danger' : ''}`}>{title}</h3>
+            {description && <p className={`text-sm leading-[1.55] text-muted ${linkText}`}>{description}</p>}
+          </div>
+          {badge}
+        </div>
+        {children}
+      </div>
+      {footer && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-b-[10px] border-t border-divider bg-hover-soft px-[22px] py-3 text-xs text-muted phone:px-4 [&>p]:mr-auto">
+          {footer}
+        </div>
+      )}
+    </>
+  );
+  return onSubmit
+    ? <form className={className} id={id} aria-labelledby={titleId} noValidate onSubmit={onSubmit}>{content}</form>
+    : <section className={className} id={id} aria-labelledby={titleId}>{content}</section>;
 }
 
 export function EmptyState({ icon: Icon, children, compact = false }: { icon: LucideIcon; children: ReactNode; compact?: boolean }) {

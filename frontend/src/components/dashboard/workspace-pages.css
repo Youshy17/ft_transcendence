@@ -221,8 +221,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 /* Profile picture, people lists and statistics */
 .workspace-mobile-item { position: relative; }
 .workspace-mobile-item .workspace-notification-count { top: 2px; right: calc(50% - 22px); }
-.workspace-avatar-editor { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
-.workspace-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .workspace-profile-avatar--large { width: 72px; height: 72px; font-size: 1.125rem; }
 .workspace-person { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .workspace-person .workspace-profile-avatar { width: 38px; height: 38px; font-size: 0.75rem; }
@@ -369,7 +367,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
   .workspace-select select { min-width: 0; }
   .workspace-choices { grid-template-columns: minmax(0, 1fr); }
   .workspace-leaders { grid-template-columns: minmax(0, 1fr); }
-  .workspace-avatar-editor { flex-wrap: wrap; }
   .workspace-stats--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace-form > .workspace-button-row .workspace-button { flex: 1 1 auto; }
 }
