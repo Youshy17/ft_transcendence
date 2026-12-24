@@ -8,7 +8,7 @@ const ttlRaw = process.env.REFRESH_TOKEN_TTL || (process.env.REFRESH_TOKEN_TTL_S
 const m = /^(\d+)([smhd]?)$/.exec(ttlRaw);
 const TTL_SECONDS = m ? Number(m[1])*({'':1,s:1,m:60,h:3600,d:86400}[m[2]]) : 0;
 if (!Number.isSafeInteger(TTL_SECONDS)||TTL_SECONDS<=0) throw Error('Invalid REFRESH_TOKEN_TTL');
-const GRACE = 10000;
+const GRACE = 30000;
 
 // Derives a different secret key for each use.
 function keyForPurpose(purpose) {
@@ -44,13 +44,15 @@ redis.call('EXPIRE',KEYS[1],ARGV[5]); redis.call('SET',KEYS[2],ARGV[6],'EX',ARGV
 local ids=redis.call('SMEMBERS',KEYS[3]); for _,id in ipairs(ids) do if redis.call('EXISTS','auth:session:'..ARGV[6]..':'..id)==0 then redis.call('SREM',KEYS[3],id) end end
 redis.call('SADD',KEYS[3],ARGV[7]); redis.call('EXPIRE',KEYS[3],ARGV[5]); return 1`;
 
-// Lua script that replaces the refresh token, accepts a quick retry, and closes all the sessions if an old token is reused.
+// Lua script that replaces the refresh token at most once per GRACE, accepts the previous one during that time, and closes all the sessions if an older token is reused.
 const ROTATE=`
 local owner=redis.call('GET',KEYS[2]); if owner~=ARGV[5] then return 'invalid' end
 local current=redis.call('HGET',KEYS[1],'refreshTokenHash'); if not current then return 'invalid' end
 local time=redis.call('TIME'); local now=tonumber(time[1])*1000+math.floor(tonumber(time[2])/1000)
 local previous=redis.call('HGET',KEYS[1],'previousHash'); local rotated=tonumber(redis.call('HGET',KEYS[1],'rotatedAt') or '0')
-if current==ARGV[1] then
+if current==ARGV[1] and now-rotated<=tonumber(ARGV[3]) then
+  return 'same'
+elseif current==ARGV[1] then
   redis.call('HSET',KEYS[1],'used:'..current,'1','previousHash',current,'refreshTokenHash',ARGV[2],'rotatedAt',now)
 elseif previous==ARGV[1] and now-rotated<=tonumber(ARGV[3]) and current==ARGV[2] then
 else
@@ -67,14 +69,14 @@ const REVOKE=`
 local owner=redis.call('GET',KEYS[2]); if owner~=ARGV[1] then return 0 end
 local current=redis.call('HGET',KEYS[1],'refreshTokenHash'); local previous=redis.call('HGET',KEYS[1],'previousHash');
 local time=redis.call('TIME');local now=tonumber(time[1])*1000+math.floor(tonumber(time[2])/1000)
-if current~=ARGV[2] and not (previous==ARGV[2] and now-tonumber(redis.call('HGET',KEYS[1],'rotatedAt') or '0')<=10000) then return 0 end
+if current~=ARGV[2] and not (previous==ARGV[2] and now-tonumber(redis.call('HGET',KEYS[1],'rotatedAt') or '0')<=${GRACE}) then return 0 end
 redis.call('DEL',KEYS[1],KEYS[2]);redis.call('SREM',KEYS[3],ARGV[3]);return 1`;
 
 // Lua script that deletes all the sessions of a user, except the current one if its token is given.
 const REVOKE_ALL=`
 local keep=''; if ARGV[2]~='' then
 local k='auth:session:'..ARGV[1]..':'..ARGV[2];local current=redis.call('HGET',k,'refreshTokenHash');local prev=redis.call('HGET',k,'previousHash');local t=redis.call('TIME');local now=tonumber(t[1])*1000+math.floor(tonumber(t[2])/1000)
-if current==ARGV[3] or (prev==ARGV[3] and now-tonumber(redis.call('HGET',k,'rotatedAt') or '0')<=10000) then keep=ARGV[2] end end
+if current==ARGV[3] or (prev==ARGV[3] and now-tonumber(redis.call('HGET',k,'rotatedAt') or '0')<=${GRACE}) then keep=ARGV[2] end end
 for _,id in ipairs(redis.call('SMEMBERS',KEYS[1])) do if id~=keep then redis.call('DEL','auth:session:'..ARGV[1]..':'..id,'auth:session-owner:'..id);redis.call('SREM',KEYS[1],id) end end
 if keep=='' then redis.call('DEL',KEYS[1]) end;return 1`;
 
@@ -97,7 +99,7 @@ async function ownerOf(token) {
   return userId;
 }
 
-// Replaces the refresh token of a session with a new one.
+// Replaces the refresh token of a session with a new one, or returns the same one if it was just replaced.
 async function refreshSession(userId, token) {
   const parsed = parse(token);
   if (!parsed) throw invalidRefresh();
@@ -105,6 +107,7 @@ async function refreshSession(userId, token) {
   const next = `${parsed.id}.${secret}`;
   const result = await call((client) => client.eval(ROTATE, 3, session(userId, parsed.id), lookup(parsed.id),
     index(userId), hash(token), hash(next), GRACE, TTL_SECONDS, userId));
+  if (result === 'same') return token;
   if (result !== 'ok') throw invalidRefresh();
   return next;
 }
