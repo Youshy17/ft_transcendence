@@ -457,7 +457,8 @@ function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canM
       <small>{fixtureStatusLabels[fixture.status]}{fixture.scheduledAt && fixture.status !== 'finished' ? ` · ${formatDateTime(fixture.scheduledAt)}` : ''}{fixture.decidedBy === 'penalties' ? ' · Penalties' : ''}</small>
       {mode === 'view' && (canScore || canDate || hasMatch) && (
         <div className="workspace-fixture-actions">
-          {canScore && <Button variant="primary" onClick={() => setMode('result')}>Enter result</Button>}
+          {canScore && <ButtonLink variant="primary" to={`/account/matches/${fixture.id}/control`}>{fixture.status === 'live' ? 'Run live match' : 'Run match'}</ButtonLink>}
+          {canScore && <Button variant="ghost" onClick={() => setMode('result')}>Enter result</Button>}
           {canDate && <Button variant="ghost" onClick={() => setMode('date')}><CalendarClock size={14} aria-hidden="true" />{fixture.scheduledAt ? 'Change date' : 'Set date'}</Button>}
           {hasMatch && <ButtonLink variant="ghost" to={`/matches/${fixture.id}`}>View match</ButtonLink>}
         </div>

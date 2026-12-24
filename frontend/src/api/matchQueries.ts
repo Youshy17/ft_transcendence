@@ -1,6 +1,7 @@
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../session/sessionContext';
 import type { Bracket, Paged, Tournament } from './competitionTypes';
-import type { Lineups, Match, MatchEvent, MatchStatus } from './matchTypes';
+import type { Lineup, Lineups, Match, MatchEvent, MatchStatus } from './matchTypes';
 import { dataOf, queryString } from './queryHelpers';
 import { requestJson } from './request';
 import type { ApiPath } from './request';
@@ -138,4 +139,54 @@ export function useMatchPlayers(ids: readonly string[]) {
       return new Map(pages.flatMap((page) => page.items).map((user) => [user.id, user]));
     },
   });
+}
+
+// ---------- match control: an admin, the tournament's organizer or one of its moderators (checked by match-service) ----------
+
+export type GoalInput = { teamId: string; playerId: string; assistPlayerId: string | null; minute: number; ownGoal: boolean };
+export type CardInput = { teamId: string; playerId: string; card: 'yellow' | 'red'; minute: number };
+export type SubstitutionInput = { teamId: string; playerOutId: string; playerInId: string; minute: number };
+export type MatchEventInput =
+  | { kind: 'goals'; body: GoalInput }
+  | { kind: 'cards'; body: CardInput }
+  | { kind: 'substitutions'; body: SubstitutionInput };
+export type FinishInput = { decidedBy?: 'regular' | 'extra_time' | 'penalties'; penaltiesHome?: number; penaltiesAway?: number };
+
+type Send = <T>(path: ApiPath, body?: unknown, method?: 'POST' | 'PUT' | 'DELETE') => Promise<T | undefined>;
+
+// Every write changes the match, its events or its lineups: read them again (the socket usually got there first).
+function useMatchWrite<TVariables, TResult>(write: (send: Send, variables: TVariables) => Promise<TResult>) {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  const send: Send = async <T>(path: ApiPath, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') => {
+    const response = await request<T, unknown>(path, { method, body });
+    return response.kind === 'data' ? response.data : undefined;
+  };
+  return useMutation({
+    mutationFn: (variables: TVariables) => write(send, variables),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: matchKeys.all }),
+  });
+}
+
+export function useSaveLineup(matchId: string) {
+  return useMatchWrite((send, { teamId, starters, bench }: Lineup) =>
+    send<Lineup>(`${BASE}/${matchId}/lineups/${teamId}`, { starters, bench }, 'PUT'));
+}
+
+export function useStartMatch(matchId: string) {
+  return useMatchWrite<void, Match | undefined>((send) => send<Match>(`${BASE}/${matchId}/start`));
+}
+
+// Answers the saved event; sentOff is true for a red card or a second yellow.
+export function useRecordEvent(matchId: string) {
+  return useMatchWrite((send, { kind, body }: MatchEventInput) =>
+    send<MatchEvent & { sentOff?: boolean }>(`${BASE}/${matchId}/${kind}`, body));
+}
+
+export function useRemoveEvent(matchId: string) {
+  return useMatchWrite((send, eventId: string) => send(`${BASE}/${matchId}/events/${eventId}`, undefined, 'DELETE'));
+}
+
+export function useFinishMatch(matchId: string) {
+  return useMatchWrite((send, body: FinishInput) => send<Match>(`${BASE}/${matchId}/finish`, body));
 }
