@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, ChartNoAxesColumn, CircleUserRound, ClipboardList, Compass, Mail, ShieldPlus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, CircleUserRound, ClipboardList, Compass, Mail, ShieldPlus, Trophy, Users, Zap } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMyProfile, useMyTeams } from '../api/accountQueries';
 import { useAnswerRequest, useIsOrganizer, useMyRequests, useMyUpcomingFixtures, useOrganizedTournaments } from '../api/competitionQueries';
@@ -9,7 +9,7 @@ import { usePlayerProfile } from '../api/userQueries';
 import {
   dashboardViewFor, formatDateTime, initialsFor, teamStatusLabels, teamTone, tournamentStatusLabels,
 } from '../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, Panel, PageIntro } from '../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageSkeleton, Panel, PageIntro } from '../components/dashboard/WorkspaceUi';
 import { ui } from '../components/dashboard/uiClasses';
 
 function ProfileAvatar({ name, url }: { name: string; url?: string }) {
@@ -28,7 +28,7 @@ function StatsPanel() {
   const accountId = useAccountId();
   const stats = usePlayerStats(player.data?.status === 'ready' ? accountId : null);
 
-  if (player.isPending) return <section className={`${ui.card} workspace-data-notice`}><LoadingText>Loading your statistics…</LoadingText></section>;
+  if (player.isPending) return <section className={`${ui.card} workspace-data-notice`}><LoadingText rows={1}>Loading your statistics…</LoadingText></section>;
   if (player.isError) return <section className={`${ui.card} workspace-data-notice`}><ErrorText error={player.error} /></section>;
   if (player.data.status === 'missing') {
     return (
@@ -220,7 +220,7 @@ export default function AccountDashboardPage() {
   const canOrganize = useCanOrganize();
   const isAdmin = useIsAdmin();
 
-  if (profile.data?.status !== 'ready') return <LoadingText>Loading your dashboard…</LoadingText>;
+  if (profile.data?.status !== 'ready') return <PageSkeleton label="Loading your dashboard…" />;
 
   const view = dashboardViewFor(profile.data.profile);
   const teamCount = teams.data?.length ?? 0;
@@ -265,7 +265,7 @@ export default function AccountDashboardPage() {
 
         <div className="workspace-right-stack">
           {isOrganizer && <OrganizerPanel />}
-          <Panel title="Quick actions" icon={CircleUserRound}>
+          <Panel title="Quick actions" icon={Zap}>
             <div className="workspace-actions-list">
               <Link to="/account/tournaments"><Compass size={17} aria-hidden="true" />Explore tournaments</Link>
               <Link to="/account/player"><CircleUserRound size={17} aria-hidden="true" />Player profile</Link>

@@ -117,7 +117,7 @@ function StatsPanel() {
               <table className="workspace-table">
                 <caption className="visually-hidden">Statistics by tournament</caption>
                 <thead>
-                  <tr><th scope="col">Tournament</th><th scope="col" title="Matches played">P</th><th scope="col" title="Goals">G</th><th scope="col" title="Assists">A</th><th scope="col" title="Yellow cards">Y</th><th scope="col" title="Red cards">R</th></tr>
+                  <tr><th scope="col" data-align="start">Tournament</th><th scope="col" title="Matches played">P</th><th scope="col" title="Goals">G</th><th scope="col" title="Assists">A</th><th scope="col" title="Yellow cards">Y</th><th scope="col" title="Red cards">R</th></tr>
                 </thead>
                 <tbody>
                   {rows.map((row) => (

@@ -211,7 +211,7 @@ function FindPeople({ act }: { act: Act }) {
         </label>
         {term.trim().length < 2 ? (
           <p className={ui.panelText}>Type at least 2 characters.</p>
-        ) : search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
+        ) : search.isPending ? <LoadingText rows={2}>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
           <p className={ui.panelText}>Nobody found.</p>
         ) : (
           <ul className="workspace-list" role="list">

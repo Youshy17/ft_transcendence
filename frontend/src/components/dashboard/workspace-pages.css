@@ -142,9 +142,12 @@
 
 /* tables */
 .workspace-table-wrap { margin-top: 12px; overflow-x: auto; }
-.workspace-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+.workspace-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .workspace-table th, .workspace-table td { padding: 8px 6px; border-bottom: 1px solid #eef0ea; text-align: center; white-space: nowrap; }
-.workspace-table thead th { color: var(--workspace-muted); font-size: 0.6875rem; font-weight: 700; }
+.workspace-table thead th { color: var(--workspace-muted); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+/* the column of names lines up with the names under it */
+.workspace-table thead th[data-align='start'] { text-align: start; }
+.workspace-table tbody tr:hover { background: #f7faf1; }
 .workspace-table tbody th { font-weight: 650; text-align: start; }
 
 /* fields: the account form fields, tuned for white panels. Scoped to the workspace so the
@@ -234,11 +237,16 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-tab:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 .workspace-tab[aria-selected='true'] { border-color: var(--green); background: var(--green); color: #fff; }
 .workspace-tab .workspace-nav-count { margin-inline-start: 2px; }
-.workspace-leaders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* three short lists; they wrap onto new rows when the panel is narrow */
+.workspace-leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px 22px; margin-top: 14px; }
 .workspace-leaders h3 { margin: 0 0 8px; font-size: 0.8125rem; }
-.workspace-leaders ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
-.workspace-leaders li { display: flex; justify-content: space-between; gap: 8px; }
-.workspace-leaders li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-leaders ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+.workspace-leaders li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #eef0ea; }
+.workspace-leaders li:last-child { border-bottom: 0; }
+.workspace-leaders li > span { display: grid; min-width: 0; }
+.workspace-leaders li > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-leaders small { color: var(--workspace-muted); font-size: 0.6875rem; }
+.workspace-leaders strong { flex: none; font-variant-numeric: tabular-nums; }
 .workspace-roles { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .workspace-roles label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; font-size: 0.8125rem; cursor: pointer; }
 .workspace-roles input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); cursor: pointer; }
