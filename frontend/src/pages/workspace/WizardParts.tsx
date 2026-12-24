@@ -93,7 +93,7 @@ export function ReviewRow({ term, children, onEdit }: { term: string; children: 
       <dt className="w-[130px] flex-none pt-0.5 text-xs text-muted phone:w-[96px]">{term}</dt>
       <dd className="m-0 min-w-0 flex-1 text-sm font-[650] wrap-anywhere">{children}</dd>
       <button type="button" onClick={onEdit}
-        className="min-h-8 flex-none rounded-md border-0 bg-transparent px-2 text-xs font-bold text-green hover:bg-hover-soft hover:underline">
+        className="min-h-8 flex-none rounded-[6px] border-0 bg-transparent px-2 text-xs font-bold text-green hover:bg-hover-soft hover:underline">
         Edit<span className="sr-only"> {term.toLowerCase()}</span>
       </button>
     </div>

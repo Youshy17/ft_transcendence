@@ -38,7 +38,7 @@ function LatestNotifications({ onClose }: { onClose: () => void }) {
       <div className="flex items-center justify-between gap-2">
         <p className="px-2.5 py-2 text-xs font-bold text-muted">Notifications</p>
         {unread > 0 && (
-          <button type="button" className={`min-h-8 cursor-pointer rounded-md border-0 bg-transparent px-2 text-xs font-bold text-green hover:underline ${lime}`} disabled={action.isPending} onClick={() => action.mutate({ kind: 'read-all' })}>
+          <button type="button" className={`min-h-8 cursor-pointer rounded-[6px] border-0 bg-transparent px-2 text-xs font-bold text-green hover:underline ${lime}`} disabled={action.isPending} onClick={() => action.mutate({ kind: 'read-all' })}>
             Mark all as read
           </button>
         )}
@@ -51,7 +51,7 @@ function LatestNotifications({ onClose }: { onClose: () => void }) {
             {items.map((n) => <NotificationItem key={n.id} notification={n} actor={actors.get(n.actorId ?? '')} onOpen={open} />)}
           </ul>
         )}
-      <Link className={`mt-1.5 flex min-h-11 items-center justify-center rounded-lg px-2.5 text-sm font-bold text-green no-underline hover:bg-hover-soft hover:underline ${lime}`} to="/account/notifications" onClick={onClose}>
+      <Link className={`mt-1.5 flex min-h-11 items-center justify-center rounded-[8px] px-2.5 text-sm font-bold text-green no-underline hover:bg-hover-soft hover:underline ${lime}`} to="/account/notifications" onClick={onClose}>
         See all notifications
       </Link>
     </>
@@ -89,7 +89,7 @@ export function NotificationMenu({ variant = 'workspace', onOpen }: { variant?: 
       </button>
       {open && (
         <div
-          className="absolute top-[calc(100%+9px)] right-0 z-30 grid w-[min(320px,calc(100vw-24px))] rounded-xl border border-edge bg-white p-2.5 text-left text-ink shadow-[0_12px_36px_#17201920] phone:top-[calc(100%+4px)] phone:right-3 phone:left-3 phone:w-auto"
+          className="absolute top-[calc(100%+9px)] right-0 z-30 grid w-[min(320px,calc(100vw-24px))] rounded-[12px] border border-edge bg-white p-2.5 text-left text-ink shadow-[0_12px_36px_#17201920] phone:top-[calc(100%+4px)] phone:right-3 phone:left-3 phone:w-auto"
           id={menuId}
           ref={menuRef}
           role="region"

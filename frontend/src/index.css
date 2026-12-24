@@ -63,6 +63,8 @@
 
   --animate-busy: busy-spin 700ms linear infinite;
   @keyframes busy-spin { to { transform: rotate(360deg); } }
+  --animate-rise: rise 350ms ease;
+  @keyframes rise { from { opacity: 0.4; transform: translateY(8px); } }
 }
 
 /* Screen sizes used across the site (the plain CSS uses the same ones). */
