@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, Primary
 import type { Relation } from 'typeorm';
 import { Tournament } from '../../tournaments/entities/tournament.entity.js';
 
-/** A moderator runs the matches of ONE tournament (a context role: it is not in the token). */
+/** A moderator runs the matches of one tournament. It isn't a global role, so it isn't in the token. */
 @Entity('tournament_moderators')
 @Index('IDX_tournament_moderators_user', ['userId'])
 export class TournamentModerator {

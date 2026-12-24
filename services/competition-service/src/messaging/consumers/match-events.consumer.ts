@@ -9,9 +9,8 @@ import { MatchFinishedEvent, MatchStartedEvent, parseEvent } from './match-event
 const QUEUE = 'competition.match_events';
 
 /**
- * match.started  -> the fixture is live
- * match.finished -> its result: the winner moves forward, or the tournament completes
- * The event id is saved in the same transaction, so a message delivered twice changes nothing.
+ * match.started marks the fixture as live. match.finished saves the result, then moves the winner on
+ * or completes the tournament. The event id is saved in the same transaction, so a duplicate changes nothing.
  */
 @Injectable()
 export class MatchEventsConsumer implements OnModuleInit {

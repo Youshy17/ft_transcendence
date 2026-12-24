@@ -12,8 +12,8 @@ import type { Relation } from 'typeorm';
 import { Team } from './team.entity.js';
 
 /**
- * invite: leader -> player.  The PLAYER accepts or rejects; the leader can cancel.
- * join:   player -> team.    The LEADER accepts or rejects; the player can cancel.
+ * invite: the leader asks a player. The player accepts or rejects; the leader can cancel.
+ * join: a player asks the team. The leader accepts or rejects; the player can cancel.
  */
 export enum RequestType {
   INVITE = 'invite',

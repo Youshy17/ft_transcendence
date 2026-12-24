@@ -77,7 +77,7 @@ export class AvatarsController {
     if (!found) throw missing();
     await new Promise<void>((resolve, reject) =>
       res.sendFile(found.file, { root: found.root, maxAge: ONE_DAY_MS }, (err: any) => {
-        if (!err || res.headersSent) resolve();   // headersSent: the browser left before the end
+        if (!err || res.headersSent) resolve();   // headersSent: the browser disconnected during the download
         else reject(err.status === 404 ? missing() : err);
       }),
     );

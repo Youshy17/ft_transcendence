@@ -37,7 +37,7 @@ export class PlayersController {
         return toResponse(await this.playersService.createProfile(userId, dto));
     }
 
-    // no player profile is a normal state: 204, not an error the browser would print
+    // having no player profile is normal, so 204 instead of an error the browser would log
     @Get('me')
     async getMe(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
         const profile = await this.playersService.findActiveByUserId(userId);

@@ -1,124 +1,242 @@
 # competition-service
 
-Tournaments, teams, brackets and league tables. NestJS 12 + TypeORM, port 3003, prefix `/api/competitions`.
+Tournaments, teams, brackets and league tables for the platform.
+NestJS 12 + TypeORM + Postgres, port 3003, routes under `/api/competitions`.
 
-A team belongs to **one** tournament. The player who creates it is its **leader**; a player is in at most one team per tournament.
+A team belongs to one tournament. The player who creates it is its leader, and a player is in at most one team per tournament. Matches themselves are played in match-service; this service sends it the fixtures and gets the results back.
 
-## Try it
+## Features
+
+- **Tournaments:** knockout (`single_elimination`) or league (`round_robin`, one or two legs), for men, women or both, with dates, team limits, match length and seeding.
+- **Teams:** created inside a tournament, with invites and join requests, then submitted and reviewed.
+- **Moderators:** people who run the matches of one tournament.
+- **Brackets:** the fixtures are generated at the start. Knockout winners move forward, and league tables are computed from the results.
+- **Events:** every change is published on RabbitMQ, and match results are read from it.
+
+### Who does what
+
+The global roles come from the token's `roles` array: `admin`, `player`, `organizer`. Unknown values are ignored. user-service owns the roles; the token carries a copy.
+
+| | Can |
+|---|---|
+| player | Create teams, invite, join, submit, withdraw |
+| organizer | Create tournaments, and run the ones they created: edit, delete a draft, open, close registration, cancel, approve or reject teams, seeds, start, results, moderators. They can also schedule its matches, like a moderator |
+| admin | All of that, on every tournament, plus overrides on teams |
+| moderator (per tournament, not a token role) | Schedule and run the matches of one tournament |
+
+"Runs it" below means an admin, or the organizer who created the tournament. Another organizer gets 403 `not_tournament_organizer`. Only they can see a draft. An organizer who loses the role can no longer run their tournaments.
+
+### From draft to champion
+
+1. An admin or an organizer creates a tournament (`draft`) and opens it (`registration_open`).
+2. Players create teams, invite others or ask to join. The leader submits the team, which locks the roster.
+3. Whoever runs the tournament approves or rejects each team, then closes registration (`registration_closed`; it can be opened again).
+4. They start it (`in_progress`). This needs no `pending` team and at least `minTeams` approved ones. The bracket is generated once.
+5. Results come from match-service. The last one completes the tournament (`completed`) and sets `winnerTeamId`.
+
+A tournament can be cancelled at any point before the end. Results are final.
+
+**What can still change:** everything while it's a draft. Once registration opens, only the name, description, dates, seeding and `halfDurationMinutes` (409 `field_locked` otherwise). Once it starts, nothing (409 `tournament_locked`).
+
+**Match length:** `halfDurationMinutes` is the length of each half, from 1 to 45 (45 when left out). match-service gets it with every fixture.
+
+### Who may play
+
+`gender` is `men`, `women` or `mixed`, and a new tournament must have it (400 `invalid_input` otherwise). It can change while the tournament is a draft and is locked once registration opens, since teams exist from then on. Tournaments created before this field existed are `mixed`.
+
+It's checked each time a player would join a team: the leader creating it, the players invited with it or later, and a player asking to join. Men's tournaments take male players, women's take female players, and mixed ones anyone. The gender comes from the player profile in user-service, and `teams/gender-rule.ts` decides. A refusal is 422:
+
+- `gender_not_allowed`, for example "This is a women's tournament: only female players can join."
+- `gender_required`: in a men's or women's tournament, a player profile with no gender yet. The message says where to set it.
+
+Accepting an invite or a join request doesn't check again: the player was checked when it was sent, and only an admin can change a player's gender.
+
+## Setup
+
+competition-service runs with the rest of the stack:
+
+```bash
+docker compose up -d
+```
+
+In development the container runs `nest start --watch` on the mounted `src/`, so a saved file restarts the service. At each start it runs the pending database migrations (see [Database](#database)).
 
 | What | Where |
 |---|---|
-| Test page (every route) | http://localhost:8080/test/competitions.html |
-| Health | http://localhost:8080/api/competitions/health |
+| Test page (every route) | https://localhost:8443/test/competitions.html |
+| Health | https://localhost:8443/api/competitions/health |
 
-Test tokens (any roles, separated by commas):
+Make test tokens (any roles, comma-separated):
 
 ```bash
 node services/user-service/scripts/fake-token.cjs admin
 node services/user-service/scripts/fake-token.cjs player,organizer
 ```
 
-## Who does what
+A player needs a player profile in user-service before creating or joining a team.
 
-The global roles come from the token's `roles` array: `admin`, `player`, `organizer`. Other values, and the old `role` claim, are ignored. user-service owns the roles; the token carries a copy.
+## Environment variables
 
-| | Can |
-|---|---|
-| player | Create teams, invite, join, submit, withdraw |
-| organizer | Create tournaments, and run **the ones they created**: edit, delete a draft, open, close registration, cancel, approve or reject teams, seeds, start, results, moderators. They also schedule its matches, like a moderator |
-| admin | All of that, on every tournament. Also the overrides on teams |
-| moderator (per tournament, not a role in the token) | Schedule and run the matches of one tournament |
+| Name | Default | Used for |
+|---|---|---|
+| `DATABASE_URL` | none | Postgres connection. The database role's `search_path` puts the tables in the `competition` schema |
+| `RABBITMQ_URL` | none | RabbitMQ connection. Without it the service runs, but publishes and reads no events |
+| `USER_SERVICE_URL` | `http://user-service:3002` | user-service on the Docker network |
+| `USER_SERVICE_PREFIX` | `/api/users` | Prefix of user-service's public routes |
+| `JWT_PUBLIC_KEY_PATH` | `keys/public.pem` | Public key that checks auth-service's RS256 tokens |
+| `NODE_ENV` | none | With `production`, `POST /fixtures/:id/result` is refused: results then only come from match-service |
+| `PORT` | `3003` | HTTP port |
+| `ROUTE_PREFIX` | `/api/competitions` | Prefix of the public routes |
+| `SERVICE_NAME` | `competition-service` | Name shown by `/health` and `/ping` |
 
-An organizer on someone else's tournament gets 403 `not_tournament_organizer`. Drafts are seen only by admins and by the organizer who created them. An organizer whose role was removed can no longer run their tournaments.
+`docker-compose.yml` sets all of them except `USER_SERVICE_PREFIX`. It also sets `JWT_ALGORITHM`, which this service doesn't read: tokens are always RS256.
 
-## From draft to champion
+## API
 
-1. An admin or an organizer creates a tournament (`draft`) and opens it (`registration_open`). Below, "the admin" is either of them.
-2. Players create teams, invite others or ask to join. The leader submits the team; the roster is then locked.
-3. The admin approves or rejects each team, then closes registration (`registration_closed`; it can be opened again).
-4. The admin starts it (`in_progress`). This needs no `pending` team and at least `minTeams` approved. The bracket is generated once.
-5. Results arrive from match-service. The last one completes the tournament (`completed`) and sets `winnerTeamId`.
+Every route below is under `/api/competitions`. "Logged in" means a valid token.
 
-The admin or the organizer can cancel at any point before the end. Results are final.
+**Tournaments**
 
-**Match length:** `halfDurationMinutes`, the minutes in each half, from 1 to 45 (45 when left out). It can change until the start, like the name, the dates and the seeding; after that it is locked (409 `tournament_locked`). match-service gets it with every fixture.
+| Method | Route | Who | What it does |
+|---|---|---|---|
+| POST | `/tournaments` | admin, organizer | Creates a draft |
+| GET | `/tournaments` | everyone | Lists tournaments: `status`, `format`, `gender`, `search`, `sort` (`startDate`, `createdAt`, `name`), `order`, `page`, `limit` |
+| GET | `/tournaments/:id` | everyone | One tournament, with its team counts |
+| PATCH | `/tournaments/:id` | runs it | Edits it (see "What can still change") |
+| DELETE | `/tournaments/:id` | runs it | Deletes a draft; 204. Later ones are cancelled instead |
+| POST | `/tournaments/:id/open` | runs it | Opens registration, from a draft or from `registration_closed` |
+| POST | `/tournaments/:id/close-registration` | runs it | Closes registration |
+| POST | `/tournaments/:id/cancel` | runs it | Cancels it, with its unfinished matches and open requests |
+| PATCH | `/tournaments/:id/seeds` | runs it | Sets every seed: `{ "seeds": [{ "teamId", "seed" }] }`; 1 is the strongest |
+| POST | `/tournaments/:id/start` | runs it | Starts it and generates the bracket |
+| GET | `/tournaments/:id/bracket` | everyone | Every round; empty rounds before the start |
+| GET | `/tournaments/:id/fixtures` | everyone | The matches: `round`, `status` |
+| GET | `/tournaments/:id/standings` | everyone | The league table (leagues only) |
 
-**Who may play:** `gender` is `men`, `women` or `mixed`, and a new tournament must have it (400 `invalid_input` otherwise). It can change while the tournament is a draft. Once registration opens it is locked (409 `field_locked`), since teams exist from then on. Tournaments made before it are `mixed`. `GET /tournaments?gender=women` lists them by it.
+**Moderators**
 
-It is checked each time a player asks to come in: the leader who creates a team, the players invited with it or later, and a player who asks to join. A men's tournament takes male players only, a women's one female players only, a mixed one everybody. The gender comes from the player profile in user-service, and `teams/gender-rule.ts` decides. A refusal is 422:
+| Method | Route | Who | What it does |
+|---|---|---|---|
+| GET | `/tournaments/:tournamentId/moderators` | runs it | Lists them |
+| POST | `/tournaments/:tournamentId/moderators` | runs it | Adds one: `{ "userId" }`. A moderator can't play in that tournament |
+| DELETE | `/tournaments/:tournamentId/moderators/:userId` | runs it | Removes one; 204 |
 
-- `gender_not_allowed`, for example "This is a women's tournament: only female players can join."
-- `gender_required`: the player profile has no gender yet (one made before it existed), in a men's or women's tournament. The message says where to set it.
+**Fixtures**
 
-Accepting an invite or a join request does not check again: the player was checked when it was sent, and only an admin can change a player's gender.
+| Method | Route | Who | What it does |
+|---|---|---|---|
+| GET | `/fixtures/:id` | everyone | One match |
+| PATCH | `/fixtures/:id/schedule` | a moderator, or whoever runs it | Sets the date of a match of a started tournament: `{ "scheduledAt" }`, in the future |
+| POST | `/fixtures/:id/result` | runs it, development only | Enters a result by hand: `{ "homeScore", "awayScore", "winnerTeamId"? }` |
 
-## Code
+**Teams**
 
-| Folder | What it holds |
-|---|---|
-| `tournaments/` | Settings and status. `tournament-rules.ts` lists every allowed status change |
-| `teams/` | Teams, members, invites and join requests. `gender-rule.ts`: who may join, by gender |
-| `moderators/` | Who may schedule and run the matches of a tournament |
-| `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
-| `messaging/` | RabbitMQ: `events.service.ts` publishes, `consumers/` listens |
-| `internal/` | Routes for other services; Caddy does not expose them |
-| `integrations/` | HTTP calls to user-service |
-| `migrations/`, `database/` | The changes of the tables, and the code that runs them at start (see [Database](#database)) |
-| `auth/`, `common/` | JWT check, errors and validation |
+| Method | Route | Who | What it does |
+|---|---|---|---|
+| POST | `/tournaments/:tournamentId/teams` | logged in, with a player profile | Creates a team and makes you its leader: `{ "name", "shortName"?, "logoUrl"?, "inviteUserIds"? }` |
+| GET | `/tournaments/:tournamentId/teams` | everyone | Lists its teams: `status`, `hasSpace=true` (teams you can still join), `search`, `page`, `limit` |
+| GET | `/teams/mine` | logged in | Every team you're in, across tournaments |
+| GET | `/teams/:id` | everyone | One team with its members. The rejection reason is only shown to its members and whoever runs the tournament |
+| PATCH | `/teams/:id` | leader, admin | Edits it. `null` clears `shortName`, `logoUrl` or `captainId` |
+| DELETE | `/teams/:id` | leader, admin | Disbands it, until the tournament starts; 204 |
+| POST | `/teams/:id/submit` | leader | Sends it for review and locks the roster |
+| POST | `/teams/:id/withdraw` | leader | Back to `forming`, before the start |
+| POST | `/teams/:id/approve` | runs it | Registers the team |
+| POST | `/teams/:id/reject` | runs it | Refuses it: `{ "reason"? }`. The leader can fix it and submit again |
+| DELETE | `/teams/:id/members/:userId` | leader, admin, or the member themselves | Removes a member, or leaves; 204 |
 
-Two rules to keep when you change something:
+**Invites and join requests**
 
-- **Write inside `TournamentsService.locked(id, (m, t, emit) => …)`.** It locks the tournament row, so two requests can't both take the last place. Never call another service inside it.
-- **Publish with `emit(…)`, not with `RabbitService`.** Events then leave only after the commit.
+| Method | Route | Who | What it does |
+|---|---|---|---|
+| POST | `/teams/:id/invites` | leader | Invites a player: `{ "userId", "message"? }` |
+| POST | `/teams/:id/join-requests` | logged in, with a player profile | Asks to join: `{ "message"? }` |
+| GET | `/teams/:id/requests` | leader, admin | The team's requests: `status`, `type` (`invite` or `join`) |
+| GET | `/requests/mine` | logged in | Invites you received and join requests you sent |
+| POST | `/requests/:id/accept` | the invited player, or the leader for a join request | Accepts it |
+| POST | `/requests/:id/reject` | same | Rejects it |
+| POST | `/requests/:id/cancel` | the leader for an invite, the player for a join request | Cancels it |
+
+**Service routes:** `GET /health` (Postgres and RabbitMQ status, 503 when one is down), `GET /ping`, and `GET /metrics` for Prometheus (at the root, not under the prefix).
 
 ## Errors
 
-Every error is `{ statusCode, error, message, details? }`. Programs should read `error`, which never changes. Example:
+Every error is `{ statusCode, error, message, details? }`. Programs should read `error`, which never changes. For example:
 
 ```json
 { "statusCode": 422, "error": "roster_too_small", "message": "…", "details": { "required": 5, "actual": 3 } }
 ```
 
+An invalid body or query answers 400 `invalid_input`, with the problem of each field in `details.fields`.
+
 ## Other services
 
-**Internal routes** (no token, Docker network only):
+**Internal routes.** They have no token and sit outside `/api`, so Caddy doesn't expose them and only containers on the Docker network can call them.
 
-| Route | Answer |
-|---|---|
-| `GET /internal/teams/:id` | id, name, tournamentId, leaderId, status, isActive |
-| `GET /internal/teams/:id/members` | teamId, tournamentId, playerIds (leader first) |
-| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }`: a moderator, or the person who created the tournament. Admins are checked by the caller, from the token |
-| `GET /internal/fixtures/:id` | teams, round, date, status, knockout, halfDurationMinutes |
+| Route | Answer | Called by |
+|---|---|---|
+| `GET /internal/teams/:id` | id, name, tournamentId, leaderId, status, isActive | nobody today |
+| `GET /internal/teams/:id/members` | teamId, tournamentId, playerIds (leader first) | match-service, for lineups |
+| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }`: a moderator, or the person who created the tournament. The caller checks admins from its own token | match-service |
+| `GET /internal/fixtures/:id` | teams, round, date, status, knockout, halfDurationMinutes | match-service, to rebuild a lost match |
 
-**Events published:** 22 `competition.*` events on `ft.events`, each with `eventId`, `v`, `occurredAt`, `actorId` and `notify` (who to tell). The names are listed in `src/messaging/events.service.ts`. The one match-service needs is `competition.fixture_ready`: create the match with **id = `fixtureId`**. It carries fixtureId, tournamentId, round, homeTeamId, awayTeamId, scheduledAt, knockout and halfDurationMinutes.
+**Calls to user-service**, on the Docker network (never through Caddy):
 
-**Events consumed:** queue `competition.match_events`.
+- `GET /internal/players/:userId`, when a player creates a team, is invited or asks to join. It gives the gender checked by `gender-rule.ts`.
+- `GET /api/users/:id`, before adding a moderator.
+
+If user-service is down or answers oddly, those routes answer 503 `dependency_unavailable`.
+
+**Events published** on the `ft.events` topic exchange. Each one has `eventId`, `v`, `occurredAt`, `actorId` and `notify` (the users to tell), plus `tournamentId` and, for team events, `teamId`. The list is in `src/messaging/events.service.ts`.
+
+| Event | Sent when | Other data |
+|---|---|---|
+| `competition.tournament_created` | a tournament is created | name |
+| `competition.tournament_updated` | its settings, seeds or status change | name, fields[] |
+| `competition.tournament_deleted` | a draft is deleted | name |
+| `competition.tournament_approved` | registration opens for the first time | name, format, startDate, endDate, registrationDeadline |
+| `competition.tournament_started` | the bracket is generated | |
+| `competition.tournament_completed` | the last result arrives | winnerTeamId |
+| `competition.tournament_cancelled` | it is cancelled | |
+| `competition.team_created` | a team is created | name, leaderId |
+| `competition.team_updated` | a team is edited | name, leaderId, captainId |
+| `competition.team_deleted` | a team is disbanded | |
+| `competition.team_member_joined` | a request is accepted | userId |
+| `competition.team_member_left` | a member leaves or is removed | userId, removedById (null when they left) |
+| `competition.team_request_created` | an invite or join request is sent | requestId, type, userId |
+| `competition.team_request_answered` | it is accepted, rejected or cancelled | requestId, type, status |
+| `competition.team_submitted` | the leader submits | leaderId |
+| `competition.team_registered` | a team is approved | name, players[] |
+| `competition.team_rejected` | a team is rejected | leaderId, reason |
+| `competition.team_withdrawn` | a team withdraws, or an approved team is rejected | |
+| `competition.moderator_assigned`, `_removed` | a moderator is added or removed | userId |
+| `competition.fixture_ready` | both teams of a match are known | fixtureId, round, homeTeamId, awayTeamId, scheduledAt, knockout, halfDurationMinutes |
+| `competition.fixture_scheduled` | a match gets a date | fixtureId, scheduledAt |
+
+match-service creates its match from `competition.fixture_ready`, with **id = `fixtureId`**, and also reads `fixture_scheduled` and `tournament_cancelled`. stats-service reads the tournament and team events, and notification-service turns most of them into notifications.
+
+**Events consumed**, on the queue `competition.match_events`:
 
 | Event | Fields used | Effect |
 |---|---|---|
-| `match.started` | eventId, matchId | the fixture is `live` |
-| `match.finished` | eventId, matchId, homeScore, awayScore, winnerTeamId, decidedBy | saves the result and moves the winner forward |
+| `match.started` | eventId, matchId | the fixture becomes `live` |
+| `match.finished` | eventId, matchId, homeScore, awayScore, winnerTeamId, decidedBy | saves the result and moves the winner on, or completes the tournament |
 
 - A knockout match that ends level must have a `winnerTeamId`.
-- The same `eventId` is applied once.
-- A message that can't be valid is logged (`dropped`) and removed. While the database is down, messages wait.
+- The same `eventId` is applied only once.
+- A message that can never be valid is logged as `dropped` and removed. While the database is down, messages wait.
 
-## Without one of its dependencies
+**If a dependency is down**
 
 | Down | What happens |
 |---|---|
-| RabbitMQ | Requests still work, but the events of that time are **lost** (logged as `not published`). match-service can read a fixture again through `/internal/fixtures/:id` |
+| Postgres | `/health` answers 503 and requests fail |
+| RabbitMQ | Requests still work, but events from that time are lost (logged as `not published`). match-service can still read a fixture through `/internal/fixtures/:id` |
 | user-service | Creating a team, inviting, joining and adding a moderator answer 503 |
-
-## Settings
-
-Set in `docker-compose.yml`: `DATABASE_URL`, `RABBITMQ_URL`, `USER_SERVICE_URL`, `JWT_PUBLIC_KEY_PATH`, `JWT_ALGORITHM`, `PORT`, `ROUTE_PREFIX`, `NODE_ENV`.
-
-With `NODE_ENV=production`, `POST /fixtures/:id/result` is refused: results only come from match-service.
 
 ## Database
 
-Tables change only through migrations, in `src/migrations/`: `synchronize` is off, in development too. At every start, before it answers, competition-service runs the migrations its database has not run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists those done.
+Tables change only through migrations, in `src/migrations/`. `synchronize` is off, in development too. At each start, before answering, competition-service runs the migrations its database hasn't run yet, each in its own transaction (`src/database/open-database.ts`). The `migrations` table lists the ones done.
 
 To change an entity:
 
@@ -131,9 +249,28 @@ To change an entity:
 
 3. Read the new file, add its class at the end of `src/migrations/index.ts`, and restart competition-service.
 
-`npm run migration:create -- src/migrations/Name` makes an empty one, to change data. `npm run migration:revert` undoes the last one.
+`npm run migration:create -- src/migrations/Name` makes an empty one, for data changes. `npm run migration:revert` undoes the last one.
 
-A database from before migrations (December 2026) has no `migrations` table. At its first start, the migrations run, the first one only recorded since its tables are there, and `DropApiKeys` removes the table of the old public API. Then `synchronize` runs one last time, for what older code left different. It runs last, so it never adds what a migration adds.
+A database from before migrations has no `migrations` table. On its first start the migrations run too (the first one is only recorded, since its tables already exist, and `DropApiKeys` removes the old public API's table), then `synchronize` runs one last time for whatever older code left different.
+
+## Code
+
+| Folder | What it holds |
+|---|---|
+| `tournaments/` | Settings and status. `tournament-rules.ts` lists every allowed status change |
+| `teams/` | Teams, members, invites and join requests. `gender-rule.ts` decides who may join, by gender |
+| `moderators/` | Who may schedule and run the matches of a tournament |
+| `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
+| `messaging/` | RabbitMQ: `events.service.ts` publishes after the commit, `consumers/` reads match events |
+| `internal/` | Routes for other services |
+| `integrations/` | HTTP calls to user-service |
+| `migrations/`, `database/` | Table changes, and the code that runs them at startup |
+| `auth/`, `common/` | Token check, roles, errors, validation |
+
+Two rules when you change something:
+
+- **Write inside `TournamentsService.locked(id, (m, t, emit) => …)`.** It locks the tournament row, so two requests can't both take the last place. Never call another service inside it.
+- **Publish with `emit(…)`, not with `RabbitService`.** Events then leave only after the commit.
 
 ## Tests
 

@@ -3,8 +3,8 @@ import { SortOrder } from '../common/dto/sort.dto.js';
 import { LeaderboardRow, PlayerSort } from './dto.js';
 
 /**
- * How each board ranks players: the first column, then the tie-breakers. Players equal on all of them share a rank.
- * These strings go into the SQL, so they only ever come from this table, never from a request.
+ * How each board ranks players: the first column, then the tie-breakers. Full ties share a rank.
+ * These strings go straight into the SQL, so they must only come from this table, never from a request.
  */
 const RANKING: Record<PlayerSort, [column: string, direction: 'ASC' | 'DESC'][]> = {
   [PlayerSort.GOALS]: [['goals', 'DESC'], ['assists', 'DESC'], ['matches_played', 'ASC']],

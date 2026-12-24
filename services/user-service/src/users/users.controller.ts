@@ -41,7 +41,7 @@ export class UsersController {
         return toResponse(await this.usersService.create(caller, dto));
     }
 
-    // no profile yet is normal before onboarding: 204, not an error the browser would print
+    // no profile yet is normal before onboarding, so 204 instead of an error the browser would log
     @Get('me')
     async getMe(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
         const user = await this.usersService.findActive(userId);

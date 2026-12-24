@@ -4,13 +4,9 @@ import { DataSource, DataSourceOptions } from 'typeorm';
 const logger = new Logger('Database');
 
 /**
- * Opens the database and runs the migrations of src/migrations that it has not run yet, each in its own
- * transaction. Tables change only this way: `synchronize` is off.
- *
- * A database made before migrations (December 2026) has tables but no `migrations` table. On it, the
- * migrations run too (the first one is only recorded: its tables are there), then `synchronize` runs one last
- * time, for what older code left different from the entities. In that order synchronize never builds what a
- * later migration builds, so that migration does not fail.
+ * Opens the database and runs the pending migrations, each in its own transaction.
+ * An old database without a migrations table also gets one synchronize, after the migrations,
+ * so synchronize never creates something that a migration would then try to create again.
  */
 export async function openDatabase(options: DataSourceOptions, firstTable: string): Promise<DataSource> {
   const dataSource = await new DataSource(options).initialize();

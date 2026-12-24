@@ -33,8 +33,8 @@ export async function add<T extends ObjectLiteral>(
 }
 
 /**
- * A match is being played in this tournament. Its row and its teams are normally there already; they are
- * missing only when they were registered before stats-service first ran. They then have no name.
+ * A match is being played in this tournament. Its tournament and teams usually exist already; they're only
+ * missing when they were registered before stats-service first ran, and then they have no name.
  */
 export async function ensureMatchRows(m: EntityManager, tournamentId: string, teamIds: string[]): Promise<void> {
   await insertMissing(m, Tournament, [{ tournamentId, status: TournamentStatus.IN_PROGRESS }]);

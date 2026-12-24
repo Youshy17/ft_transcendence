@@ -28,7 +28,7 @@ export class UserQueryDto extends PaginationDto {
   @IsOptional() @IsString()
   nationality?: string;
 
-  // only users whose player profile has this gender: the invite search of a men's or women's team
+  // only users whose player profile has this gender (to invite players to a men's or women's team)
   @IsOptional() @IsEnum(Gender)
   gender?: Gender;
 

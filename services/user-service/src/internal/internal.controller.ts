@@ -4,9 +4,8 @@ import { FriendshipsService } from '../friendships/friendships.service.js'
 import { PlayersService } from '../players/players.service.js'
 
 /**
- * Service-to-service routes. NO JWT: they are excluded from the /api/users
- * prefix (see main.ts), and Caddy only forwards /api/..., so only containers
- * on the Docker network can reach them.
+ * Routes for other services, without a token. They sit outside the /api/users prefix (see main.ts)
+ * and Caddy only forwards /api/..., so only containers on the Docker network can reach them.
  */
 @Controller('internal')
 export class InternalController {
@@ -23,15 +22,15 @@ export class InternalController {
         return player;
     }
 
-    // The next two were for chat-service, which the team removed (19 December): nothing calls them today.
+    // The next two were for chat-service, which was removed. Nothing calls them now.
 
-    // chat-service: who to tell when this user goes online or offline
+    // the friends to tell when this user goes online or offline
     @Get('users/:id/friend-ids')
     async getFriendIds(@Param('id', ParseUUIDPipe) userId: string) {
         return { userId, friendIds: await this.friendshipsService.findFriendIds(userId) };
     }
 
-    // chat-service: can these two people chat? The order of the ids does not matter
+    // can these two people chat? The order of the ids doesn't matter
     @Get('blocks/:userA/:userB')
     getBlock(@Param('userA', ParseUUIDPipe) userA: string, @Param('userB', ParseUUIDPipe) userB: string) {
         return this.friendshipsService.findBlock(userA, userB);

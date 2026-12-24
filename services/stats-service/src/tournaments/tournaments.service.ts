@@ -13,7 +13,7 @@ export class TournamentsService {
     private readonly teams: TeamsService,
   ) {}
 
-  // A tournament with no event yet is normal (registration, or no match played): zeros and empty lists, not 404.
+  // A tournament with no events yet is normal, so it gets zeros and empty lists instead of 404.
 
   async summary(id: string) {
     const t = await this.dataSource.manager.findOneBy(Tournament, { tournamentId: id });

@@ -13,7 +13,7 @@ export class AvatarsService {
     private readonly events: EventsService,
   ) {}
 
-  /** write the new file, save its name, then delete the old file: the profile never points to nothing */
+  /** saves the new file before deleting the old one, so the profile always points to a file */
   async replace(userId: string, data: Buffer): Promise<string> {
     const ext = imageExtension(data);
     if (!ext) {

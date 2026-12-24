@@ -67,8 +67,8 @@ export class ModeratorsService {
   }
 
   /**
-   * For match-service (/internal): a moderator of the tournament, or the person who created it.
-   * This route has no token, so it can't see roles: match-service checks "admin" in the token itself.
+   * For match-service: is this user a moderator or the creator of the tournament? The route has no token,
+   * so it can't see roles; match-service checks for admins in its own token.
    */
   async isModerator(tournamentId: string, userId: string): Promise<boolean> {
     if (await this.moderators.exists({ where: { tournamentId, userId } })) return true;

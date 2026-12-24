@@ -5,22 +5,16 @@ const TIMEOUT_MS = 3000;
 
 export type PlayerGender = 'male' | 'female';
 
-/** what this service needs of a player profile */
 export interface PlayerInfo {
-  gender: PlayerGender | null; // null: a profile made before the field existed
+  gender: PlayerGender | null; // null on profiles created before this field existed
 }
 
-/**
- * HTTP calls to user-service, inside the Docker network (never through Caddy).
- * Any failure (down, timeout, odd answer) becomes 503 dependency_unavailable.
- */
 @Injectable()
 export class UsersClient {
   private readonly logger = new Logger(UsersClient.name);
   private readonly baseUrl = (process.env.USER_SERVICE_URL ?? 'http://user-service:3002').replace(/\/+$/, '');
   private readonly prefix = process.env.USER_SERVICE_PREFIX ?? '/api/users';
 
-  /** the user's active player profile, or null when they have none */
   async findPlayer(userId: string): Promise<PlayerInfo | null> {
     const url = `${this.baseUrl}/internal/players/${encodeURIComponent(userId)}`;
     const res = await this.get(url);
@@ -30,12 +24,10 @@ export class UsersClient {
     return { gender: player.gender ?? null };
   }
 
-  /** does this user have an active profile (player or not)? A public route: guests may read profiles. */
   async userExists(userId: string): Promise<boolean> {
     return (await this.get(`${this.baseUrl}${this.prefix}/${encodeURIComponent(userId)}`)) !== null;
   }
 
-  /** the answer, or null for 404 */
   private async get(url: string): Promise<Response | null> {
     let res: Response;
     try {

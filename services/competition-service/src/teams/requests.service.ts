@@ -63,8 +63,8 @@ export class RequestsService {
       }
     };
 
-    // first pass without the lock, so user-service is only called for a request that can work
-    // (registration is open, so the tournament's gender can no longer change; accepting does not check again)
+    // first pass without the lock, so user-service is only called when the request can succeed.
+    // Registration is open, so the tournament's gender is fixed and accepting doesn't check it again.
     const team = await this.teamsService.getTeam(teamId);
     const tournament = await this.tournaments.getVisible(team.tournamentId, caller);
     await check(this.dataSource.manager, tournament, team);

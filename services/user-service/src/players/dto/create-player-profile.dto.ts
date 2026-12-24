@@ -25,7 +25,7 @@ export class CreatePlayerProfileDto {
   @Max(99)
   jerseyNumber: number;
 
-  // competition-service checks it when the player joins a team: men's tournaments take male players, women's female ones
+  // competition-service checks it when the player joins a team in a men's or women's tournament
   @IsEnum(Gender)
   gender: Gender;
 }

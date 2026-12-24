@@ -18,8 +18,8 @@ interface FinishedMatch {
 }
 
 /**
- * The higher score wins. With equal scores, winnerTeamId decides: the team that won the penalty shoot-out gets a
- * win and the other one a loss. Without a winner it is a draw (league).
+ * The higher score wins. On equal scores, winnerTeamId (the penalty shoot-out) decides: one win, one loss.
+ * With no winner it's a draw, which only happens in a league.
  */
 export function matchResult(match: FinishedMatch): { home: TeamResult; away: TeamResult } {
   const { homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId } = match;

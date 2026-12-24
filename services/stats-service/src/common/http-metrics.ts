@@ -1,6 +1,6 @@
 import * as client from 'prom-client';
 
-// Same name, labels and buckets as the Express services: the Grafana dashboard and the error-rate alert read it.
+// Same name, labels and buckets as the Express services, because the Grafana dashboard and error-rate alert use them.
 const duration = new client.Histogram({
   name: 'http_request_duration_seconds',
   help: 'HTTP request duration in seconds',

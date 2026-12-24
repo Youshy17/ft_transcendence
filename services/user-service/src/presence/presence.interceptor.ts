@@ -3,9 +3,9 @@ import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { PresenceService } from './presence.service.js';
 
 /**
- * Any call with a valid token counts as a sign of life, not only the heartbeat.
- * Interceptors run after the guards, so req.user is only set when the token was accepted.
- * It runs before the route: DELETE /me/presence still ends offline.
+ * Any call with a valid token counts as activity, not only the heartbeat. Interceptors run after the
+ * guards, so req.user is set only for accepted tokens. This runs before the route, so DELETE /me/presence
+ * still ends offline.
  */
 @Injectable()
 export class PresenceInterceptor implements NestInterceptor {

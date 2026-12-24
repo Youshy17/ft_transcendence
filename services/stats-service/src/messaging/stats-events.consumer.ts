@@ -32,8 +32,8 @@ export class StatsEventsConsumer implements OnModuleInit {
   }
 
   /**
-   * The event id is saved in the same transaction as the counters. Delivered twice, the event changes nothing;
-   * if its handler fails, the id is rolled back too, so the event can be tried again.
+   * The event id is saved in the same transaction as the counters, so a duplicate changes nothing.
+   * If the handler fails, the id is rolled back too and the event can be tried again.
    */
   async handle(routingKey: string, raw: unknown): Promise<void> {
     const handler = handlers[routingKey];

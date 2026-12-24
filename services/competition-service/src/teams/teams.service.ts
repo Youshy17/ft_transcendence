@@ -50,8 +50,8 @@ export class TeamsService {
       await this.assertNotModerators(m, t.id, [caller.sub, ...invitees]);
     };
 
-    // first pass without the lock, so user-service is only called for a request that can work
-    // (registration is open, so the tournament's gender can no longer change)
+    // first pass without the lock, so user-service is only called when the request can succeed
+    // (registration is open, so the tournament's gender can't change any more)
     const tournament = await this.tournaments.getVisible(tournamentId, caller);
     await check(this.dataSource.manager, tournament);
     const leader = await this.users.findPlayer(caller.sub);
@@ -456,7 +456,7 @@ export class TeamsService {
       name: team.name,
       tournamentId: team.tournamentId,
       leaderId: team.leaderId,
-      ownerId: team.leaderId, // kept for the current user-service check
+      ownerId: team.leaderId, // same as leaderId; no service reads it any more
       status: team.status,
       isActive: !team.deletedAt,
     };

@@ -19,7 +19,7 @@ export class AvatarStorage implements OnModuleInit {
     return writeFile(path.join(this.dir, file), data);
   }
 
-  /** a file that can't be removed is only wasted space: logged, never an error for the user */
+  /** a file we can't delete is only logged; the user doesn't get an error */
   async remove(file: string): Promise<void> {
     await rm(path.join(this.dir, file), { force: true }).catch((err) => this.logger.warn(`${file} not removed: ${err.message}`));
   }

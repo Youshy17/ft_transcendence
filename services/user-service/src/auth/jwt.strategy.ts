@@ -21,9 +21,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   /**
-   * user-service owns the roles, so it never trusts the token's "roles" claim: that is only a copy,
-   * which can be old. A request runs with the roles saved in the caller's profile.
-   * A token without a UUID "sub" is refused (401).
+   * Uses the roles saved in the caller's profile, not the token's copy, which can be out of date.
+   * A token without a UUID "sub" gets 401.
    */
   async validate(payload: { sub?: unknown; email: string }): Promise<JwtUser | null> {
     if (typeof payload.sub !== 'string' || !isUUID(payload.sub)) return null;

@@ -11,7 +11,7 @@ export class PlayerResponseDto {
     @Expose() height: number;
     @Expose() weight: number;
     @Expose() jerseyNumber: number;
-    @Expose() gender: Gender | null; // null: a profile from before it existed
+    @Expose() gender: Gender | null; // null on profiles created before this field existed
     @Expose() createdAt: Date;
     @Expose() updatedAt: Date;
 }

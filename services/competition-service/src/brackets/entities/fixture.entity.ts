@@ -9,7 +9,6 @@ import { DecidedBy, FixtureStatus, NextSlot } from '../fixture.types.js';
 @Index('UQ_fixtures_slot', ['tournamentId', 'round', 'position', 'leg'], { unique: true })
 @Index('IDX_fixtures_tournament_status', ['tournamentId', 'status'])
 export class Fixture {
-  // chosen by the generator, so fixtures can point to each other before they are saved
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 

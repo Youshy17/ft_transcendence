@@ -42,7 +42,6 @@ export class BracketsController {
     return this.brackets.bracket(id, user);
   }
 
-  // ?round=1 ?status=scheduled
   @Get('tournaments/:id/fixtures')
   @OptionalAuth()
   list(@Param('id', ParseUUIDPipe) id: string, @Query() q: FixtureQueryDto, @CurrentUser() user?: JwtUser) {

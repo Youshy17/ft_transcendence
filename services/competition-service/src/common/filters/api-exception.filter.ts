@@ -18,8 +18,8 @@ const DEFAULT_CODES: Record<number, string> = {
 const CODE = /^[a-z][a-z0-9_]*$/;
 
 /**
- * Every error leaves the API as { statusCode, error, message, details? } (platform contracts),
- * including the ones Nest and Express throw themselves (unknown route, bad JSON, bad UUID...).
+ * Sends every error as { statusCode, error, message, details? }, including the ones Nest and
+ * Express throw themselves (unknown route, bad JSON, bad UUID...).
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -47,11 +47,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
         Array.isArray(message) ? message.join('; ') : (message ?? exception.message),
       );
     }
-    // Postgres refuses text with a NUL character: that is bad input, not a crash
     if (exception?.driverError?.code === '22021') {
       return errorBody(400, 'invalid_input', 'The request contains characters that are not allowed.');
     }
-    // body-parser errors (broken JSON, body too large) are plain errors with a 4xx status
     const status = exception?.status ?? exception?.statusCode;
     if (Number.isInteger(status) && status >= 400 && status < 500) {
       return errorBody(status, DEFAULT_CODES[status] ?? 'invalid_input', exception.message);

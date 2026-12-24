@@ -49,8 +49,8 @@ export class Tournament {
   @Column({ type: 'enum', enum: TournamentFormat })
   format: TournamentFormat;
 
-  // checked each time a player asks to join a team (teams/gender-rule.ts); locked once registration opens.
-  // The default is for tournaments made before it existed (December 2026): a new one must choose.
+  // checked when a player joins a team (teams/gender-rule.ts), and locked once registration opens.
+  // The default is only for tournaments created before this field existed; new ones must choose.
   @Column({ type: 'enum', enum: TournamentGender, default: TournamentGender.MIXED })
   gender: TournamentGender;
 

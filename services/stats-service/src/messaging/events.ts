@@ -6,8 +6,7 @@ import {
 import { Card } from '../ledger/applied-match-event.entity.js';
 import { BadMessageError } from './rabbit.service.js';
 
-// The fields stats-service uses (catalog: platform contracts, "Events and sockets").
-// The publishers send more, which is ignored.
+// Only the fields stats-service uses; anything else the publishers send is ignored.
 
 class BaseEvent {
   @IsUUID()

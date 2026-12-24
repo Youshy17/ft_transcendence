@@ -10,8 +10,8 @@ import {
 } from './create-team.dto.js';
 
 /**
- * Every field is optional. For shortName, logoUrl and captainId,
- * null CLEARS the value; leaving the field out keeps it. name can't be cleared.
+ * Every field is optional. null clears shortName, logoUrl or captainId, and a missing field keeps its
+ * value. name can't be cleared.
  */
 export class UpdateTeamDto {
   @ValidateIf((o) => o.name !== undefined)

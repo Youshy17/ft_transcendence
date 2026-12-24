@@ -9,7 +9,7 @@ import { FixtureStatus, PlannedFixture } from '../fixture.types.js';
 export function roundRobin(teamIds: string[], legs = 1): PlannedFixture[] {
   if (teamIds.length < 2) throw new Error('a league needs at least 2 teams');
   const ring: (string | null)[] = [...teamIds];
-  // rest goes first: it is the one that stays, which gives every real team as many home as away matches
+
   if (ring.length % 2) ring.unshift(null);
   const n = ring.length;
 
@@ -19,11 +19,11 @@ export function roundRobin(teamIds: string[], legs = 1): PlannedFixture[] {
     for (let i = 0; i < n / 2; i++) {
       let home = ring[i];
       let away = ring[n - 1 - i];
-      // the fixed team (i = 0) changes side every round, the other pairs by their place: balanced home/away
+
       if (i === 0 ? round % 2 === 0 : i % 2 === 1) [home, away] = [away, home];
       if (home && away) firstLeg.push(fixture(round, position++, 1, home, away));
     }
-    ring.splice(1, 0, ring.pop()); // rotate everyone but the first
+    ring.splice(1, 0, ring.pop());
   }
   if (legs === 1) return firstLeg;
   return [

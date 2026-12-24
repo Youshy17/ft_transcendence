@@ -8,8 +8,8 @@ const RULES = {
 } as const;
 
 /**
- * May a player with this gender be on a team of this tournament? Men's: male only, women's: female only,
- * mixed: anyone, a player with no gender yet (null, a profile from before it existed) included.
+ * Men's tournaments take male players and women's take female players. Mixed ones take anyone,
+ * including players with no gender set yet.
  */
 export function genderProblem(tournament: TournamentGender, player: PlayerGender | null) {
   if (tournament === TournamentGender.MIXED) return null;

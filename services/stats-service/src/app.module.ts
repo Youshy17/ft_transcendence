@@ -15,7 +15,7 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
         type: 'postgres' as const,
         url: process.env.DATABASE_URL,
         autoLoadEntities: true,
-        synchronize: false, // tables change only through src/migrations, run by openDatabase at every start
+        synchronize: false, // tables only change through migrations (see open-database.ts)
         migrations: MIGRATIONS,
       }),
       dataSourceFactory: (options) => openDatabase(options!, 'tournaments'),

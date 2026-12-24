@@ -12,7 +12,7 @@ import { nameSearch } from '../common/name-search.js'
 import { EventsService, type Emit } from '../messaging/events.service.js'
 import { PresenceService } from '../presence/presence.service.js'
 
-// always the same answer: someone who was blocked must not be able to tell it from an unknown user
+// the same answer as for an unknown user, so a blocked person can't tell they were blocked
 const userNotFound = () => notFound('user_not_found', 'User not found.');
 
 // the row of two people, whoever sent the request
@@ -77,7 +77,7 @@ export class FriendshipsService {
         return rows.map((row) => (row.requesterId === userId ? row.addresseeId : row.requesterId));
     }
 
-    // did one of them block the other? (chat-service: may these two people talk?)
+    // did one of them block the other?
     async findBlock(userA: string, userB: string): Promise<{ blocked: boolean; blockedById: string | null }> {
         const m = this.friendshipRepository.manager;
         if (!(await this.isActive(m, userA)) || !(await this.isActive(m, userB))) throw userNotFound();
@@ -161,7 +161,7 @@ export class FriendshipsService {
         });
     }
 
-    // the person who rejected lifts the waiting period early (no event: the contracts have none)
+    // the person who rejected ends the waiting period early (no event is sent for this)
     async reopen(userId: string, requestId: string): Promise<Friendship> {
         return this.events.transaction(async (m) => {
             const request = await this.lockRequest(m, requestId, { addresseeId: userId, status: FriendshipStatus.Rejected });
@@ -311,9 +311,8 @@ export class FriendshipsService {
     // ---------- HELPERS ----------
 
     /**
-     * One change at a time between two people. The lock is on the pair, not on a row, because two
-     * people can send each other a request at the same moment, before any row exists.
-     * `row` is their friendship, in either direction, or null.
+     * One change at a time between two people. We lock the pair, not a row, because both can send a
+     * request at the same moment, before any row exists. `row` is their friendship, or null.
      */
     private withPair<T>(
         a: string,
@@ -331,7 +330,7 @@ export class FriendshipsService {
         });
     }
 
-    // ownership and state are inside the query: wrong person or wrong state = not found
+    // the query checks the owner and the state, so a wrong person or state gets not found
     private async lockRequest(
         m: EntityManager,
         requestId: string,
