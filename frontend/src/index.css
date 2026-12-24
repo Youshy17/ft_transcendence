@@ -341,6 +341,9 @@
   margin-bottom: 25px;
 }
 
+/* The link keeps its arrow on the same line; the description wraps instead. */
+.tournaments-heading > .text-link { flex: none; white-space: nowrap; }
+
 .text-link {
   display: inline-flex;
   align-items: center;

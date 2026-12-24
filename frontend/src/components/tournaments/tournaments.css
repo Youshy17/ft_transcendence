@@ -1,5 +1,7 @@
 /* Public tournament pages. They share the look of the match pages (matches.css). */
 #tournament-results { scroll-margin-top: var(--nav-height); }
+/* Cards keep the body font they have on the home page; the condensed heading font squeezes their names. */
+.matches-page .tournament-copy h3 { font-family: var(--body); font-weight: 750; }
 .tour-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; font-size: 0.9375rem; font-weight: 600; }
 .tour-pages .button { margin: 0; }
 .tour-pages .button:disabled { opacity: 0.45; cursor: default; }

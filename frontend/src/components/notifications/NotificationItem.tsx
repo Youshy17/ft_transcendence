@@ -37,9 +37,12 @@ export function NotificationItem({ notification: n, actor, onOpen, actions, page
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="text-sm leading-[1.4] wrap-anywhere group-data-[read=false]:font-bold">{n.title}</span>
-        <span className="text-2xs text-muted">{by}<time dateTime={n.createdAt}>{timeAgo(n.createdAt)}</time></span>
+        <span className="text-2xs text-muted">{by}<time className="whitespace-nowrap" dateTime={n.createdAt}>{timeAgo(n.createdAt)}</time></span>
       </span>
-      {!n.read && <span className="mt-3 size-2 flex-none rounded-full bg-[#2f9e5b]"><span className="visually-hidden">Unread</span></span>}
+      {/* The page shows unread with the green edge, so the dot is only in the bell panel. */}
+      {!n.read && (page
+        ? <span className="visually-hidden">Unread</span>
+        : <span className="mt-3 size-2 flex-none rounded-full bg-[#2f9e5b]"><span className="visually-hidden">Unread</span></span>)}
     </>
   );
   return (
