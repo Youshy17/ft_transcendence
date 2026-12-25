@@ -3,12 +3,8 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../lib/db');
 
-// Outbox: every match.* RabbitMQ message (see lib/outbox.js).
-// The row is written in the same transaction as the change, then lib/outbox.js publishes it
-// and sets publishedAt. If RabbitMQ is down, the row just waits and is retried.
-//
-// The table is created on startup by lib/db.js initialize(), which also adds the seq column
-// (publishing order) and its index. seq is not in the model: Postgres fills it.
+// Every match.* RabbitMQ message, saved in the same transaction as the change (see lib/outbox.js).
+// lib/db.js adds the seq column (publishing order); it is not in the model: Postgres fills it.
 const OutboxMessage = sequelize.define('OutboxMessage', {
   id: {
     type: DataTypes.UUID,

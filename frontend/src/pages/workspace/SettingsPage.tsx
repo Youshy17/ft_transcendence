@@ -12,7 +12,7 @@ import {
 import type { UserProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { confirmAction, formatDate, initialsFor } from '../../components/dashboard/dashboardModel';
-import { Button, ButtonLink, DetailList, ErrorText, LoadingText, Notice, PageHeader, SettingsCard, SuccessText } from '../../components/dashboard/WorkspaceUi';
+import { Button, ButtonLink, DetailList, ErrorText, Notice, PageHeader, PageSkeleton, SettingsCard, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { CREATE_PATH } from '../../components/dashboard/workspaceNav';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
@@ -236,7 +236,7 @@ export default function SettingsPage() {
   const asked = params.get('section') ?? (googleError ? 'security' : 'profile');
   const section = sections.find(({ id }) => id === asked) ?? sections[0];
 
-  if (profile.data?.status !== 'ready') return <LoadingText>Loading your settings…</LoadingText>;
+  if (profile.data?.status !== 'ready') return <PageSkeleton label="Loading your settings…" />;
   const user = profile.data.profile;
 
   return (

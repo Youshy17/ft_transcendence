@@ -136,7 +136,7 @@ export function WorkspaceSidebar({ isOrganizer, canOrganize, isAdmin, reviewsWai
 
       {collapsed && tip && (
         <span
-          className="pointer-events-none fixed left-[84px] z-40 -translate-y-1/2 rounded-md bg-deep px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-button-hover"
+          className="pointer-events-none fixed left-[84px] z-40 -translate-y-1/2 rounded-[6px] bg-deep px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-button-hover"
           style={{ top: tip.top }}
           aria-hidden="true"
         >

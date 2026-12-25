@@ -1,4 +1,3 @@
-
 'use strict';
 
 const { DataTypes } = require('sequelize');
@@ -36,7 +35,7 @@ const MatchEvent = sequelize.define('MatchEvent', {
     allowNull: false,
     validate: {
       min: 0,
-      max: 150, // sanity cap; the real limit depends on the match (lib/matchRules.js maxMinute)
+      max: 150,
     },
   },
 
@@ -96,6 +95,7 @@ const MatchEvent = sequelize.define('MatchEvent', {
   ],
 
   validate: {
+    // Refuses an event that has fields of another event type, or that misses a required field.
     eventFields() {
       if (this.type === 'goal') {
         if (this.card != null || this.playerInId != null ||

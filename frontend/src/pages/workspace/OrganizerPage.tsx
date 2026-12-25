@@ -58,12 +58,12 @@ function TournamentRow({ tournament: t }: { tournament: Tournament }) {
 
 function Section({ title, icon, items, empty }: { title: string; icon: typeof Trophy; items: Tournament[]; empty: string }) {
   return (
-    <Panel title={`${title} (${items.length})`} icon={icon} id={`organizer-${title.toLowerCase()}`}>
+    <Panel title={title} count={items.length} icon={icon} id={`organizer-${title.toLowerCase()}`}>
       {items.length ? (
         <ul className="workspace-list" role="list">
           {items.map((t) => <TournamentRow key={t.id} tournament={t} />)}
         </ul>
-      ) : <p className={ui.panelText}>{empty}</p>}
+      ) : <EmptyState icon={icon} compact><p>{empty}</p></EmptyState>}
     </Panel>
   );
 }
@@ -139,7 +139,7 @@ export default function OrganizerPage() {
                   <li><strong>Open registration.</strong> Teams find the tournament and register.</li>
                   <li><strong>Approve teams.</strong> Accept or reject each team that registers.</li>
                   <li><strong>Start.</strong> Close registration and start: the fixtures are generated for you.</li>
-                  <li><strong>Enter results.</strong> Winners move on by themselves until the champion is crowned.</li>
+                  <li><strong>Run the matches.</strong> Record goals, cards and substitutions as they happen. Winners move on by themselves until the champion is crowned.</li>
                 </ol>
               </Panel>
             </div>

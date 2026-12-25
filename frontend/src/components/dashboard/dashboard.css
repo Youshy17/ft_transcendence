@@ -161,6 +161,8 @@
 
 @media (max-width: 760px) {
   .workspace-shell { display: block; min-height: 100svh; }
+  /* Keyboard focus scrolls items clear of the bottom bar instead of under it. */
+  :root:has(.workspace-mobile-nav) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .workspace-topbar { height: 64px; justify-content: flex-end; gap: 9px; padding-inline: 13px; }
   .workspace-mobile-brand { display: block; margin-right: auto; }
   .workspace-mobile-brand .logo { min-height: 44px; font-size: 1.5rem; }

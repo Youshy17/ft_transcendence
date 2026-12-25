@@ -1,41 +1,44 @@
 'use strict';
 const { AppError } = require('./errors');
 
-// Pure football rules: no database, no HTTP. Easy to read and to test.
-
+// Builds the 422 error used when a football rule is broken.
 function ruleError(code, message, details = {}) {
   return new AppError(422, code, message, details);
 }
 
+// Refuses a team that does not play in this match.
 function assertTeamInMatch(match, teamId) {
   if (teamId !== match.homeTeamId && teamId !== match.awayTeamId) {
     throw ruleError('team_not_in_match', 'Team is not in this match.', { teamId });
   }
 }
 
+// Returns the opponent of a team.
 function otherTeam(match, teamId) {
   return teamId === match.homeTeamId ? match.awayTeamId : match.homeTeamId;
 }
 
-// Sort by minute, then creation time, then id (stable order for the timeline).
+// Sorts the events by minute, then by creation date, then by id.
 function sortEvents(events) {
   return [...events].sort((a, b) => {
-    if (a.minute !== b.minute) return a.minute - b.minute;
+    if (a.minute !== b.minute) {
+      return a.minute - b.minute;
+    }
     const timeDiff = new Date(a.createdAt) - new Date(b.createdAt);
-    if (timeDiff !== 0) return timeDiff;
+    if (timeDiff !== 0) {
+      return timeDiff;
+    }
     return a.id.localeCompare(b.id);
   });
 }
 
-// Replays the whole timeline from the lineups and throws a 422 at the first impossible event
-// (player not on the pitch, substitute already used, ...). We replay EVERYTHING so that a
-// backdated event cannot make a later event invalid.
+// Replays all the events from the lineups and refuses the first one that is impossible.
 function replayTimeline(match, lineupRows, events) {
-  const teamOf = new Map();   // userId -> teamId
-  const onPitch = new Set();  // players currently playing
-  const bench = new Set();    // players who started on the bench
-  const used = new Set();     // players who have been on the pitch at some point
-  const yellows = new Map();  // userId -> yellow cards so far
+  const teamOf = new Map();
+  const onPitch = new Set();
+  const bench = new Set();
+  const used = new Set();
+  const yellows = new Map();
 
   for (const row of lineupRows) {
     teamOf.set(row.userId, row.teamId);
@@ -47,6 +50,7 @@ function replayTimeline(match, lineupRows, events) {
     }
   }
 
+  // Refuses a player who is not on the pitch for this team.
   function assertOnPitch(playerId, teamId) {
     if (!onPitch.has(playerId) || teamOf.get(playerId) !== teamId) {
       throw ruleError('player_not_on_pitch', 'This player is not on the pitch for this team.', { playerId });
@@ -54,32 +58,39 @@ function replayTimeline(match, lineupRows, events) {
   }
 
   for (const e of events) {
-    if (e.deletedAt) continue;
+    if (e.deletedAt) {
+      continue;
+    }
     assertTeamInMatch(match, e.teamId);
 
     if (e.type === 'goal') {
-      // An own goal counts for teamId but is scored by a player of the OTHER team.
       const scorerTeam = e.ownGoal ? otherTeam(match, e.teamId) : e.teamId;
       assertOnPitch(e.playerId, scorerTeam);
 
       if (e.assistPlayerId) {
-        const badAssist = e.ownGoal
-          || e.assistPlayerId === e.playerId
-          || teamOf.get(e.assistPlayerId) !== e.teamId
-          || !onPitch.has(e.assistPlayerId);
-        if (badAssist) throw ruleError('invalid_assist', 'Invalid assister.', { playerId: e.assistPlayerId });
+        const badAssist =
+          e.ownGoal ||
+          e.assistPlayerId === e.playerId ||
+          teamOf.get(e.assistPlayerId) !== e.teamId ||
+          !onPitch.has(e.assistPlayerId);
+        if (badAssist) {
+          throw ruleError('invalid_assist', 'Invalid assister.', { playerId: e.assistPlayerId });
+        }
       }
     }
 
     if (e.type === 'card') {
       assertOnPitch(e.playerId, e.teamId);
-      // A red card, or a SECOND yellow, sends the player off: any later event by them fails.
-      if (e.card === 'yellow') yellows.set(e.playerId, (yellows.get(e.playerId) || 0) + 1);
-      if (e.card === 'red' || yellows.get(e.playerId) >= 2) onPitch.delete(e.playerId);
+      if (e.card === 'yellow') {
+        yellows.set(e.playerId, (yellows.get(e.playerId) || 0) + 1);
+      }
+      if (e.card === 'red' || yellows.get(e.playerId) >= 2) {
+        onPitch.delete(e.playerId);
+      }
     }
 
     if (e.type === 'substitution') {
-      assertOnPitch(e.playerId, e.teamId); // playerId = the player going off
+      assertOnPitch(e.playerId, e.teamId);
       if (!bench.has(e.playerInId) || teamOf.get(e.playerInId) !== e.teamId) {
         throw ruleError('player_not_on_bench', 'Player is not on this team’s bench.', { playerId: e.playerInId });
       }
@@ -93,24 +104,31 @@ function replayTimeline(match, lineupRows, events) {
   }
 }
 
-// true when this yellow card is the player's second one (= sent off, like a red).
-// events = the active timeline BEFORE this card.
+// Tells if this yellow card is the second one of the player.
 function isSecondYellow(events, card) {
-  if (card.type !== 'card' || card.card !== 'yellow') return false;
-  return events.some((e) => !e.deletedAt && e.type === 'card' && e.card === 'yellow' && e.playerId === card.playerId);
+  if (card.type !== 'card' || card.card !== 'yellow') {
+    return false;
+  }
+  return events.some((e) => {
+    return !e.deletedAt && e.type === 'card' && e.card === 'yellow' && e.playerId === card.playerId;
+  });
 }
 
-// Score = number of active goals per team (an own goal already has teamId = the team that benefits).
+// Counts the goals of each team.
 function computeScore(match, events) {
-  const goals = events.filter((e) => e.type === 'goal' && !e.deletedAt);
-  return {
-    homeScore: goals.filter((e) => e.teamId === match.homeTeamId).length,
-    awayScore: goals.filter((e) => e.teamId === match.awayTeamId).length,
-  };
+  const goals = events.filter((e) => {
+    return e.type === 'goal' && !e.deletedAt;
+  });
+  const homeGoals = goals.filter((e) => {
+    return e.teamId === match.homeTeamId;
+  });
+  const awayGoals = goals.filter((e) => {
+    return e.teamId === match.awayTeamId;
+  });
+  return { homeScore: homeGoals.length, awayScore: awayGoals.length };
 }
 
-// Decides decidedBy / penalties / winner when a match finishes.
-// match must already hold the final homeScore/awayScore.
+// Checks the penalties and decides the winner of a finished match.
 function finishResult(match, body) {
   const { decidedBy = 'regular', penaltiesHome, penaltiesAway } = body;
   const tied = match.homeScore === match.awayScore;
@@ -124,10 +142,9 @@ function finishResult(match, body) {
     throw ruleError('penalties_not_allowed', 'Penalty scores require decidedBy penalties.');
   }
 
-  // A knockout cannot end in a draw: penalties decide it.
   if (match.knockout && tied) {
-    const validScores = Number.isInteger(penaltiesHome) && Number.isInteger(penaltiesAway)
-      && penaltiesHome >= 0 && penaltiesAway >= 0;
+    const validScores =
+      Number.isInteger(penaltiesHome) && Number.isInteger(penaltiesAway) && penaltiesHome >= 0 && penaltiesAway >= 0;
     if (!wantsPenalties || !validScores) {
       throw ruleError('knockout_needs_winner', 'A tied knockout requires penalty scores.');
     }
@@ -143,8 +160,12 @@ function finishResult(match, body) {
   }
 
   let winnerTeamId = null;
-  if (match.homeScore > match.awayScore) winnerTeamId = match.homeTeamId;
-  if (match.awayScore > match.homeScore) winnerTeamId = match.awayTeamId;
+  if (match.homeScore > match.awayScore) {
+    winnerTeamId = match.homeTeamId;
+  }
+  if (match.awayScore > match.homeScore) {
+    winnerTeamId = match.awayTeamId;
+  }
 
   return {
     decidedBy: match.knockout ? decidedBy : 'regular',
@@ -154,18 +175,24 @@ function finishResult(match, body) {
   };
 }
 
-// The result of a finished match after a correction. score = its goals counted again.
-// body = the corrected fields that were sent (decidedBy, penaltiesHome, penaltiesAway, awardedTo);
-// a field that was not sent keeps the match's current value.
-// An award gives the win to that team whatever the score. Otherwise the finish rules apply again,
-// so a knockout that ends level still needs penalty scores.
+// Decides the result of a finished match after a correction. score is its goals counted again, and body
+// the result fields that were sent; a field that was not sent keeps the match's value. An award gives the
+// win to that team whatever the score; otherwise the finish rules apply again.
 function correctedResult(match, score, body) {
-  const awardedTo = 'awardedTo' in body ? body.awardedTo : (match.awarded ? match.winnerTeamId : null);
+  let awardedTo = null;
+  if ('awardedTo' in body) {
+    awardedTo = body.awardedTo;
+  } else if (match.awarded) {
+    awardedTo = match.winnerTeamId;
+  }
   if (awardedTo) {
     assertTeamInMatch(match, awardedTo);
     return { ...score, awarded: true, decidedBy: 'regular', penaltiesHome: null, penaltiesAway: null, winnerTeamId: awardedTo };
   }
-  const pick = (key) => (key in body ? body[key] : match[key]);
+
+  const pick = (key) => {
+    return key in body ? body[key] : match[key];
+  };
   const decision = finishResult(
     { knockout: match.knockout, homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, ...score },
     {
@@ -177,31 +204,52 @@ function correctedResult(match, score, body) {
   return { ...score, ...decision, awarded: false };
 }
 
-// { home: {teamId, starters, bench}, away: {...} } with sorted ids.
+// Returns the user ids of a list of lineup rows.
+function userIdsOf(rows) {
+  return rows.map((row) => {
+    return row.userId;
+  });
+}
+
+// Groups the lineup rows into a home team and an away team.
 function groupLineups(match, rows) {
+  // Returns the starters and the bench of one team.
   function group(teamId) {
-    const players = rows.filter((r) => r.teamId === teamId);
+    const players = rows.filter((row) => {
+      return row.teamId === teamId;
+    });
+    const starters = players.filter((player) => {
+      return player.role === 'starter';
+    });
+    const bench = players.filter((player) => {
+      return player.role === 'bench';
+    });
     return {
       teamId,
-      starters: players.filter((r) => r.role === 'starter').map((r) => r.userId).sort(),
-      bench: players.filter((r) => r.role === 'bench').map((r) => r.userId).sort(),
+      starters: userIdsOf(starters).sort(),
+      bench: userIdsOf(bench).sort(),
     };
   }
   return { home: group(match.homeTeamId), away: group(match.awayTeamId) };
 }
 
-module.exports = {
-  assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, correctedResult, groupLineups,
-};
-
-// Latest minute an event can have in this match.
-// Normal time = 2 halves. Stoppage time allowance = a third of a half per half.
-// Knockout matches can go to extra time: +2 thirds of a half (30 for 45), stoppage included.
-// Example 45-min halves: league 90 + 30 = 120, knockout 90 + 30 + 30 = 150.
+// Returns the last minute allowed for an event, with stoppage time, and extra time for a knockout match.
 function maxMinute(match) {
   const half = match.halfDurationMinutes || 45;
   const third = Math.ceil(half / 3);
   const normal = 2 * half + 2 * third;
   return match.knockout ? normal + 2 * third : normal;
 }
-module.exports.maxMinute = maxMinute;
+
+module.exports = {
+  assertTeamInMatch,
+  sortEvents,
+  isSecondYellow,
+  replayTimeline,
+  computeScore,
+  finishResult,
+  correctedResult,
+  userIdsOf,
+  groupLineups,
+  maxMinute,
+};

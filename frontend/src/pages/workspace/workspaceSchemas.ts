@@ -42,6 +42,7 @@ const tournamentGender = z.string().pipe(z.enum(['men', 'women', 'mixed'], { err
 const endDate = z.string().refine((value) => !value || z.iso.date().safeParse(value).success, 'Enter a valid date.');
 
 // competition-service CreateTournamentDto. Cross-field rules are checked here and again by the service.
+// They run even while other fields are still empty, so each step of the organize wizard can check its own fields.
 export const tournamentSchema = z.object({
   name: tournamentName,
   description: tournamentDescription,
@@ -75,7 +76,7 @@ export const tournamentSchema = z.object({
   if (value.minPlayersPerTeam && value.maxPlayersPerTeam && Number(value.minPlayersPerTeam) > Number(value.maxPlayersPerTeam)) {
     ctx.addIssue({ code: 'custom', path: ['maxPlayersPerTeam'], message: 'Use a maximum at least as large as the minimum.' });
   }
-});
+}, { when: () => true });
 
 export type TournamentFormValues = z.input<typeof tournamentSchema>;
 export type TournamentFormOutput = z.output<typeof tournamentSchema>;

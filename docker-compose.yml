@@ -288,7 +288,7 @@ services:
     logging: *logging
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5672 && rabbitmq-diagnostics -q ping"]
       interval: 15s
       timeout: 10s
       retries: 20

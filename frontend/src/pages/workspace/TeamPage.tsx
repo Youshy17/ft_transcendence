@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChartNoAxesColumn, Crown, Inbox, PenLine, Search, Shield, UserPlus, Users } from 'lucide-react';
+import { ChartNoAxesColumn, Crown, Inbox, Mail, PenLine, Search, Shield, UserPlus, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -13,7 +13,7 @@ import { publicName, usePublicUsers, useUserSearch } from '../../api/userQueries
 import type { PublicUser } from '../../api/userTypes';
 import { AccountInput } from '../../components/account/AccountField';
 import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { useSession } from '../../session/sessionContext';
 import { teamSchema } from './workspaceSchemas';
@@ -72,7 +72,7 @@ function InvitePlayers({ team, excluded }: { team: TeamDetail; excluded: Set<str
           Type at least 2 characters. Only players with a player profile can be invited
           {gender && gender !== 'mixed' ? `, and in a ${tournamentGenderLabels[gender].toLowerCase()} tournament only ${gender === 'men' ? 'male' : 'female'} players` : ''}.
         </p>
-      ) : search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
+      ) : search.isPending ? <LoadingText rows={2}>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
         <p className={ui.panelText}>No players found.</p>
       ) : (
         <ul className="workspace-list" role="list">
@@ -121,11 +121,11 @@ function TeamRequestsPanel({ team, names }: { team: TeamDetail; names: Map<strin
       <h3 className="workspace-subheading">Asking to join ({joins.length})</h3>
       {joins.length ? <ul className="workspace-list" role="list">{joins.map((r) => row(r.id, r.userId, [
         { action: 'accept', label: 'Accept', variant: 'primary' }, { action: 'reject', label: 'Decline', variant: 'ghost' },
-      ]))}</ul> : <p className={ui.panelText}>No join requests.</p>}
+      ]))}</ul> : <EmptyState icon={Inbox} compact><p>No join requests.</p></EmptyState>}
       <h3 className="workspace-subheading">Invitations sent ({invites.length})</h3>
       {invites.length ? <ul className="workspace-list" role="list">{invites.map((r) => row(r.id, r.userId, [
         { action: 'cancel', label: 'Cancel', variant: 'ghost' },
-      ]))}</ul> : <p className={ui.panelText}>No open invitations.</p>}
+      ]))}</ul> : <EmptyState icon={Mail} compact><p>No open invitations.</p></EmptyState>}
       <ErrorText error={answer.error} />
     </Panel>
   );
@@ -171,7 +171,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
       )}
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
-          <Panel title={`Members (${team.memberCount}/${team.maxPlayers})`} id="team-members" icon={Users}>
+          <Panel title="Members" count={`${team.memberCount}/${team.maxPlayers}`} id="team-members" icon={Users}>
             <ul className="workspace-list" role="list">
               {team.members.map((member) => {
                 const user = names.get(member.userId);
@@ -249,7 +249,7 @@ function TeamStatsPanel({ team }: { team: TeamDetail }) {
   return (
     <Panel title="Statistics" icon={ChartNoAxesColumn}>
       {stats.isPending ? <LoadingText /> : stats.isError ? <ErrorText error={stats.error} fallback="The statistics could not be loaded." /> : !stats.data ? (
-        <p className={ui.panelText}>No statistics yet. They appear once the team plays its first match.</p>
+        <EmptyState icon={ChartNoAxesColumn} compact><p>No statistics yet. They appear once the team plays its first match.</p></EmptyState>
       ) : (
         <DetailList items={[
           ['Played', String(stats.data.played)],
@@ -269,7 +269,7 @@ export default function TeamPage() {
   const { auth } = useSession();
   const back = { to: '/account/teams', label: 'My teams' };
 
-  if (team.isPending) return <><PageHeader title="Team" back={back} /><LoadingText>Loading the team…</LoadingText></>;
+  if (team.isPending) return <><PageHeader title="Team" back={back} /><PageSkeleton label="Loading the team…" header={false} /></>;
   if (team.isError || auth.status !== 'authenticated') {
     return (
       <>

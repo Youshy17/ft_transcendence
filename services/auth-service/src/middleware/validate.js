@@ -3,6 +3,7 @@
 const { AppError, invalid } = require('../lib/errors');
 const refreshTokens = require('../lib/refreshTokens');
 
+// Checks the email, and that the password has 8 characters or more with at least one letter and one number.
 function validateRegister(req, res, next) {
   const email = typeof req.body?.email === 'string' ? req.body?.email.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body?.password : '';
@@ -15,11 +16,16 @@ function validateRegister(req, res, next) {
     return next(new AppError(400, 'password_too_short', 'Password must have at least 8 characters.', { minimum: 8 }));
   }
 
+  if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
+    return next(new AppError(400, 'password_too_weak', 'Password must contain at least one letter and one number.'));
+  }
+
   if (Buffer.byteLength(password) > 72) return next(invalid({ password: 'Maximum 72 UTF-8 bytes' }));
   req.validated = { email, password };
   return next();
 }
 
+// Checks that the email and the password were sent.
 function validateLogin(req, res, next) {
   const email = typeof req.body?.email === 'string' ? req.body?.email.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body?.password : '';
@@ -36,7 +42,7 @@ function validateLogin(req, res, next) {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IDS = 50;
 
-// ?ids=a,b,c -> 1 to 50 account ids
+// Checks that ?ids=a,b,c contains 1 to 50 account ids.
 function validateIds(req, res, next) {
   const raw = typeof req.query.ids === 'string' ? req.query.ids : '';
   const ids = [...new Set(raw.split(',').map((id) => id.trim()).filter(Boolean))];
@@ -49,12 +55,14 @@ function validateIds(req, res, next) {
   return next();
 }
 
+// Checks that the user id in the URL is a UUID.
 function validateUserId(req, res, next) {
   if (!UUID.test(req.params.userId || '')) return next(invalid({ userId: 'Expected UUID' }));
   req.params.userId = req.params.userId.toLowerCase();
   return next();
 }
 
+// Checks the current password and the new password of a password change.
 function validatePassword(req, res, next) {
   const { currentPassword, newPassword } = req.body || {};
   if (currentPassword !== undefined && (typeof currentPassword !== 'string' || Buffer.byteLength(currentPassword) > 72)) {
@@ -68,6 +76,7 @@ function validatePassword(req, res, next) {
   return next();
 }
 
+// Checks the format of the challenge id and of the 6-digit code.
 function validateChallenge(req, res, next) {
   const { challengeId, code } = req.body || {};
   if (typeof challengeId !== 'string' || !UUID.test(challengeId) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
@@ -77,6 +86,7 @@ function validateChallenge(req, res, next) {
   return next();
 }
 
+// Checks the format of the challenge id when a new code is requested.
 function validateResend(req, res, next) {
   const { challengeId } = req.body || {};
   if (typeof challengeId !== 'string' || !UUID.test(challengeId)) return next(invalid({ challengeId: 'Expected UUID' }));
@@ -84,12 +94,13 @@ function validateResend(req, res, next) {
   return next();
 }
 
-// Increment and set the expiry in one atomic Redis operation.
+// Lua script that counts an attempt and starts its 60-second window in one step.
 const RATE_LIMIT = `
 local count = redis.call('INCR', KEYS[1])
 if count == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], 60) end
 return {count, redis.call('TTL', KEYS[1])}`;
 
+// Allows 5 login attempts per minute for each IP address.
 async function loginRateLimit(req, res, next) {
   try {
     const [count, ttl] = await refreshTokens.call((client) => client.eval(RATE_LIMIT, 1, `ratelimit:login:${req.ip}`));

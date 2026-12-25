@@ -10,18 +10,17 @@ import { useLiveMatches } from '../../api/matchSocket';
 import type { Match } from '../../api/matchTypes';
 import { tournamentKey, usePublicBracket, usePublicStandings, usePublicTeams, usePublicTournament } from '../../api/tournamentQueries';
 import { formatDate, formatLabels, matchLength, tournamentStatusLabels, whoCanPlay } from '../../components/dashboard/dashboardModel';
-import { formatDay, matchDate, sortMatches, teamColor } from '../../components/matches/matchModel';
+import { crestOf, formatDay, matchDate, sortMatches } from '../../components/matches/matchModel';
 import { Crest, LiveTag, PitchLines } from '../../components/matches/MatchParts';
 import { MatchRow } from '../../components/matches/MatchRow';
 import { PageStatus } from '../../components/PageStatus';
+import { TournamentStats } from '../../components/tournaments/TournamentStats';
 import '../../components/tournaments/tournaments.css';
 
 // competition-service hears about a result a moment after match-service
 const RESULT_DELAY_MS = 2_000;
 const TOP_MATCHES = 3;
 const statusLabels = { ...tournamentStatusLabels, completed: 'Finished' };
-
-const crestOf = ({ id, name, logoUrl }: { id: string; name: string; logoUrl: string | null }) => ({ id, name, logoUrl, color: teamColor(id), score: 0 });
 
 // A match knows more than its fixture (the live score). Without one, like for a result entered by hand, the fixture is enough.
 function matchOf(fixture: Fixture, matches: Map<string, Match>, knockout: boolean, halfDurationMinutes: number): Match | null {
@@ -79,7 +78,7 @@ function Band({ tournament, live, champion }: { tournament: Tournament; live: bo
 
 function Standings({ rows }: { rows: readonly StandingRow[] }) {
   return (
-    <section className="match-panel" aria-labelledby="table-title">
+    <section className="match-panel" id="table" aria-labelledby="table-title">
       <h2 id="table-title">Table</h2>
       <div className="tour-table">
         <table>
@@ -127,7 +126,7 @@ function Rounds({ bracket, names, matches, knockout, half }: {
   bracket: Bracket; names: MatchTournament; matches: Map<string, Match>; knockout: boolean; half: number;
 }) {
   return (
-    <section className="tour-rounds-section" aria-labelledby="rounds-title">
+    <section className="tour-rounds-section" id="matches" aria-labelledby="rounds-title">
       <h2 id="rounds-title">{knockout ? 'Bracket' : 'All matches'}</h2>
       <div className={knockout ? 'tour-rounds tour-rounds--knockout' : 'tour-rounds'}>
         {bracket.rounds.map((round) => (
@@ -153,9 +152,17 @@ function Teams({ teams, started }: { teams: readonly TeamSummary[]; started: boo
   const shown = teams.filter((team) => team.status === 'approved' || (!started && team.status !== 'rejected'))
     .sort((a, b) => Number(b.status === 'approved') - Number(a.status === 'approved') || a.name.localeCompare(b.name));
   return (
-    <section className="match-panel" aria-labelledby="teams-title">
-      <h2 id="teams-title">Teams</h2>
-      {shown.length === 0 ? <p>No teams yet.</p> : (
+    <section className="match-panel" id="teams" aria-labelledby="teams-title">
+      <div className="tour-section-head">
+        <h2 id="teams-title">Teams</h2>
+        {shown.length > 0 && <span>{shown.length} {shown.length === 1 ? 'team' : 'teams'}</span>}
+      </div>
+      {shown.length === 0 ? (
+        <div className="tour-stats-note">
+          <p><strong>No teams yet.</strong></p>
+          <p>{started ? 'No team took part.' : 'Teams show up here as soon as they register.'}</p>
+        </div>
+      ) : (
         <ul className="tour-teams" role="list">
           {shown.map((team) => (
             <li key={team.id}>
@@ -209,6 +216,15 @@ export default function TournamentPage() {
   const names = matchTournamentFrom(t, bracket.data);
   const top = t.status === 'in_progress' ? [...live, ...next].slice(0, Math.max(TOP_MATCHES, live.length)) : [];
   const champion = teams.data?.find((team) => team.id === t.winnerTeamId);
+  const hasRounds = !!bracket.data && bracket.data.rounds.length > 0;
+  // the page's sections in the order they appear, for the jump bar
+  const jumps = ([
+    [!!standings.data, 'table', 'Table'],
+    [started && !knockout, 'statistics', 'Statistics'],
+    [hasRounds, 'matches', knockout ? 'Bracket' : 'Matches'],
+    [started && knockout, 'statistics', 'Statistics'],
+    [!!teams.data, 'teams', 'Teams'],
+  ] as const).filter(([shown]) => shown).map(([, id, label]) => [id, label] as const);
 
   return (
     <div className="matches-page">
@@ -220,8 +236,15 @@ export default function TournamentPage() {
             <ul role="list">{top.map((match) => <MatchRow key={match.id} match={match} tournament={names} caption={formatDay(matchDate(match))} />)}</ul>
           </section>
         )}
+        {jumps.length > 1 && (
+          <nav className="tour-jump" aria-label="On this page">
+            {jumps.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+          </nav>
+        )}
         {standings.data && <Standings rows={standings.data} />}
-        {bracket.data && bracket.data.rounds.length > 0 && <Rounds bracket={bracket.data} names={names} matches={matches} knockout={knockout} half={t.halfDurationMinutes ?? 45} />}
+        {started && !knockout && <TournamentStats tournamentId={t.id} />}
+        {hasRounds && bracket.data && <Rounds bracket={bracket.data} names={names} matches={matches} knockout={knockout} half={t.halfDurationMinutes ?? 45} />}
+        {started && knockout && <TournamentStats tournamentId={t.id} />}
         {started && bracket.isPending && <p role="status">Loading the matches…</p>}
         {bracket.isError && (
           <div className="match-group match-none" role="status">

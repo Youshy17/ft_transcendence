@@ -1,8 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 
-// Builds one ft.events message with the common envelope from the design.
-// notify = user ids that notification-service should tell about it (duplicates removed).
+// Builds a RabbitMQ message with its id, its date, its author and the users to notify.
 function makeEvent(routingKey, actorId, notify, data) {
   return {
     routingKey,

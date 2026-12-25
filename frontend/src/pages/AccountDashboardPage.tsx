@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, ChartNoAxesColumn, CircleUserRound, ClipboardList, Compass, Mail, ShieldPlus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, CircleUserRound, ClipboardList, Compass, Mail, ShieldPlus, Trophy, Users, Zap } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMyProfile, useMyTeams } from '../api/accountQueries';
 import { useAnswerRequest, useIsOrganizer, useMyRequests, useMyUpcomingFixtures, useOrganizedTournaments } from '../api/competitionQueries';
@@ -9,7 +9,7 @@ import { usePlayerProfile } from '../api/userQueries';
 import {
   dashboardViewFor, formatDateTime, initialsFor, teamStatusLabels, teamTone, tournamentStatusLabels,
 } from '../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, Panel, PageIntro } from '../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageSkeleton, Panel, PageIntro } from '../components/dashboard/WorkspaceUi';
 import { ui } from '../components/dashboard/uiClasses';
 
 function ProfileAvatar({ name, url }: { name: string; url?: string }) {
@@ -28,7 +28,7 @@ function StatsPanel() {
   const accountId = useAccountId();
   const stats = usePlayerStats(player.data?.status === 'ready' ? accountId : null);
 
-  if (player.isPending) return <section className={`${ui.card} workspace-data-notice`}><LoadingText>Loading your statistics…</LoadingText></section>;
+  if (player.isPending) return <section className={`${ui.card} workspace-data-notice`}><LoadingText rows={1}>Loading your statistics…</LoadingText></section>;
   if (player.isError) return <section className={`${ui.card} workspace-data-notice`}><ErrorText error={player.error} /></section>;
   if (player.data.status === 'missing') {
     return (
@@ -143,7 +143,7 @@ function TeamsPanel() {
   else if (teams.data.length === 0) {
     content = (
       <EmptyState icon={Users} compact>
-        <p>You are not in a team yet. <Link to="/account/tournaments">Find a tournament</Link> to create or join one.</p>
+        <p>You are not in a team yet. <Link to="/tournaments">Find a tournament</Link> to create or join one.</p>
       </EmptyState>
     );
   } else {
@@ -198,7 +198,7 @@ function OrganizerPanel() {
               </div>
               {t.teams.pending > 0
                 ? <Badge tone="warning">{t.teams.pending} to review</Badge>
-                : t.status === 'in_progress' ? <Badge tone="positive">Enter results</Badge> : null}
+                : t.status === 'in_progress' ? <Badge tone="positive">Run matches</Badge> : null}
             </Link>
           </li>
         ))}
@@ -220,7 +220,7 @@ export default function AccountDashboardPage() {
   const canOrganize = useCanOrganize();
   const isAdmin = useIsAdmin();
 
-  if (profile.data?.status !== 'ready') return <LoadingText>Loading your dashboard…</LoadingText>;
+  if (profile.data?.status !== 'ready') return <PageSkeleton label="Loading your dashboard…" />;
 
   const view = dashboardViewFor(profile.data.profile);
   const teamCount = teams.data?.length ?? 0;
@@ -228,7 +228,7 @@ export default function AccountDashboardPage() {
   return (
     <>
       <PageIntro eyebrow="Your workspace" title={`Welcome back, ${view.user.displayName}.`} subtitle="Your football journey, all in one place."
-        actions={<ButtonLink variant="primary" to="/account/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>} />
+        actions={<ButtonLink variant="primary" to="/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>} />
 
       <div className="workspace-summary-grid">
         <section className={`${ui.card} workspace-welcome-card`} aria-labelledby="workspace-welcome-title">
@@ -265,9 +265,9 @@ export default function AccountDashboardPage() {
 
         <div className="workspace-right-stack">
           {isOrganizer && <OrganizerPanel />}
-          <Panel title="Quick actions" icon={CircleUserRound}>
+          <Panel title="Quick actions" icon={Zap}>
             <div className="workspace-actions-list">
-              <Link to="/account/tournaments"><Compass size={17} aria-hidden="true" />Explore tournaments</Link>
+              <Link to="/tournaments"><Compass size={17} aria-hidden="true" />Explore tournaments</Link>
               <Link to="/account/player"><CircleUserRound size={17} aria-hidden="true" />Player profile</Link>
               <Link to="/account/tournaments/new"><ShieldPlus size={17} aria-hidden="true" />{canOrganize ? 'Create a tournament' : 'Organize a tournament'}</Link>
               {isOrganizer && <Link to="/account/organizing"><ClipboardList size={17} aria-hidden="true" />My tournaments</Link>}

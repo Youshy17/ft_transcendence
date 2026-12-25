@@ -4,7 +4,7 @@ import { Search, ShieldCheck, UsersRound } from 'lucide-react';
 import { Navigate } from 'react-router';
 import { useAccountId, useIsAdmin } from '../../api/queryHelpers';
 import { publicName, useAdminUserAction, useAdminUsers, useAuthAccounts, usePlayerGenders } from '../../api/userQueries';
-import type { AdminUserAction, AuthAccount, UserListStatus } from '../../api/userQueries';
+import type { AdminUserAction, AdminUserFilters, AuthAccount, UserListStatus } from '../../api/userQueries';
 import type { PlayerGender, PublicUser } from '../../api/userTypes';
 import { confirmAction, genderLabels } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
@@ -98,6 +98,14 @@ function UserRow({ user, account, gender, status, isMe, act }: {
   );
 }
 
+const sorts = {
+  newest: { label: 'Newest first', sort: 'createdAt', order: 'desc' },
+  oldest: { label: 'Oldest first', sort: 'createdAt', order: 'asc' },
+  'name-asc': { label: 'Username A–Z', sort: 'username', order: 'asc' },
+  'name-desc': { label: 'Username Z–A', sort: 'username', order: 'desc' },
+} as const satisfies Record<string, { label: string } & Pick<AdminUserFilters, 'sort' | 'order'>>;
+type SortId = keyof typeof sorts;
+
 // The lists are for admins only: anyone else is sent back before a request is made.
 export default function AdminUsersPage() {
   return useIsAdmin() ? <AdminUsers /> : <Navigate to="/account" replace />;
@@ -108,7 +116,9 @@ function AdminUsers() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<UserListStatus>('active');
   const [page, setPage] = useState(1);
-  const users = useAdminUsers({ search: search.trim() || undefined, status, page });
+  const [sortId, setSortId] = useState<SortId>('newest');
+  const { sort, order } = sorts[sortId];
+  const users = useAdminUsers({ search: search.trim() || undefined, status, page, sort, order });
   const items = users.data?.items ?? [];
   const accounts = useAuthAccounts(items.map((user) => user.id));
   const genders = usePlayerGenders(status === 'active' ? items.map((user) => user.id) : []);
@@ -129,10 +139,16 @@ function AdminUsers() {
             onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
         </label>
         <label className="workspace-select">
-          <span className="visually-hidden">Show</span>
+          <span>Show</span>
           <select value={status} onChange={(event) => { setStatus(event.target.value as UserListStatus); setPage(1); }}>
             <option value="active">Active users</option>
             <option value="deleted">Disabled or deleted</option>
+          </select>
+        </label>
+        <label className="workspace-select">
+          <span>Sort by</span>
+          <select value={sortId} onChange={(event) => { setSortId(event.target.value as SortId); setPage(1); }}>
+            {Object.entries(sorts).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
       </div>

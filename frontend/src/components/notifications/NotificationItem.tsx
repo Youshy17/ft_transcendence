@@ -32,18 +32,24 @@ export function NotificationItem({ notification: n, actor, onOpen, actions, page
   const by = n.actorId && actor ? `${publicName(actor)} · ` : '';
   const body = (
     <>
-      <span className="grid size-8 flex-none place-items-center rounded-full bg-surface text-green group-data-[read=false]:bg-white" aria-hidden="true">
+      <span className={`grid size-8 flex-none place-items-center rounded-full bg-surface text-green ${page ? 'group-data-[read=false]:bg-selected' : 'group-data-[read=false]:bg-white'}`} aria-hidden="true">
         <NotificationIcon type={n.type} />
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="text-sm leading-[1.4] wrap-anywhere group-data-[read=false]:font-bold">{n.title}</span>
-        <span className="text-2xs text-muted">{by}<time dateTime={n.createdAt}>{timeAgo(n.createdAt)}</time></span>
+        <span className="text-2xs text-muted">{by}<time className="whitespace-nowrap" dateTime={n.createdAt}>{timeAgo(n.createdAt)}</time></span>
       </span>
-      {!n.read && <span className="mt-3 size-2 flex-none rounded-full bg-[#2f9e5b]"><span className="visually-hidden">Unread</span></span>}
+      {/* The page shows unread with the green edge, so the dot is only in the bell panel. */}
+      {!n.read && (page
+        ? <span className="visually-hidden">Unread</span>
+        : <span className="mt-3 size-2 flex-none rounded-full bg-[#2f9e5b]"><span className="visually-hidden">Unread</span></span>)}
     </>
   );
   return (
-    <li className={`group flex items-center gap-1 rounded-[10px] data-[read=false]:bg-selected ${page ? 'border border-edge data-[read=false]:border-[#d7e4b8]' : ''}`} data-read={n.read}>
+    // On the page, unread rows get a green edge and a bold title rather than a coloured background, so a long list stays calm.
+    <li className={`group flex items-center gap-1 rounded-[10px] ${page
+      ? 'border border-edge bg-white data-[read=false]:border-l-[3px] data-[read=false]:border-l-green'
+      : 'data-[read=false]:bg-selected'}`} data-read={n.read}>
       {n.link
         ? <Link className={main} to={n.link} onClick={() => onOpen(n)}>{body}</Link>
         : <button type="button" className={main} onClick={() => onOpen(n)}>{body}</button>}

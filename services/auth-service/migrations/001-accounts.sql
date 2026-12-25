@@ -1,4 +1,4 @@
--- Applied once, inside the migration runner's transaction.
+-- Creates the accounts table and converts the old accounts to the new format.
 CREATE TABLE IF NOT EXISTS auth.users (
   id uuid PRIMARY KEY, email varchar(255) NOT NULL UNIQUE,
   password_hash varchar(255), role text[] NOT NULL DEFAULT ARRAY['player']::text[],
@@ -16,7 +16,6 @@ BEGIN
 END $$;
 ALTER TABLE auth.users ALTER COLUMN role SET DEFAULT ARRAY['player']::text[], ALTER COLUMN role SET NOT NULL, ALTER COLUMN password_hash DROP NOT NULL;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS google_id varchar(255), ADD COLUMN IF NOT EXISTS two_factor_enabled boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS disabled_at timestamptz, ADD COLUMN IF NOT EXISTS last_login_at timestamptz, ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
--- A duplicate normalized email aborts the migration instead of merging accounts.
 UPDATE auth.users SET email=lower(trim(email)) WHERE email<>lower(trim(email));
 CREATE UNIQUE INDEX IF NOT EXISTS auth_users_google_id_unique ON auth.users(google_id);
 CREATE UNIQUE INDEX IF NOT EXISTS auth_users_email_unique ON auth.users(email);

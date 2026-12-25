@@ -1,4 +1,5 @@
 import { History, Mail, Send, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
 import { useAnswerRequest, useMyRequests } from '../../api/competitionQueries';
@@ -6,7 +7,6 @@ import type { RequestAction } from '../../api/competitionQueries';
 import type { TeamRequest } from '../../api/competitionTypes';
 import { formatDate, teamStatusLabels, teamTone } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
-import { ui } from '../../components/dashboard/uiClasses';
 
 const requestStatusLabels: Record<TeamRequest['status'], string> = {
   pending: 'Pending', accepted: 'Accepted', rejected: 'Declined', cancelled: 'Cancelled',
@@ -43,10 +43,10 @@ export default function MyTeamsPage() {
   const joins = pending.filter((r) => r.type === 'join');
   const history = requests.data?.filter((r) => r.status !== 'pending').slice(0, 10) ?? [];
 
-  const requestList = (items: TeamRequest[], empty: string, actions?: Parameters<typeof RequestRow>[0]['actions']) => {
+  const requestList = (items: TeamRequest[], icon: LucideIcon, empty: string, actions?: Parameters<typeof RequestRow>[0]['actions']) => {
     if (requests.isPending) return <LoadingText />;
     if (requests.isError) return <ErrorText error={requests.error} />;
-    if (!items.length) return <p className={ui.panelText}>{empty}</p>;
+    if (!items.length) return <EmptyState icon={icon} compact><p>{empty}</p></EmptyState>;
     return <ul className="workspace-list" role="list">{items.map((r) => <RequestRow key={r.id} request={r} actions={actions} />)}</ul>;
   };
 
@@ -56,7 +56,7 @@ export default function MyTeamsPage() {
         eyebrow="Your football"
         title="My teams"
         subtitle="Teams you lead or play for, and the invitations and requests waiting for an answer."
-        actions={<ButtonLink to="/account/tournaments">Find a tournament</ButtonLink>}
+        actions={<ButtonLink to="/tournaments">Find a tournament</ButtonLink>}
       />
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">
@@ -82,18 +82,18 @@ export default function MyTeamsPage() {
             )}
           </Panel>
           <Panel title="Recent answers" icon={History}>
-            {requestList(history, 'Answered and cancelled requests appear here.')}
+            {requestList(history, History, 'Answered and cancelled requests appear here.')}
           </Panel>
         </div>
         <div className="workspace-right-stack">
-          <Panel title={`Invitations (${invites.length})`} id="my-invitations" icon={Mail}>
-            {requestList(invites, 'No pending invitations.', [
+          <Panel title="Invitations" count={invites.length} id="my-invitations" icon={Mail}>
+            {requestList(invites, Mail, 'No pending invitations. When a team leader invites you, it appears here.', [
               { action: 'accept', label: 'Accept', variant: 'primary' },
               { action: 'reject', label: 'Decline', variant: 'ghost' },
             ])}
           </Panel>
-          <Panel title={`Join requests sent (${joins.length})`} id="my-join-requests" icon={Send}>
-            {requestList(joins, 'No pending join requests.', [{ action: 'cancel', label: 'Cancel', variant: 'ghost' }])}
+          <Panel title="Join requests sent" count={joins.length} id="my-join-requests" icon={Send}>
+            {requestList(joins, Send, 'No pending join requests.', [{ action: 'cancel', label: 'Cancel', variant: 'ghost' }])}
           </Panel>
         </div>
       </div>

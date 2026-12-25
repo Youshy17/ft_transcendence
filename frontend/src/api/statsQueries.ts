@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
 import { dataOf, dataOrNull, queryString } from './queryHelpers';
+import { requestJson } from './request';
 import type { LeaderboardRow, PlayerStats, TeamStats, TournamentStatsSummary } from './statsTypes';
 
 const BASE = '/api/stats';
@@ -26,17 +27,17 @@ export type TournamentStats = {
   discipline: LeaderboardRow[];
 };
 
+// No token: the public tournament page shows these to guests too.
 export function useTournamentStats(tournamentId: string | undefined, enabledWhen = true) {
-  const { request } = useSession();
   return useQuery({
     queryKey: [...statsKey, 'tournament', tournamentId],
     enabled: !!tournamentId && enabledWhen,
     staleTime: FRESH,
     // stats-service knows a tournament once it opens: before that there is nothing (404, or 204 later)
     queryFn: async ({ signal }): Promise<TournamentStats | null> => {
-      const summary = await dataOrNull(() => request<TournamentStatsSummary>(`${BASE}/tournaments/${tournamentId}`, { signal }));
+      const summary = await dataOrNull(() => requestJson<TournamentStatsSummary>(`${BASE}/tournaments/${tournamentId}`, { signal }));
       if (!summary) return null;
-      const top = async (list: string) => dataOf(await request<LeaderboardRow[]>(`${BASE}/tournaments/${tournamentId}/${list}${queryString({ limit: 5 })}`, { signal }));
+      const top = async (list: string) => dataOf(await requestJson<LeaderboardRow[]>(`${BASE}/tournaments/${tournamentId}/${list}${queryString({ limit: 5 })}`, { signal }));
       const [scorers, assists, discipline] = await Promise.all([top('top-scorers'), top('top-assists'), top('discipline')]);
       return { summary, scorers, assists, discipline };
     },

@@ -228,7 +228,8 @@ export function useFriendAction() {
 // ---------- administration ----------
 
 export type UserListStatus = 'active' | 'deleted';
-export type AdminUserFilters = { search?: string; status: UserListStatus; page: number };
+// user-service sorts by username or sign-up date (UserSort)
+export type AdminUserFilters = { search?: string; status: UserListStatus; page: number; sort: 'createdAt' | 'username'; order: 'asc' | 'desc' };
 // auth-service's view of an account
 export type AuthAccount = { id: string; email: string; roles: GlobalRole[]; createdAt: string };
 
@@ -240,7 +241,7 @@ export function useAdminUsers(filters: AdminUserFilters) {
     enabled: accountId !== null,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => dataOf(await request<Paginated<PublicUser>>(
-      `/api/users/${queryString({ ...filters, limit: 20, sort: 'createdAt', order: 'desc' })}`,
+      `/api/users/${queryString({ ...filters, limit: 20 })}`,
       { signal },
     )),
   });

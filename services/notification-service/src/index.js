@@ -18,7 +18,7 @@ const PORT = Number(process.env.PORT || 3006);
 const PREFIX = process.env.ROUTE_PREFIX || '/api/notifications';
 const RETENTION_DAYS = Number(process.env.NOTIFICATION_RETENTION_DAYS || 30);
 
-const logger = pino({ base: { service: SERVICE } });
+const logger = pino({ base: { service: SERVICE }, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'] });
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, uniquelocal'); // Caddy is in front

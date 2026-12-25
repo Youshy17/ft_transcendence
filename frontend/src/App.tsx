@@ -31,6 +31,7 @@ const SettingsPage = lazy(() => import('./pages/workspace/SettingsPage'));
 const FriendsPage = lazy(() => import('./pages/workspace/FriendsPage'));
 const NotificationsPage = lazy(() => import('./pages/workspace/NotificationsPage'));
 const AdminUsersPage = lazy(() => import('./pages/workspace/AdminUsersPage'));
+const MatchControlPage = lazy(() => import('./pages/workspace/MatchControlPage'));
 
 const destinations = {
   login: '/login',
@@ -38,7 +39,7 @@ const destinations = {
   account: '/account',
   adminDashboard: '/account/admin/users',
   myTournaments: '/account/teams',
-  joinTournament: '/account/tournaments',
+  joinTournament: '/tournaments',
   tournamentDirectory: '/tournaments',
   tournamentDetails: (id: string) => `/tournaments/${id}`,
   createTournament: CREATE_TOURNAMENT_PATH,
@@ -84,6 +85,7 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
             <Route path="teams/:teamId" element={<TeamPage />} />
             <Route path="player" element={<PlayerProfilePage />} />
             <Route path="friends" element={<FriendsPage />} />
+            <Route path="matches/:matchId/control" element={<MatchControlPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />

@@ -4,6 +4,7 @@ import * as client from 'prom-client';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { httpMetrics } from './common/http-metrics.js';
 import { validationPipe } from './common/validation.js';
 import { RabbitService } from './messaging/rabbit.service.js';
 
@@ -18,6 +19,7 @@ async function bootstrap() {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
   });
   app.enableShutdownHooks();
+  app.use(httpMetrics);
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
 

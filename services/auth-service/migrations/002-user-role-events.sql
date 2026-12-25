@@ -1,7 +1,5 @@
--- Existing installations may already have 001 applied with the old constraint.
+-- Keeps only the admin, player and organizer roles, and adds the dates of the last user events.
 ALTER TABLE auth.users DROP CONSTRAINT IF EXISTS auth_users_roles_valid;
--- Legacy manager/moderator map to organizer; user maps to player.
--- Unknown roles abort instead of being silently granted or removed.
 UPDATE auth.users AS u
 SET role = ARRAY(
   SELECT DISTINCT CASE r

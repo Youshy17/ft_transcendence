@@ -20,12 +20,12 @@ const issuer = process.env.JWT_ISSUER || 'auth-service';
 const audience = process.env.JWT_AUDIENCE || 'transcendence-api';
 const expiresIn = process.env.JWT_EXPIRES_IN || '15m';
 
+// Creates a signed access token with the user's id, email and roles.
 function generateAccessToken(user) {
   if (!user || !user.id || !user.email || !validRoles(user.role)) {
     throw new TypeError('user id, email, and valid roles are required to generate an access token');
   }
 
-  // The platform JWT contract uses the plural roles claim.
   return jwt.sign(
     { email: user.email, roles: user.role },
     privateKey,
@@ -39,6 +39,7 @@ function generateAccessToken(user) {
   );
 }
 
+// Checks the signature and the expiry of an access token and returns its content.
 function verifyAccessToken(token) {
   return jwt.verify(token, publicKey, {
     algorithms: ['RS256'],
@@ -48,4 +49,3 @@ function verifyAccessToken(token) {
 }
 
 module.exports = { generateAccessToken, verifyAccessToken };
-      

@@ -1,17 +1,7 @@
 'use strict';
-
 const { sequelize } = require('./db');
 const rabbit = require('./rabbit');
 const { OutboxMessage } = require('../models');
-
-// Every match.* message goes through matches.outbox:
-// - save() writes the rows in the same transaction as the change, so a message is never lost
-//   and is never sent for a change that was rolled back
-// - flush() publishes rows not published yet, in the order they were written (seq), right after
-//   a commit and every 5 s, so a message waits while RabbitMQ is down
-// - FOR UPDATE SKIP LOCKED: two replicas never send the same row at the same time
-// - at-least-once: a message can be sent twice (e.g. crash after publish, before the UPDATE);
-//   consumers dedupe by eventId.
 
 const INTERVAL_MS = 5000;
 const BATCH = 50;
@@ -20,15 +10,17 @@ let timer = null;
 let running = false;
 let again = false;
 
-// events = [{ routingKey, payload }] from makeEvent(). One row each, in order.
+// Saves the messages in the same transaction as the change: they are sent only if it is committed, and never lost.
 async function save(events = [], transaction) {
-  if (!rabbit.enabled) return; // without RabbitMQ nobody would ever read them
+  if (!rabbit.enabled) {
+    return;
+  }
   for (const { routingKey, payload } of events) {
     await OutboxMessage.create({ id: payload.eventId, routingKey, payload }, { transaction });
   }
 }
 
-// Sends one batch. Returns true when there may be more to send.
+// Sends one batch, in the order the messages were saved. Returns true when there may be more to send.
 async function flushBatch(logger) {
   return sequelize.transaction(async (transaction) => {
     const rows = await OutboxMessage.findAll({
@@ -39,6 +31,7 @@ async function flushBatch(logger) {
       skipLocked: true,
       transaction,
     });
+
     for (const row of rows) {
       try {
         await rabbit.publish(row.routingKey, row.payload);
@@ -46,17 +39,19 @@ async function flushBatch(logger) {
       } catch (error) {
         await row.update({ attempts: row.attempts + 1 }, { transaction });
         logger.warn({ err: error, outboxId: row.id }, 'Outbox publish failed, will retry');
-        return false; // RabbitMQ is probably down: stop and try again on the next tick
+        return false;
       }
     }
     return rows.length === BATCH;
   });
 }
 
-// Never throws. A call made while a flush runs makes that flush go round once more,
-// so a message saved meanwhile does not wait for the timer.
+// Publishes the saved messages that were not sent yet, and keeps them for later if RabbitMQ is down.
+// A call made while a flush runs makes it go round once more, so a new message does not wait for the timer.
 async function flush(logger = console) {
-  if (!rabbit.enabled) return;
+  if (!rabbit.enabled) {
+    return;
+  }
   if (running) {
     again = true;
     return;
@@ -75,14 +70,22 @@ async function flush(logger = console) {
   }
 }
 
+// Runs flush every 5 seconds.
 function start(logger) {
-  if (!rabbit.enabled || timer) return;
-  timer = setInterval(() => flush(logger), INTERVAL_MS);
+  if (!rabbit.enabled || timer) {
+    return;
+  }
+  timer = setInterval(() => {
+    flush(logger);
+  }, INTERVAL_MS);
   timer.unref();
 }
 
+// Stops the timer started by start.
 function stop() {
-  if (timer) clearInterval(timer);
+  if (timer) {
+    clearInterval(timer);
+  }
   timer = null;
 }
 

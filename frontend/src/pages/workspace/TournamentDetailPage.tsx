@@ -1,12 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarClock, ChartNoAxesColumn, ListOrdered, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChartNoAxesColumn, ListOrdered, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
 import {
-  useAddModerator, useBracket, useCreateTeam, useFixtureResult, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
+  useAddModerator, useBracket, useCreateTeam, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
   useRemoveModerator, useScheduleFixture, useStandings, useTeamAction, useTournament, useTournamentAction, useTournamentTeams,
   useUpdateTournament,
 } from '../../api/competitionQueries';
@@ -22,7 +22,7 @@ import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   genderProblem, tournamentGenderLabels, tournamentStatusLabels, tournamentTone, whoCanPlay,
 } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { GenderField } from './GenderField';
 import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
@@ -129,7 +129,7 @@ function OrganizerControls({ tournament }: { tournament: Tournament }) {
         <p className={ui.panelText}>Only you can see this draft. Open registration to let teams find it and register.</p>
       )}
       {!editing && tournament.status === 'in_progress' && (
-        <p className={ui.panelText}>Enter each result in the fixtures below. Winners move on by themselves, and the tournament ends with the last result.</p>
+        <p className={ui.panelText}>Run each match from the fixtures below: lineups, goals, cards and full time. Winners move on by themselves, and the tournament ends with the last match.</p>
       )}
       {!editing && (steps.length ? (
         <div className={ui.buttonRow}>
@@ -181,7 +181,7 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
             <span className="visually-hidden">Find a user to add as moderator</span>
             <input type="search" value={term} placeholder="Add a moderator: search by name or username" onChange={(event) => setTerm(event.target.value)} />
           </label>
-          {term.trim().length >= 2 && (search.isPending ? <LoadingText>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
+          {term.trim().length >= 2 && (search.isPending ? <LoadingText rows={2}>Searching…</LoadingText> : search.isError ? <ErrorText error={search.error} /> : results.length === 0 ? (
             <p className={ui.panelText}>No users found.</p>
           ) : (
             <ul className="workspace-list" role="list">
@@ -348,61 +348,10 @@ function TeamsPanel({ tournament, canReview }: { tournament: Tournament; canRevi
 
   const pending = canReview && tournament.teams.pending > 0;
   return (
-    <Panel title={`Teams (${teams.data?.total ?? 0})`} id="tournament-teams" icon={Users}
+    <Panel title="Teams" count={teams.data?.total ?? 0} id="tournament-teams" icon={Users}
       actions={pending && <Badge tone="warning">{tournament.teams.pending} to review</Badge>}>
       {content}
     </Panel>
-  );
-}
-
-function ResultForm({ fixture, knockout, onDone }: { fixture: Fixture; knockout: boolean; onDone: () => void }) {
-  const save = useFixtureResult(fixture.id);
-  const [home, setHome] = useState('');
-  const [away, setAway] = useState('');
-  const [winner, setWinner] = useState('');
-  const [problem, setProblem] = useState('');
-  const level = home !== '' && home === away;
-  const score = (value: string) => /^\d{1,2}$/.test(value);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!score(home) || !score(away)) return setProblem('Enter both scores, from 0 to 99.');
-    if (knockout && level && !winner) return setProblem('A knockout match needs a winner: choose who won on penalties.');
-    setProblem('');
-    save.mutate(
-      { homeScore: Number(home), awayScore: Number(away), ...(knockout && level ? { winnerTeamId: winner } : {}) },
-      { onSuccess: onDone },
-    );
-  };
-
-  return (
-    <form className="workspace-result-form" noValidate onSubmit={submit} aria-label={`Result of ${fixture.homeTeam?.name} against ${fixture.awayTeam?.name}`}>
-      <div className="workspace-score-inputs">
-        <label><span>{fixture.homeTeam?.name}</span>
-          <input inputMode="numeric" maxLength={2} value={home} onChange={(event) => setHome(event.target.value.trim())} placeholder="0" />
-        </label>
-        <span aria-hidden="true">–</span>
-        <label><span>{fixture.awayTeam?.name}</span>
-          <input inputMode="numeric" maxLength={2} value={away} onChange={(event) => setAway(event.target.value.trim())} placeholder="0" />
-        </label>
-      </div>
-      {knockout && level && (
-        <div className="account-field">
-          <label htmlFor={`winner-${fixture.id}`}>Won on penalties</label>
-          <select id={`winner-${fixture.id}`} value={winner} onChange={(event) => setWinner(event.target.value)}>
-            <option value="">Choose the winner</option>
-            {fixture.homeTeamId && <option value={fixture.homeTeamId}>{fixture.homeTeam?.name}</option>}
-            {fixture.awayTeamId && <option value={fixture.awayTeamId}>{fixture.awayTeam?.name}</option>}
-          </select>
-        </div>
-      )}
-      <div className={ui.buttonRow}>
-        <Button type="submit" variant="primary" pending={save.isPending}>Save result</Button>
-        <Button variant="ghost" onClick={onDone}>Cancel</Button>
-      </div>
-      {problem && <p className={ui.error} role="alert">{problem}</p>}
-      <ErrorText error={save.error} />
-    </form>
   );
 }
 
@@ -435,8 +384,8 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
   );
 }
 
-function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canModerate: boolean; knockout: boolean }) {
-  const [mode, setMode] = useState<'view' | 'result' | 'date'>('view');
+function FixtureRow({ fixture, canModerate }: { fixture: Fixture; canModerate: boolean }) {
+  const [mode, setMode] = useState<'view' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
   const canScore = canModerate && (fixture.status === 'scheduled' || fixture.status === 'live');
   // Not while the teams are unknown: match-service has no such match yet, and the date blocks its queue.
@@ -457,12 +406,11 @@ function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canM
       <small>{fixtureStatusLabels[fixture.status]}{fixture.scheduledAt && fixture.status !== 'finished' ? ` · ${formatDateTime(fixture.scheduledAt)}` : ''}{fixture.decidedBy === 'penalties' ? ' · Penalties' : ''}</small>
       {mode === 'view' && (canScore || canDate || hasMatch) && (
         <div className="workspace-fixture-actions">
-          {canScore && <Button variant="primary" onClick={() => setMode('result')}>Enter result</Button>}
+          {canScore && <ButtonLink variant="primary" to={`/account/matches/${fixture.id}/control`}>{fixture.status === 'live' ? 'Run live match' : 'Run match'}</ButtonLink>}
           {canDate && <Button variant="ghost" onClick={() => setMode('date')}><CalendarClock size={14} aria-hidden="true" />{fixture.scheduledAt ? 'Change date' : 'Set date'}</Button>}
           {hasMatch && <ButtonLink variant="ghost" to={`/matches/${fixture.id}`}>View match</ButtonLink>}
         </div>
       )}
-      {mode === 'result' && <ResultForm fixture={fixture} knockout={knockout} onDone={() => setMode('view')} />}
       {mode === 'date' && <ScheduleForm fixture={fixture} onDone={() => setMode('view')} />}
     </li>
   );
@@ -490,7 +438,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
             <div className="workspace-table-wrap">
               <table className="workspace-table">
                 <thead>
-                  <tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">P</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col">GD</th><th scope="col">Pts</th></tr>
+                  <tr><th scope="col">#</th><th scope="col" data-align="start">Team</th><th scope="col">P</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col">GD</th><th scope="col">Pts</th></tr>
                 </thead>
                 <tbody>
                   {standings.data.map((row) => (
@@ -507,7 +455,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
       )}
       <Panel title={league ? 'Fixtures' : 'Bracket'} icon={Trophy}>
         {bracket.isPending ? <LoadingText /> : bracket.isError ? <ErrorText error={bracket.error} /> : bracket.data.rounds.length === 0 ? (
-          <p className={ui.panelText}>No fixtures yet.</p>
+          <EmptyState icon={CalendarDays} compact><p>No fixtures yet. They appear when the tournament starts.</p></EmptyState>
         ) : (
           <div className="workspace-rounds">
             {bracket.data.rounds.map((round) => (
@@ -515,7 +463,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
                 <h3>{round.name}</h3>
                 <ul role="list">
                   {round.fixtures.map((fixture) => (
-                    <FixtureRow key={fixture.id} fixture={fixture} knockout={!league}
+                    <FixtureRow key={fixture.id} fixture={fixture}
                       canModerate={canModerate && tournament.status === 'in_progress'} />
                   ))}
                 </ul>
@@ -541,7 +489,7 @@ function Leaders({ title, rows, value, names }: {
         <ol>
           {rows.map((row) => (
             <li key={row.userId}>
-              <span>{row.rank}. {names.get(row.userId) ?? 'Player'}{row.teamName ? ` · ${row.teamName}` : ''}</span>
+              <span><span>{row.rank}. {names.get(row.userId) ?? 'Player'}</span>{row.teamName && <small>{row.teamName}</small>}</span>
               <strong>{value(row)}</strong>
             </li>
           ))}
@@ -561,7 +509,7 @@ function StatisticsPanel({ tournament }: { tournament: Tournament }) {
   return (
     <Panel title="Statistics" icon={ChartNoAxesColumn}>
       {stats.isPending ? <LoadingText /> : stats.isError ? <ErrorText error={stats.error} fallback="The statistics could not be loaded." /> : !stats.data ? (
-        <p className={ui.panelText}>No statistics yet. They appear once the first match is played.</p>
+        <EmptyState icon={ChartNoAxesColumn} compact><p>No statistics yet. They appear once the first match is played.</p></EmptyState>
       ) : (
         <>
           <DetailList items={[
@@ -592,9 +540,9 @@ export default function TournamentDetailPage() {
   const creatorId = tournament.data?.createdById;
   const mine = !!creatorId && creatorId === accountId;
   const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
-  const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'All tournaments' };
+  const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'My tournaments' };
 
-  if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><LoadingText>Loading the tournament…</LoadingText></>;
+  if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><PageSkeleton label="Loading the tournament…" header={false} /></>;
   if (tournament.isError) {
     return (
       <>
