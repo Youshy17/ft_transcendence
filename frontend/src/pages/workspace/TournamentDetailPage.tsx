@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
 import {
-  useAddModerator, useBracket, useCreateTeam, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
+  useAddModerator, useBracket, useCanRunMatches, useCreateTeam, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
   useRemoveModerator, useScheduleFixture, useStandings, useTeamAction, useTournament, useTournamentAction, useTournamentTeams,
   useUpdateTournament,
 } from '../../api/competitionQueries';
@@ -384,12 +384,13 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
   );
 }
 
-function FixtureRow({ fixture, canModerate }: { fixture: Fixture; canModerate: boolean }) {
+// canRun: may run the match (moderators too). canSchedule: may change its date (the creator or an admin).
+function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun: boolean; canSchedule: boolean }) {
   const [mode, setMode] = useState<'view' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
-  const canScore = canModerate && (fixture.status === 'scheduled' || fixture.status === 'live');
+  const canScore = canRun && (fixture.status === 'scheduled' || fixture.status === 'live');
   // Not while the teams are unknown: match-service has no such match yet, and the date blocks its queue.
-  const canDate = canModerate && fixture.status === 'scheduled';
+  const canDate = canSchedule && fixture.status === 'scheduled';
   // match-service has the match, with the same id, once both teams are known
   const hasMatch = ['scheduled', 'live', 'finished'].includes(fixture.status);
   const awaitingResult = canScore && mode === 'view';
@@ -416,7 +417,7 @@ function FixtureRow({ fixture, canModerate }: { fixture: Fixture; canModerate: b
   );
 }
 
-function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament; canModerate: boolean }) {
+function CompetitionPanel({ tournament, canRun, canSchedule }: { tournament: Tournament; canRun: boolean; canSchedule: boolean }) {
   const started = tournament.status === 'in_progress' || tournament.status === 'completed';
   const league = tournament.format === 'round_robin';
   const bracket = useBracket(tournament.id, started);
@@ -463,8 +464,8 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
                 <h3>{round.name}</h3>
                 <ul role="list">
                   {round.fixtures.map((fixture) => (
-                    <FixtureRow key={fixture.id} fixture={fixture}
-                      canModerate={canModerate && tournament.status === 'in_progress'} />
+                    <FixtureRow key={fixture.id} fixture={fixture} canRun={canRun && tournament.status === 'in_progress'}
+                      canSchedule={canSchedule && tournament.status === 'in_progress'} />
                   ))}
                 </ul>
               </section>
@@ -537,8 +538,11 @@ export default function TournamentDetailPage() {
   const teams = useTournamentTeams(tournamentId);
   const accountId = useAccountId();
   const canManage = useCanManage(tournament.data);
+  const canRun = useCanRunMatches(tournament.data) === true;
   const creatorId = tournament.data?.createdById;
   const mine = !!creatorId && creatorId === accountId;
+  // on the tournament's moderator list: runs its matches, nothing else
+  const moderating = canRun && !canManage && !mine;
   const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
   const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'My tournaments' };
 
@@ -580,6 +584,7 @@ export default function TournamentDetailPage() {
           <>
             <Badge tone={tournamentTone[t.status]}>{tournamentStatusLabels[t.status]}</Badge>
             {mine && <> <Badge tone="positive">You organize this</Badge></>}
+            {moderating && <> <Badge tone="positive">You moderate this</Badge></>}
           </>
         )}
       />
@@ -592,7 +597,12 @@ export default function TournamentDetailPage() {
             {t.description && <p className="workspace-description">{t.description}</p>}
             <DetailList items={details} />
           </Panel>
-          <CompetitionPanel tournament={t} canModerate={canManage} />
+          {moderating && t.status === 'in_progress' && (
+            <Notice tone="success" icon={ShieldCheck}>
+              <p>You moderate this tournament: run its matches from the fixtures below. The organizer handles the teams and the dates.</p>
+            </Notice>
+          )}
+          <CompetitionPanel tournament={t} canRun={canRun} canSchedule={canManage} />
           {STARTED.includes(t.status) && <StatisticsPanel tournament={t} />}
         </div>
         <div className="workspace-right-stack">

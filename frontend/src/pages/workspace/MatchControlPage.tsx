@@ -1,10 +1,9 @@
 import { useParams } from 'react-router';
 import { ExternalLink, ShieldAlert } from 'lucide-react';
-import { useTeam, useTournament } from '../../api/competitionQueries';
+import { useCanRunMatches, useTeam, useTournament } from '../../api/competitionQueries';
 import { apiStatus } from '../../api/errors';
 import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTournaments } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
-import { useCanManage } from '../../api/queryHelpers';
 import { publicName } from '../../api/userQueries';
 import { roundName, sidesOf } from '../../components/matches/matchModel';
 import { ButtonLink, EmptyState, ErrorText, PageHeader, PageSkeleton } from '../../components/dashboard/WorkspaceUi';
@@ -21,7 +20,8 @@ export default function MatchControlPage() {
   const lineups = useMatchLineups(matchId);
   const current = match.data;
   const tournament = useTournament(current?.tournamentId);
-  const canManage = useCanManage(tournament.data);
+  // an admin, the tournament's creator or one of its moderators: the same rule as match-service
+  const canRun = useCanRunMatches(tournament.data);
   const info = useMatchTournaments(current ? [current.tournamentId] : []).get(current?.tournamentId ?? '');
   const home = useTeam(current?.homeTeamId);
   const away = useTeam(current?.awayTeamId);
@@ -36,7 +36,8 @@ export default function MatchControlPage() {
       </>
     );
   }
-  const loading = !current || events.isPending || lineups.isPending || tournament.isPending || home.isPending || away.isPending || players.isLoading;
+  const loading = !current || events.isPending || lineups.isPending || tournament.isPending || home.isPending || away.isPending || players.isLoading
+    || (tournament.isSuccess && canRun === undefined);
   if (loading) return <PageSkeleton label="Loading the match…" />;
 
   const tournamentPath = `/account/tournaments/${current.tournamentId}`;
@@ -57,11 +58,11 @@ export default function MatchControlPage() {
       </>
     );
   }
-  if (!canManage) {
+  if (!canRun) {
     return (
       <>
         <PageHeader eyebrow="Match control" title={title} back={back} actions={publicLink} />
-        <EmptyState icon={ShieldAlert}>Only the tournament&#39;s organizer or an admin can run this match here. You can follow it on the public page.</EmptyState>
+        <EmptyState icon={ShieldAlert}>Only the tournament&#39;s organizer, its moderators or an admin can run this match. You can follow it on the public page.</EmptyState>
       </>
     );
   }

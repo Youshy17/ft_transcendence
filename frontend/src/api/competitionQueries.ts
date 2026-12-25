@@ -49,6 +49,32 @@ export function useIsOrganizer(): boolean {
   return useCanOrganize();
 }
 
+// Is the caller on this tournament's moderator list? competition-service leaves out its creator and the admins.
+export function useIsListedModerator(tournamentId: string | undefined, enabledWhen = true) {
+  const { request, base, enabled } = useCompetitionRead();
+  return useQuery({
+    queryKey: [...base, 'tournament', tournamentId, 'moderators', 'me'],
+    enabled: enabled && !!tournamentId && enabledWhen,
+    queryFn: async ({ signal }) =>
+      dataOf(await request<{ isModerator: boolean }>(`${BASE}/tournaments/${tournamentId}/moderators/me`, { signal })).isModerator,
+  });
+}
+
+// May run this tournament's matches, as match-service decides: an admin, the tournament's creator or one of its
+// moderators. undefined while that isn't known yet.
+export function useCanRunMatches(tournament: { id: string; createdById: string } | undefined): boolean | undefined {
+  const isAdmin = useIsAdmin();
+  const accountId = useAccountId();
+  const known = !!tournament && accountId !== null && (isAdmin || tournament.createdById === accountId);
+  const listed = useIsListedModerator(tournament?.id, !!tournament && !known);
+  if (accountId === null) return false;
+  if (!tournament) return undefined;
+  if (known) return true;
+  // 404: a tournament the caller can't see
+  if (listed.isError) return false;
+  return listed.data;
+}
+
 export function useModerators(tournamentId: string | undefined, enabledWhen = true) {
   const { request, base, enabled } = useCompetitionRead();
   return useQuery({
