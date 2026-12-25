@@ -2,7 +2,7 @@
 
 PITCH is the React + TypeScript homepage for the ft_transcendence football tournament platform. The app entry renders the V9 homepage. Its tournament cards and feature previews use local sample data.
 
-Run the project through Docker and open the HTTPS address configured in the root environment. See the [team handbook](../README-SIMPLE.md) for stack setup. Caddy serves the frontend and the API on the same origin. The Vite server listens on internal port 4200.
+Run the project through Docker and open the HTTPS address configured in the root environment. See the [main README](../README.md) for stack setup. Caddy serves the frontend and the API on the same origin. The Vite server listens on internal port 4200.
 
 For frontend-only work, run the following from this directory with Node 24 and npm.
 

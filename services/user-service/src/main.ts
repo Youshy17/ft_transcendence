@@ -18,6 +18,7 @@ async function bootstrap() {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
   });
   app.enableShutdownHooks();
+  app.use(httpMetrics);
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
 

@@ -9,6 +9,15 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
     restart: unless-stopped
+    user: root                                     # only to prepare /archive: Elasticsearch itself runs as user 1000
+    command:                                       # elk-setup.sh waits in the background, then creates users, retention...
+      - bash
+      - -c
+      - |
+        chown 1000:0 /archive
+        rm -f /tmp/ready
+        until bash /scripts/elk-setup.sh; do sleep 5; done &
+        exec setpriv --reuid=1000 --regid=0 --clear-groups docker-entrypoint.sh eswrapper
     environment:
       discovery.type: single-node
       xpack.security.enabled: "true"               # login required
@@ -18,41 +27,22 @@ services:
       ES_JAVA_OPTS: -Xms512m -Xmx512m
       path.repo: /archive
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}      # used by elk-setup.sh
+      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD}  # used by elk-setup.sh
     volumes:
       - es_data:/usr/share/elasticsearch/data
       - es_archive:/archive
+      - ./infra/elk/setup:/scripts:ro
     ports:
       - "127.0.0.1:9200:9200"
     networks: [ft-net]
     logging: *logging
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
+    healthcheck:                                   # healthy = the setup is done and the cluster works
+      test: ["CMD-SHELL", "test -f /tmp/ready && curl -s -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 30s
-
-  elk-setup:                            # creates users, roles, retention policy, Kibana data view
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
-    restart: unless-stopped
-    user: root
-    entrypoint: ["/bin/bash", "/scripts/elk-setup.sh"]
-    environment:
-      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
-      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
-      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD}
-    volumes:
-      - ./infra/elk/setup:/scripts:ro
-      - es_archive:/archive
-    networks: [ft-net]
-    depends_on:
-      elasticsearch: { condition: service_healthy }
-    logging: *logging
-    healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 60
 
   logstash:
     image: docker.elastic.co/logstash/logstash:8.14.3
@@ -65,7 +55,7 @@ services:
       - ./infra/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
     networks: [ft-net]
     depends_on:
-      elk-setup: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
     logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5044'"]
@@ -103,7 +93,7 @@ services:
       - "127.0.0.1:5601:5601"
     networks: [ft-net]
     depends_on:
-      elk-setup: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
     logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "curl -s http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
