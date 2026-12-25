@@ -10,7 +10,7 @@ export type CompetitionEvent = `competition.${
   | 'team_request_created' | 'team_request_answered'
   | 'team_submitted' | 'team_registered' | 'team_rejected' | 'team_withdrawn'
   | 'moderator_assigned' | 'moderator_removed'
-  | 'fixture_ready' | 'fixture_scheduled'}`;
+  | 'fixture_ready' | 'fixture_scheduled' | 'fixture_teams_changed' | 'tournament_winner_changed'}`;
 
 export interface EventInput {
   /** who did it; null when no user did (a match result) */

@@ -18,14 +18,22 @@ interface FinishedMatch {
 }
 
 /**
- * The higher score wins. On equal scores, winnerTeamId (the penalty shoot-out) decides: one win, one loss.
- * With no winner it's a draw, which only happens in a league.
+ * winnerTeamId decides: a penalty shoot-out, or a win awarded after the match whatever the score.
+ * Without one, the higher score wins, and equal scores are a draw, which only happens in a league.
  */
 export function matchResult(match: FinishedMatch): { home: TeamResult; away: TeamResult } {
   const { homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId } = match;
-  const shootOut = winnerTeamId === homeTeamId ? 1 : winnerTeamId === awayTeamId ? -1 : 0;
-  const outcome = Math.sign(homeScore - awayScore) || shootOut;
+  const winner = winnerTeamId === homeTeamId ? 1 : winnerTeamId === awayTeamId ? -1 : 0;
+  const outcome = winner || Math.sign(homeScore - awayScore);
   return { home: side(homeScore, awayScore, outcome), away: side(awayScore, homeScore, -outcome) };
+}
+
+/** what to add to each team when a result is replaced by a corrected one (played stays the same) */
+export function resultChange(before: FinishedMatch, after: FinishedMatch): { home: TeamResult; away: TeamResult } {
+  const [old, now] = [matchResult(before), matchResult(after)];
+  const diff = (a: TeamResult, b: TeamResult) =>
+    Object.fromEntries(Object.keys(a).map((k) => [k, b[k as keyof TeamResult] - a[k as keyof TeamResult]])) as unknown as TeamResult;
+  return { home: diff(old.home, now.home), away: diff(old.away, now.away) };
 }
 
 /** outcome > 0: won, < 0: lost, 0: drawn */

@@ -23,6 +23,11 @@ It only listens. Events come in through RabbitMQ, and the API is read-only: no r
 - A penalty shoot-out is a win for `winnerTeamId` and a loss for the other team. Its goals aren't counted.
 - An own goal never counts as a goal for the player.
 - A cancelled match adds nothing: its goals and cards are taken away again.
+- The winner decides a result when there is one, so a win awarded after the match counts whatever the score.
+
+### Corrected matches
+
+A finished match can be corrected in match-service. Each goal or card it removes or adds comes as `match.event_deleted`, `match.goal_scored` or `match.card_given`, and is counted like during the match. When the result changes, `match.result_corrected` takes away the result the match added (saved in `match_results`) and adds the new one: wins, draws, losses, goals for and against, clean sheets and tournament goals. Matches played and starts don't change. A new champion comes with `competition.tournament_winner_changed`.
 
 ## Setup
 
@@ -97,6 +102,7 @@ stats-service calls no other service, and no service calls it: only the frontend
 | `competition.tournament_updated` | tournamentId, name |
 | `competition.tournament_started`, `_cancelled` | tournamentId |
 | `competition.tournament_completed` | tournamentId, winnerTeamId |
+| `competition.tournament_winner_changed` | tournamentId, winnerTeamId |
 | `competition.team_registered` | tournamentId, teamId, name, players[] |
 | `competition.team_updated` | teamId, name |
 | `competition.team_withdrawn`, `_deleted` | teamId |
@@ -107,8 +113,10 @@ stats-service calls no other service, and no service calls it: only the frontend
 | `match.event_deleted` | matchId, tournamentId, matchEventId, type (`goal`, `card`, `substitution`) |
 | `match.finished` | matchId, tournamentId, homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId? |
 | `match.cancelled` | matchId, tournamentId |
+| `match.result_corrected` | matchId, tournamentId, homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId?, previous {homeScore, awayScore, winnerTeamId} |
 
 - The same `eventId` is applied only once.
+- A match finished before `match_results` existed is corrected from the `previous` result in the message.
 - While the database is down, messages wait in the queue.
 - A message that can never be valid, or still fails after 5 retries, moves to `stats.events.dead`, with the reason in the logs. Once the cause is fixed, publish it again on `ft.events` with its original routing key (shown in its `x-death` header).
 - Events sent before stats-service first ran are lost. Later matches of those tournaments still count, but a name stays `null` until an event carries it.
@@ -146,7 +154,7 @@ A database from before migrations has no `migrations` table. On its first start 
 | Folder | What it holds |
 |---|---|
 | `messaging/` | The consumer and its handlers, the only code that writes. `events.ts` checks the messages |
-| `ledger/` | Every goal and card that was counted, so an undo takes away exactly the same |
+| `ledger/` | Every goal and card that was counted, and the result of each finished match, so an undo or a correction takes away exactly the same |
 | `players/`, `teams/`, `tournaments/` | Tables and read routes. `players/leaderboard.ts` is the ranking query |
 | `migrations/`, `database/` | Table changes, and the code that runs them at startup |
 | `common/` | Errors, validation, request metrics |

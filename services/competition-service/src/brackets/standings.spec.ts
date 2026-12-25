@@ -37,3 +37,14 @@ it('tie on everything: the match between the two teams', () => {
 it('ignores teams that are not in the list', () => {
   expect(standings(teams('A'), [m('a', 1, 0, 'ghost')], P)).toHaveLength(1);
 });
+
+it('the winner decides when it is set: a win awarded after the match counts whatever the score', () => {
+  const awarded = { ...m('a', 2, 1, 'b'), winnerTeamId: 'b' };
+  const [first, second] = standings(teams('A', 'B'), [awarded], P);
+  expect(first).toMatchObject({ teamId: 'b', won: 1, points: 3, goalsFor: 1, goalsAgainst: 2 });
+  expect(second).toMatchObject({ teamId: 'a', lost: 1, points: 0, goalsFor: 2, goalsAgainst: 1 });
+});
+it('without a winner, the score still decides', () => {
+  const [first] = standings(teams('A', 'B'), [{ ...m('a', 0, 2, 'b'), winnerTeamId: null }], P);
+  expect(first).toMatchObject({ teamId: 'b', won: 1 });
+});

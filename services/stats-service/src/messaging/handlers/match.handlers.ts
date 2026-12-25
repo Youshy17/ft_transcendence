@@ -1,16 +1,18 @@
 import { Logger } from '@nestjs/common';
 import { EntityManager, In, IsNull } from 'typeorm';
 import { AppliedMatchEvent, Card, LedgerType } from '../../ledger/applied-match-event.entity.js';
+import { CountedResult } from '../../ledger/counted-result.entity.js';
 import { MatchAppearance } from '../../players/match-appearance.entity.js';
 import { PlayerTournamentStats } from '../../players/player-tournament-stats.entity.js';
 import { TeamTournamentStats } from '../../teams/team-tournament-stats.entity.js';
 import { Tournament } from '../../tournaments/tournament.entity.js';
 import {
-  CardGivenEvent, EventDeletedEvent, GoalScoredEvent, MatchEvent, MatchFinishedEvent, MatchStartedEvent, SubstitutionEvent,
+  CardGivenEvent, EventDeletedEvent, GoalScoredEvent, MatchEvent, MatchFinishedEvent, MatchResultCorrectedEvent, MatchStartedEvent,
+  SubstitutionEvent,
 } from '../events.js';
 import { BadMessageError } from '../rabbit.service.js';
 import { EventHandler, on } from './handler.js';
-import { matchResult } from './match-result.js';
+import { matchResult, resultChange } from './match-result.js';
 import { add, ensureMatchRows, ensurePlayers, insertMissing } from './rows.js';
 
 const logger = new Logger('MatchHandlers');
@@ -116,6 +118,35 @@ export const matchHandlers: Record<string, EventHandler> = {
     await add(m, PlayerTournamentStats, { tournamentId, userId: ids(true) }, { matchesPlayed: 1, starts: 1 });
     await add(m, PlayerTournamentStats, { tournamentId, userId: ids(false) }, { matchesPlayed: 1 });
     await m.update(MatchAppearance, { matchId }, { counted: true });
+    await insertMissing(m, CountedResult, [
+      { matchId, tournamentId, homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId: winnerTeamId ?? null },
+    ]);
+  }),
+
+  // a finished match was corrected: take away the result it added and add the new one.
+  // Goals and cards come in their own messages; matches played do not change.
+  'match.result_corrected': on(MatchResultCorrectedEvent, async (m, e) => {
+    const { matchId, tournamentId, homeTeamId, awayTeamId, homeScore, awayScore } = e;
+    const winnerTeamId = e.winnerTeamId ?? null;
+    if (winnerTeamId && winnerTeamId !== homeTeamId && winnerTeamId !== awayTeamId) {
+      throw new BadMessageError('winnerTeamId did not play this match');
+    }
+    if (!(await isFinished(m, matchId))) {
+      logger.warn(`match ${matchId} was never counted, nothing to correct`);
+      return;
+    }
+    // counted before match_results existed: the message says what it was
+    const counted = await m.findOneBy(CountedResult, { matchId });
+    const before = counted ?? { homeTeamId, awayTeamId, ...e.previous, winnerTeamId: e.previous.winnerTeamId ?? null };
+    if (before.homeTeamId !== homeTeamId || before.awayTeamId !== awayTeamId) {
+      throw new BadMessageError('the teams are not those of the counted match');
+    }
+    const after = { homeTeamId, awayTeamId, homeScore, awayScore, winnerTeamId };
+    const { home, away } = resultChange(before, after);
+    await add(m, TeamTournamentStats, { tournamentId, teamId: homeTeamId }, home);
+    await add(m, TeamTournamentStats, { tournamentId, teamId: awayTeamId }, away);
+    await add(m, Tournament, { tournamentId }, { goals: homeScore + awayScore - before.homeScore - before.awayScore });
+    await m.upsert(CountedResult, { matchId, tournamentId, ...after }, ['matchId']);
   }),
 
   // a cancelled match adds nothing: its goals and cards were counted live, so they are taken away

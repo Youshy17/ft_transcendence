@@ -112,6 +112,25 @@ const Match = sequelize.define('Match', {
     allowNull: true,
   },
 
+  // Set by POST /:id/corrections. awarded: the win was given to winnerTeamId whatever the score
+  // (a team disqualified, a result overturned...).
+  awarded: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+  correctedAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
+  correctedById: {
+    type: DataTypes.UUID,
+    allowNull: true,
+  },
+  correctionReason: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
+  },
   startedById: {
     type: DataTypes.UUID,
     allowNull: true,

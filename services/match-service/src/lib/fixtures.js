@@ -6,7 +6,8 @@ const { AppError } = require('./errors');
 const { uuid, integer, object, parseDate } = require('../middleware/validate');
 const store = require('./matchStore');
 const competition = require('./competition');
-const { makeEvent, publishAll } = require('./events');
+const { makeEvent } = require('./events');
+const outbox = require('./outbox');
 const { matchUpdated, broadcastAll } = require('../realtime/broadcast');
 
 // Where matches come from: competition-service fixtures (RabbitMQ events, or the admin sync route).
@@ -14,7 +15,8 @@ const { matchUpdated, broadcastAll } = require('../realtime/broadcast');
 const FIXTURE_READY = 'competition.fixture_ready';
 const FIXTURE_SCHEDULED = 'competition.fixture_scheduled';
 const TOURNAMENT_CANCELLED = 'competition.tournament_cancelled';
-const ROUTES = [FIXTURE_READY, FIXTURE_SCHEDULED, TOURNAMENT_CANCELLED];
+const FIXTURE_TEAMS_CHANGED = 'competition.fixture_teams_changed';
+const ROUTES = [FIXTURE_READY, FIXTURE_SCHEDULED, TOURNAMENT_CANCELLED, FIXTURE_TEAMS_CHANGED];
 
 // Full timestamp with timezone (a bare date is not enough here).
 function timestamp(value, field, nullable = false) {
@@ -58,7 +60,7 @@ function validateCompetitionEvent(routingKey, input) {
     tournamentId: uuid(e.tournamentId, 'tournamentId'),
   };
 
-  if (routingKey === FIXTURE_READY) return { ...common, ...fixtureData(e) };
+  if (routingKey === FIXTURE_READY || routingKey === FIXTURE_TEAMS_CHANGED) return { ...common, ...fixtureData(e) };
 
   if (routingKey === FIXTURE_SCHEDULED) {
     if (!Object.hasOwn(e, 'scheduledAt')) throw new Error('Missing scheduledAt');
@@ -86,6 +88,28 @@ async function onFixtureScheduled(event, transaction, out) {
   }
   if (match.tournamentId !== event.tournamentId) throw new AppError(400, 'invalid_input', 'Fixture tournament mismatch.');
   await match.update({ scheduledAt: event.scheduledAt }, { transaction });
+  out.realtime.push(matchUpdated(store.publicMatch(match)));
+}
+
+// A corrected result changed who plays this knockout match. The correction route already swaps
+// the teams of a match that exists; this covers a match created later from an older fixture_ready,
+// or never created because that message was lost.
+async function onFixtureTeamsChanged(event, transaction, out) {
+  const { eventId, v, occurredAt, actorId, ...fixture } = event;
+  const match = await Match.findByPk(fixture.fixtureId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!match) {
+    await onFixtureReady(event, transaction, out);
+    return;
+  }
+  if (match.tournamentId !== fixture.tournamentId) throw new AppError(400, 'invalid_input', 'Fixture tournament mismatch.');
+  if (match.homeTeamId === fixture.homeTeamId && match.awayTeamId === fixture.awayTeamId) return; // already done
+  if (match.status !== 'scheduled') {
+    out.ignored = `match_${match.status}`; // the correction route refuses this case, so it should not happen
+    return;
+  }
+  const teams = [fixture.homeTeamId, fixture.awayTeamId];
+  await Lineup.destroy({ where: { matchId: match.id, teamId: { [Op.notIn]: teams } }, transaction });
+  await match.update({ homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId }, { transaction });
   out.realtime.push(matchUpdated(store.publicMatch(match)));
 }
 
@@ -121,11 +145,13 @@ async function processCompetitionEvent(routingKey, event) {
     if (routingKey === FIXTURE_READY) await onFixtureReady(event, transaction, out);
     else if (routingKey === FIXTURE_SCHEDULED) await onFixtureScheduled(event, transaction, out);
     else if (routingKey === TOURNAMENT_CANCELLED) await onTournamentCancelled(event, transaction, out);
+    else if (routingKey === FIXTURE_TEAMS_CHANGED) await onFixtureTeamsChanged(event, transaction, out);
     else throw new AppError(400, 'invalid_input', 'Unknown event.');
+    await outbox.save(out.events, transaction);
   });
 
   broadcastAll(out.realtime);
-  await publishAll(out.events);
+  outbox.flush();
   return out;
 }
 

@@ -4,13 +4,14 @@ import { FixtureStatus } from '../../brackets/fixture.types.js';
 import { FixturesService } from '../../brackets/fixtures.service.js';
 import { ProcessedEvent } from '../entities/processed-event.entity.js';
 import { BadMessageError, RabbitService } from '../rabbit.service.js';
-import { MatchFinishedEvent, MatchStartedEvent, parseEvent } from './match-events.js';
+import { MatchFinishedEvent, MatchResultCorrectedEvent, MatchStartedEvent, parseEvent } from './match-events.js';
 
 const QUEUE = 'competition.match_events';
 
 /**
  * match.started marks the fixture as live. match.finished saves the result, then moves the winner on
- * or completes the tournament. The event id is saved in the same transaction, so a duplicate changes nothing.
+ * or completes the tournament. match.result_corrected replaces that result (FixturesService.correctResult).
+ * The event id is saved in the same transaction, so a duplicate changes nothing.
  */
 @Injectable()
 export class MatchEventsConsumer implements OnModuleInit {
@@ -26,8 +27,12 @@ export class MatchEventsConsumer implements OnModuleInit {
     if (!this.rabbit.enabled) return;
     await this.rabbit.consume({
       queue: QUEUE,
-      keys: ['match.started', 'match.finished'],
-      handler: (key, event) => (key === 'match.started' ? this.started(event) : this.finished(event)),
+      keys: ['match.started', 'match.finished', 'match.result_corrected'],
+      handler: (key, event) => {
+        if (key === 'match.started') return this.started(event);
+        if (key === 'match.finished') return this.finished(event);
+        return this.corrected(event);
+      },
       isReady: () => this.dataSource.query('SELECT 1').then(() => true, () => false),
     });
   }
@@ -54,6 +59,17 @@ export class MatchEventsConsumer implements OnModuleInit {
         throw new BadMessageError('the teams are not those of the fixture');
       }
       await this.fixtures.applyResult(m, t, f, event, event.actorId ?? null, emit);
+    });
+  }
+
+  private async corrected(raw: unknown): Promise<void> {
+    const event = parseEvent(MatchResultCorrectedEvent, raw);
+    await this.fixtures.lockedFixture(event.matchId, async (m, t, f, emit) => {
+      if (!(await this.isNew(m, event.eventId))) return;
+      if (event.homeTeamId !== f.homeTeamId || event.awayTeamId !== f.awayTeamId) {
+        throw new BadMessageError('the teams are not those of the fixture');
+      }
+      await this.fixtures.correctResult(m, t, f, event, emit);
     });
   }
 

@@ -1,5 +1,5 @@
-import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min, validateSync } from 'class-validator';
+import { plainToInstance, Type } from 'class-transformer';
+import { IsBoolean, IsDate, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, validateSync } from 'class-validator';
 import { DecidedBy } from '../../brackets/fixture.types.js';
 import { BadMessageError } from '../rabbit.service.js';
 
@@ -36,6 +36,36 @@ export class MatchFinishedEvent extends MatchStartedEvent {
 
   @IsOptional() @IsEnum(DecidedBy)
   decidedBy?: DecidedBy | null;
+}
+
+/** a finished match was corrected: the new result, which replaces the one from match.finished */
+export class MatchResultCorrectedEvent extends MatchStartedEvent {
+  @IsUUID()
+  homeTeamId: string;
+
+  @IsUUID()
+  awayTeamId: string;
+
+  @IsInt() @Min(0) @Max(99)
+  homeScore: number;
+
+  @IsInt() @Min(0) @Max(99)
+  awayScore: number;
+
+  @IsOptional() @IsUUID()
+  winnerTeamId?: string | null;
+
+  @IsOptional() @IsEnum(DecidedBy)
+  decidedBy?: DecidedBy | null;
+
+  @IsOptional() @IsBoolean()
+  awarded?: boolean;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  reason?: string | null;
+
+  @Type(() => Date) @IsDate()
+  correctedAt: Date;
 }
 
 export function parseEvent<T extends object>(type: new () => T, raw: unknown): T {

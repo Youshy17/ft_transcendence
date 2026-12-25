@@ -154,6 +154,29 @@ function finishResult(match, body) {
   };
 }
 
+// The result of a finished match after a correction. score = its goals counted again.
+// body = the corrected fields that were sent (decidedBy, penaltiesHome, penaltiesAway, awardedTo);
+// a field that was not sent keeps the match's current value.
+// An award gives the win to that team whatever the score. Otherwise the finish rules apply again,
+// so a knockout that ends level still needs penalty scores.
+function correctedResult(match, score, body) {
+  const awardedTo = 'awardedTo' in body ? body.awardedTo : (match.awarded ? match.winnerTeamId : null);
+  if (awardedTo) {
+    assertTeamInMatch(match, awardedTo);
+    return { ...score, awarded: true, decidedBy: 'regular', penaltiesHome: null, penaltiesAway: null, winnerTeamId: awardedTo };
+  }
+  const pick = (key) => (key in body ? body[key] : match[key]);
+  const decision = finishResult(
+    { knockout: match.knockout, homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, ...score },
+    {
+      decidedBy: pick('decidedBy') ?? 'regular',
+      penaltiesHome: pick('penaltiesHome') ?? undefined,
+      penaltiesAway: pick('penaltiesAway') ?? undefined,
+    },
+  );
+  return { ...score, ...decision, awarded: false };
+}
+
 // { home: {teamId, starters, bench}, away: {...} } with sorted ids.
 function groupLineups(match, rows) {
   function group(teamId) {
@@ -167,7 +190,9 @@ function groupLineups(match, rows) {
   return { home: group(match.homeTeamId), away: group(match.awayTeamId) };
 }
 
-module.exports = { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups };
+module.exports = {
+  assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, correctedResult, groupLineups,
+};
 
 // Latest minute an event can have in this match.
 // Normal time = 2 halves. Stoppage time allowance = a third of a half per half.

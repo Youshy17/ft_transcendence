@@ -208,8 +208,80 @@ const validateFinish = middleware((req) => {
   req.validated = result;
 });
 
+// POST /:id/corrections on a finished match. Everything is optional except the reason, but there
+// must be at least one change. To change a goal (its scorer, assist or minute), remove it and add
+// the new one in the same request.
+const MAX_CORRECTION_ITEMS = 50;
+
+function list(value, field) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_CORRECTION_ITEMS) {
+    throw invalid({ [field]: `Expected an array of at most ${MAX_CORRECTION_ITEMS} items` });
+  }
+  return value;
+}
+
+function goalItem(input) {
+  const b = object(input);
+  rejectUnknownFields(b, ['teamId', 'playerId', 'assistPlayerId', 'minute', 'ownGoal']);
+  if (b.ownGoal !== undefined && typeof b.ownGoal !== 'boolean') throw invalid({ ownGoal: 'Expected boolean' });
+  return {
+    teamId: uuid(b.teamId, 'teamId'),
+    playerId: uuid(b.playerId, 'playerId'),
+    minute: integer(b.minute, 'minute', 0, 150),
+    ownGoal: b.ownGoal ?? false,
+    assistPlayerId: b.assistPlayerId == null ? null : uuid(b.assistPlayerId, 'assistPlayerId'),
+  };
+}
+
+function cardItem(input) {
+  const b = object(input);
+  rejectUnknownFields(b, ['teamId', 'playerId', 'card', 'minute']);
+  if (!['yellow', 'red'].includes(b.card)) throw invalid({ card: 'Expected yellow or red' });
+  return {
+    teamId: uuid(b.teamId, 'teamId'),
+    playerId: uuid(b.playerId, 'playerId'),
+    minute: integer(b.minute, 'minute', 0, 150),
+    card: b.card,
+  };
+}
+
+const validateCorrection = middleware((req) => {
+  const b = object(req.body);
+  rejectUnknownFields(b, ['reason', 'removeEventIds', 'addGoals', 'addCards', 'decidedBy', 'penaltiesHome', 'penaltiesAway', 'awardedTo']);
+
+  const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+  if (!reason || reason.length > 500) throw invalid({ reason: 'Expected a reason of 1–500 characters' });
+
+  const result = {
+    reason,
+    removeEventIds: b.removeEventIds === undefined ? [] : uuidArray(b.removeEventIds, 'removeEventIds'),
+    addGoals: list(b.addGoals, 'addGoals').map(goalItem),
+    addCards: list(b.addCards, 'addCards').map(cardItem),
+  };
+  if (result.removeEventIds.length > MAX_CORRECTION_ITEMS) throw invalid({ removeEventIds: 'Too many events' });
+
+  // Result fields: only the ones sent are changed (undefined = keep what the match has).
+  if (b.decidedBy !== undefined) {
+    if (!DECISIONS.includes(b.decidedBy)) throw invalid({ decidedBy: 'Invalid decision' });
+    result.decidedBy = b.decidedBy;
+  }
+  for (const key of ['penaltiesHome', 'penaltiesAway']) {
+    if (b[key] !== undefined) result[key] = b[key] === null ? null : integer(b[key], key, 0, 99);
+  }
+  // a team id awards the win to that team; null takes an earlier award back
+  if (b.awardedTo !== undefined) result.awardedTo = b.awardedTo === null ? null : uuid(b.awardedTo, 'awardedTo');
+
+  const changes = result.removeEventIds.length + result.addGoals.length + result.addCards.length;
+  const resultFields = ['decidedBy', 'penaltiesHome', 'penaltiesAway', 'awardedTo'].some((k) => k in result);
+  if (!changes && !resultFields) throw invalid({ body: 'Nothing to correct' });
+
+  req.validated = result;
+});
+
 module.exports = {
   UUID, isUUID, uuid, integer, object, parseDate,
   validateParams, validateMatchQuery,
   validateLineup, validateStart, validateGoal, validateCard, validateSubstitution, validateFinish,
+  validateCorrection,
 };

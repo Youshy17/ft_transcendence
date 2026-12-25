@@ -103,7 +103,7 @@ async function start() {
   logger.info({ port: PORT, prefix: PREFIX }, 'service listening');
 
   rabbit.connect(createCompetitionConsumer({ exchange: rabbit.EXCHANGE, logger })); // no-op without RABBITMQ_URL
-  outbox.start(logger); // retries match.finished messages that could not be published yet
+  outbox.start(logger); // sends match.* messages that could not be published yet
 }
 
 async function shutdown(signal) {

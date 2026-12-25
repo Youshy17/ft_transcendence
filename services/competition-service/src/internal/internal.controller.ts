@@ -32,13 +32,18 @@ export class InternalController {
     return { teamId: id, tournamentId: team.tournamentId, playerIds: await this.teamsService.memberIds(id) };
   }
 
-  // may this user run the tournament's matches? (match-service; admins are known from the token)
+  // may this user run the tournament's matches, and did they create it? (match-service; admins and
+  // the organizer role are known from the token)
   @Get('tournaments/:id/moderators/:userId')
   async isModerator(@Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
-    return { isModerator: await this.moderators.isModerator(id, userId) };
+    const [isModerator, isOrganizer] = await Promise.all([
+      this.moderators.isModerator(id, userId),
+      this.moderators.isCreator(id, userId),
+    ]);
+    return { isModerator, isOrganizer };
   }
 
-  // match-service re-creates a lost match from this
+  // match-service re-creates a lost match from this, and checks the next match before a correction
   @Get('fixtures/:id')
   getFixture(@Param('id', ParseUUIDPipe) id: string) {
     return this.brackets.findInternal(id);

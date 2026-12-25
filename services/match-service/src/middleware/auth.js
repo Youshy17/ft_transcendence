@@ -79,4 +79,26 @@ async function canOrganize(payload, tournamentId) {
   }
 }
 
-module.exports = { getBearerToken, requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize };
+// Correcting a finished match: an admin, or an organizer who created the tournament.
+// Moderators run matches but cannot change a result afterwards.
+async function assertCanCorrect(payload, tournamentId) {
+  if (payload.roles.includes('admin')) return;
+  const allowed = payload.roles.includes('organizer') && await competition.isOrganizer(tournamentId, payload.sub);
+  if (!allowed) {
+    throw new AppError(403, 'forbidden', 'Only an admin or the organizer who created this tournament can correct a finished match.');
+  }
+}
+
+// Same check, but never throws: used for the canCorrect flag in GET /:id.
+async function canCorrect(payload, tournamentId) {
+  try {
+    await assertCanCorrect(payload, tournamentId);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+module.exports = {
+  getBearerToken, requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize, assertCanCorrect, canCorrect,
+};

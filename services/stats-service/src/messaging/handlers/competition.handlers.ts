@@ -5,7 +5,7 @@ import { Team, TeamStatus } from '../../teams/team.entity.js';
 import { Tournament, TournamentStatus } from '../../tournaments/tournament.entity.js';
 import {
   TeamEvent, TeamRegisteredEvent, TeamUpdatedEvent, TournamentApprovedEvent, TournamentCompletedEvent, TournamentEvent,
-  TournamentUpdatedEvent,
+  TournamentUpdatedEvent, TournamentWinnerChangedEvent,
 } from '../events.js';
 import { EventHandler, on } from './handler.js';
 import { insertMissing } from './rows.js';
@@ -47,6 +47,11 @@ export const competitionHandlers: Record<string, EventHandler> = {
       winnerTeamId: e.winnerTeamId ?? null,
     }),
   ),
+
+  // a corrected result changed the champion of a completed tournament
+  'competition.tournament_winner_changed': on(TournamentWinnerChangedEvent, async (m, { tournamentId, winnerTeamId }) => {
+    await m.update(Tournament, { tournamentId }, { winnerTeamId });
+  }),
 
   // also sent for drafts (never opened), which have no statistics
   'competition.tournament_cancelled': on(TournamentEvent, async (m, { tournamentId }) => {

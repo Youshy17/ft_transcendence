@@ -172,6 +172,8 @@ export class BracketsService {
       status: f.status,
       knockout: f.tournament.format === TournamentFormat.SINGLE_ELIMINATION,
       halfDurationMinutes: f.tournament.halfDurationMinutes,
+      nextFixtureId: f.nextFixtureId,
+      tournamentStatus: f.tournament.status,
     };
   }
 
@@ -210,6 +212,9 @@ export class BracketsService {
       awayScore: f.awayScore,
       winnerTeamId: f.winnerTeamId,
       decidedBy: f.decidedBy,
+      awarded: f.awarded,
+      correctedAt: f.correctedAt,
+      correctionReason: f.correctionReason,
       nextFixtureId: f.nextFixtureId,
       nextSlot: f.nextSlot,
     };

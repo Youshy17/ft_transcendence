@@ -8,6 +8,8 @@ export interface StandingResult {
   awayTeamId: string;
   homeScore: number;
   awayScore: number;
+  // decides the match when set, so a win awarded after the match counts whatever the score
+  winnerTeamId?: string | null;
 }
 export interface Points {
   win: number;
@@ -67,20 +69,22 @@ function table(teams: StandingTeam[], results: StandingResult[], points: Points)
       },
     ]),
   );
-  const add = (teamId: string, scored: number, conceded: number) => {
+  // outcome > 0: won, 0: drawn, < 0: lost
+  const add = (teamId: string, scored: number, conceded: number, outcome: number) => {
     const r = rows.get(teamId);
     if (!r) return;
     r.played++;
     r.goalsFor += scored;
     r.goalsAgainst += conceded;
     r.goalDiff = r.goalsFor - r.goalsAgainst;
-    if (scored > conceded) { r.won++; r.points += points.win; }
-    else if (scored === conceded) { r.drawn++; r.points += points.draw; }
+    if (outcome > 0) { r.won++; r.points += points.win; }
+    else if (outcome === 0) { r.drawn++; r.points += points.draw; }
     else { r.lost++; r.points += points.loss; }
   };
   for (const r of results) {
-    add(r.homeTeamId, r.homeScore, r.awayScore);
-    add(r.awayTeamId, r.awayScore, r.homeScore);
+    const outcome = r.winnerTeamId ? (r.winnerTeamId === r.homeTeamId ? 1 : -1) : Math.sign(r.homeScore - r.awayScore);
+    add(r.homeTeamId, r.homeScore, r.awayScore, outcome);
+    add(r.awayTeamId, r.awayScore, r.homeScore, -outcome);
   }
   return [...rows.values()];
 }

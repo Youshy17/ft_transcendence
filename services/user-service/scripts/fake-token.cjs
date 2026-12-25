@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Makes a test JWT like auth-service does (RS256, issuer auth-service, "roles" array),
+ * Makes a test JWT like auth-service does (RS256, issuer auth-service, audience transcendence-api, "roles" array),
  * signed with the SHARED private key (infra/keys/jwt_private.pem, created by scripts/gen-keys.sh).
  * No npm packages needed: runs on the host with plain `node`.
  *
@@ -44,7 +44,7 @@ const now = Math.floor(Date.now() / 1000);
 
 const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
 const payload = b64url(
-  JSON.stringify({ sub, email, roles, iat: now, exp: now + 7 * 24 * 3600, iss: 'auth-service' }),
+  JSON.stringify({ sub, email, roles, iat: now, exp: now + 7 * 24 * 3600, iss: 'auth-service', aud: 'transcendence-api' }),
 );
 const signature = crypto.sign('RSA-SHA256', Buffer.from(`${header}.${payload}`), privateKey).toString('base64url');
 

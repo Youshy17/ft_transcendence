@@ -55,6 +55,8 @@ export async function cup(w: World) {
       finish: (homeScore: number, awayScore: number, winnerTeamId: string | null = null) =>
         w.send('match.finished', { ...teamsOf, homeScore, awayScore, winnerTeamId, decidedBy: 'regular' }),
       cancel: () => w.send('match.cancelled', base),
+      correct: (homeScore: number, awayScore: number, winnerTeamId: string | null, previous: object) =>
+        w.send('match.result_corrected', { ...teamsOf, homeScore, awayScore, winnerTeamId, decidedBy: 'regular', awarded: false, previous }),
     };
   }
   return { tournamentId, A, B, a1, a2, a3, b1, b2, b3, match };

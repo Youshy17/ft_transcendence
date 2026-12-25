@@ -42,26 +42,39 @@ async function getFixture(fixtureId) {
   return get(`/internal/fixtures/${fixtureId}`);
 }
 
-// Is this user a moderator (or the creator) of this tournament? competition-service decides.
-// Answers are cached 60 s in Redis (when REDIS_URL is set) so every button press is not an HTTP call.
-// Throws 503 if competition-service is down or answers garbage: we fail CLOSED (no access).
-const MODERATOR_CACHE_SECONDS = 60;
+// What this user is in this tournament: a moderator (or its creator), and its creator.
+// competition-service decides. Answers are cached 60 s in Redis (when REDIS_URL is set) so every
+// button press is not an HTTP call. Throws 503 if competition-service is down or answers garbage:
+// we fail CLOSED (no access).
+const ROLE_CACHE_SECONDS = 60;
 
-async function isModerator(tournamentId, userId) {
-  const cacheKey = `matches:moderator:${tournamentId}:${userId}`;
+async function tournamentRole(tournamentId, userId) {
+  const cacheKey = `matches:tournament-role:${tournamentId}:${userId}`;
   if (redis.enabled) {
     const cached = await redis.client.get(cacheKey).catch(() => null);
-    if (cached === '1') return true;
-    if (cached === '0') return false;
+    if (cached) {
+      try {
+        const role = JSON.parse(cached);
+        if (typeof role.isModerator === 'boolean' && typeof role.isOrganizer === 'boolean') return role;
+      } catch (_error) { /* ask again */ }
+    }
   }
-
   const data = await get(`/internal/tournaments/${tournamentId}/moderators/${userId}`);
-  if (!data || typeof data.isModerator !== 'boolean') throw unavailable();
-
+  if (!data || typeof data.isModerator !== 'boolean' || typeof data.isOrganizer !== 'boolean') throw unavailable();
+  const role = { isModerator: data.isModerator, isOrganizer: data.isOrganizer };
   if (redis.enabled) {
-    await redis.client.set(cacheKey, data.isModerator ? '1' : '0', 'EX', MODERATOR_CACHE_SECONDS).catch(() => {});
+    await redis.client.set(cacheKey, JSON.stringify(role), 'EX', ROLE_CACHE_SECONDS).catch(() => {});
   }
-  return data.isModerator;
+  return role;
 }
 
-module.exports = { getRoster, getFixture, isModerator, unavailable };
+async function isModerator(tournamentId, userId) {
+  return (await tournamentRole(tournamentId, userId)).isModerator;
+}
+
+// Did this user create the tournament? (an organizer may correct the results of their own tournaments)
+async function isOrganizer(tournamentId, userId) {
+  return (await tournamentRole(tournamentId, userId)).isOrganizer;
+}
+
+module.exports = { getRoster, getFixture, isModerator, isOrganizer, unavailable };

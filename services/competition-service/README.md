@@ -34,7 +34,21 @@ The global roles come from the token's `roles` array: `admin`, `player`, `organi
 4. They start it (`in_progress`). This needs no `pending` team and at least `minTeams` approved ones. The bracket is generated once.
 5. Results come from match-service. The last one completes the tournament (`completed`) and sets `winnerTeamId`.
 
-A tournament can be cancelled at any point before the end. Results are final.
+A tournament can be cancelled at any point before the end.
+
+### Corrected results
+
+An admin, or the organizer who created the tournament, can correct a finished match in match-service (`POST /api/matches/:id/corrections`): change its goals and cards, its penalties, or award the win to a team (a team disqualified, a result overturned). Moderators can't. match-service then sends `match.result_corrected`, and this service:
+
+| Situation | What happens |
+|---|---|
+| League | The table changes at once. In a completed league, the champion changes if first place changed |
+| Knockout, the next match has not started | The new winner takes the old one's place. If that match was already scheduled, `fixture_teams_changed` tells match-service |
+| Knockout, the next match has started | match-service refuses the correction (409 `next_match_started`): correct the later match instead |
+| The final of a completed tournament | The champion changes; the tournament stays `completed` |
+| Cancelled tournament | Refused |
+
+A league match is won by its `winnerTeamId` when it has one, so an awarded win counts whatever the score; goals still come from the score. The fixture keeps `awarded`, `correctedAt` and `correctionReason`.
 
 **What can still change:** everything while it's a draft. Once registration opens, only the name, description, dates, seeding and `halfDurationMinutes` (409 `field_locked` otherwise). Once it starts, nothing (409 `tournament_locked`).
 
@@ -129,6 +143,8 @@ Every route below is under `/api/competitions`. "Logged in" means a valid token.
 | PATCH | `/fixtures/:id/schedule` | a moderator, or whoever runs it | Sets the date of a match of a started tournament: `{ "scheduledAt" }`, in the future |
 | POST | `/fixtures/:id/result` | runs it, development only | Enters a result by hand: `{ "homeScore", "awayScore", "winnerTeamId"? }` |
 
+A fixture answer also has `awarded`, `correctedAt` and `correctionReason`, set when its match was corrected.
+
 **Teams**
 
 | Method | Route | Who | What it does |
@@ -177,8 +193,8 @@ An invalid body or query answers 400 `invalid_input`, with the problem of each f
 |---|---|---|
 | `GET /internal/teams/:id` | id, name, tournamentId, leaderId, status, isActive | nobody today |
 | `GET /internal/teams/:id/members` | teamId, tournamentId, playerIds (leader first) | match-service, for lineups |
-| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator }`: a moderator, or the person who created the tournament. The caller checks admins from its own token | match-service |
-| `GET /internal/fixtures/:id` | teams, round, date, status, knockout, halfDurationMinutes | match-service, to rebuild a lost match |
+| `GET /internal/tournaments/:id/moderators/:userId` | `{ isModerator, isOrganizer }`: `isModerator` for a moderator or the person who created the tournament, `isOrganizer` for that person only. The caller checks admins and the organizer role from its own token | match-service |
+| `GET /internal/fixtures/:id` | teams, round, date, status, knockout, halfDurationMinutes, nextFixtureId, tournamentStatus | match-service, to rebuild a lost match and before a correction |
 
 **Calls to user-service**, on the Docker network (never through Caddy):
 
@@ -212,8 +228,10 @@ If user-service is down or answers oddly, those routes answer 503 `dependency_un
 | `competition.moderator_assigned`, `_removed` | a moderator is added or removed | userId |
 | `competition.fixture_ready` | both teams of a match are known | fixtureId, round, homeTeamId, awayTeamId, scheduledAt, knockout, halfDurationMinutes |
 | `competition.fixture_scheduled` | a match gets a date | fixtureId, scheduledAt |
+| `competition.fixture_teams_changed` | a corrected result changes a team of a scheduled knockout match | the fields of `fixture_ready`, removedTeamId, addedTeamId |
+| `competition.tournament_winner_changed` | a corrected result changes the champion of a completed tournament | winnerTeamId, previousWinnerTeamId, reason |
 
-match-service creates its match from `competition.fixture_ready`, with **id = `fixtureId`**, and also reads `fixture_scheduled` and `tournament_cancelled`. stats-service reads the tournament and team events, and notification-service turns most of them into notifications.
+match-service creates its match from `competition.fixture_ready`, with **id = `fixtureId`**, and also reads `fixture_scheduled`, `fixture_teams_changed` and `tournament_cancelled`. stats-service reads the tournament and team events, and notification-service turns most of them into notifications.
 
 **Events consumed**, on the queue `competition.match_events`:
 
@@ -221,6 +239,7 @@ match-service creates its match from `competition.fixture_ready`, with **id = `f
 |---|---|---|
 | `match.started` | eventId, matchId | the fixture becomes `live` |
 | `match.finished` | eventId, matchId, homeScore, awayScore, winnerTeamId, decidedBy | saves the result and moves the winner on, or completes the tournament |
+| `match.result_corrected` | eventId, matchId, teams, homeScore, awayScore, winnerTeamId, decidedBy, awarded, reason, correctedAt | replaces the result (see [Corrected results](#corrected-results)) |
 
 - A knockout match that ends level must have a `winnerTeamId`.
 - The same `eventId` is applied only once.
@@ -280,10 +299,10 @@ Unit tests (generators, standings, result rules):
 docker compose exec -T competition-service npx vitest run
 ```
 
-End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `gender`.
+End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `gender`, `corrections`.
 
 ```bash
 node services/competition-service/scripts/e2e-teams.mjs
 ```
 
-Three of them touch other containers: `teams` pauses user-service for a moment, `events` publishes fake `match.*` events, and `gender` clears the gender of one test player in the database, to play a profile from before it existed.
+Some of them touch other containers: `teams` pauses user-service for a moment, `events` publishes fake `match.*` events, and `gender` clears the gender of one test player in the database, to play a profile from before it existed. `corrections` plays real matches in match-service, then checks competition-service and stats-service after each correction.

@@ -32,7 +32,15 @@ async function initialize() {
 
   // Upgrades for databases created by an older version (sync does not add columns).
   await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS half_duration_minutes INTEGER NOT NULL DEFAULT 45');
-  await sequelize.query('CREATE INDEX IF NOT EXISTS outbox_unpublished_idx ON matches.outbox (created_at) WHERE published_at IS NULL');
+  // seq keeps the outbox in the order the rows were written (created_at can tie within a transaction)
+  await sequelize.query('ALTER TABLE matches.outbox ADD COLUMN IF NOT EXISTS seq BIGSERIAL');
+  await sequelize.query('DROP INDEX IF EXISTS matches.outbox_unpublished_idx');
+  await sequelize.query('CREATE INDEX IF NOT EXISTS outbox_unpublished_seq_idx ON matches.outbox (seq) WHERE published_at IS NULL');
+  // corrections of a finished match
+  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS awarded BOOLEAN NOT NULL DEFAULT false');
+  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS corrected_at TIMESTAMPTZ');
+  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS corrected_by_id UUID');
+  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS correction_reason VARCHAR(500)');
 }
 
 async function close() {

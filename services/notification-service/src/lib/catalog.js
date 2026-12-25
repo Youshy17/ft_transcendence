@@ -41,14 +41,30 @@ const CATALOG = {
   'competition.tournament_cancelled':  { title: () => 'Your tournament was cancelled', link: tournament },
   'competition.fixture_ready':         { title: () => 'Your next match is ready', link: tournament },
   'competition.fixture_scheduled':     { title: () => 'Your next match has a date', link: tournament },
+  'competition.fixture_teams_changed': { title: () => 'The teams of your next match changed', link: tournament },
+  'competition.tournament_winner_changed': { title: () => 'Your tournament has a new champion', link: tournament },
 
   // ---- match-service
   'match.lineup_set':  { title: () => 'You are in the lineup for a match', link: match },
   'match.started':     { title: () => 'Your match has started', link: match },
   'match.finished':    { title: () => 'Your match is finished', link: match },
   'match.cancelled':   { title: () => 'Your match was cancelled', link: match },
-  'match.goal_scored': { title: (e) => (e.ownGoal ? 'You were credited with an own goal' : 'You were credited with a goal or an assist'), link: match },
-  'match.card_given':  { title: (e) => (e.sentOff ? 'You were sent off' : (e.card ? `You got a ${e.card} card` : 'You got a card')), link: match },
+  'match.goal_scored': {
+    title: (e) => {
+      if (e.correction) return 'Your match record was corrected';
+      return e.ownGoal ? 'You were credited with an own goal' : 'You were credited with a goal or an assist';
+    },
+    link: match,
+  },
+  'match.card_given': {
+    title: (e) => {
+      if (e.correction) return 'Your match record was corrected';
+      if (e.sentOff) return 'You were sent off';
+      return e.card ? `You got a ${e.card} card` : 'You got a card';
+    },
+    link: match,
+  },
+  'match.result_corrected': { title: () => 'The result of your match was changed', link: match },
   'match.substitution':{ title: () => 'You were part of a substitution', link: match },
 };
 

@@ -41,6 +41,11 @@ export class TournamentCompletedEvent extends TournamentEvent {
   winnerTeamId?: string | null;
 }
 
+export class TournamentWinnerChangedEvent extends TournamentEvent {
+  @IsUUID()
+  winnerTeamId: string;
+}
+
 export class TeamEvent extends BaseEvent {
   @IsUUID()
   teamId: string;
@@ -157,6 +162,23 @@ export class MatchFinishedEvent extends MatchEvent {
   // null for a league draw
   @IsOptional() @IsUUID()
   winnerTeamId?: string | null;
+}
+
+/** the result before the correction, for a match counted before match_results existed */
+class PreviousResult {
+  @IsInt() @Min(0) @Max(99)
+  homeScore: number;
+
+  @IsInt() @Min(0) @Max(99)
+  awayScore: number;
+
+  @IsOptional() @IsUUID()
+  winnerTeamId?: string | null;
+}
+
+export class MatchResultCorrectedEvent extends MatchFinishedEvent {
+  @ValidateNested() @Type(() => PreviousResult)
+  previous: PreviousResult;
 }
 
 // ================= parsing =================

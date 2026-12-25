@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { DataSource } from 'typeorm';
 import { AppliedMatchEvent } from '../src/ledger/applied-match-event.entity.js';
+import { CountedResult } from '../src/ledger/counted-result.entity.js';
 import { ProcessedEvent } from '../src/messaging/processed-event.entity.js';
 import { MIGRATIONS } from '../src/migrations/index.js';
 import { MatchAppearance } from '../src/players/match-appearance.entity.js';
@@ -37,7 +38,8 @@ export async function testDb(): Promise<DataSource> {
     migrations: MIGRATIONS,
     migrationsRun: true,
     entities: [
-      Tournament, Team, TeamTournamentStats, PlayerTournamentStats, MatchAppearance, AppliedMatchEvent, ProcessedEvent,
+      Tournament, Team, TeamTournamentStats, PlayerTournamentStats, MatchAppearance, AppliedMatchEvent, CountedResult,
+      ProcessedEvent,
     ],
   }).initialize();
 }

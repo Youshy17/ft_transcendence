@@ -61,6 +61,19 @@ export class Fixture {
   @Column({ name: 'decided_by', type: 'enum', enum: DecidedBy, nullable: true })
   decidedBy: DecidedBy | null;
 
+  // set when a finished match is corrected; awarded: the win was given to winnerTeamId whatever the score
+  @Column({ type: 'boolean', default: false })
+  awarded: boolean;
+
+  @Column({ name: 'corrected_at', type: 'timestamptz', nullable: true })
+  correctedAt: Date | null;
+
+  @Column({ name: 'corrected_by_id', type: 'uuid', nullable: true })
+  correctedById: string | null;
+
+  @Column({ name: 'correction_reason', type: 'varchar', length: 500, nullable: true })
+  correctionReason: string | null;
+
   // knockout: the winner goes to this fixture, on this side
   @Column({ name: 'next_fixture_id', type: 'uuid', nullable: true })
   nextFixtureId: string | null;

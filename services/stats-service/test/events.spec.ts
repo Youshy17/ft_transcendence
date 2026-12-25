@@ -167,6 +167,49 @@ describe('match events', () => {
   });
 });
 
+describe('corrected results', () => {
+  beforeEach(() => m.start());
+  const previous = (homeScore: number, awayScore: number, winnerTeamId: string | null) => ({ homeScore, awayScore, winnerTeamId });
+
+  it('moves the win and the goals to the new result; matches played stay the same', async () => {
+    await m.finish(2, 1, c.A);
+    await m.correct(1, 3, c.B, previous(2, 1, c.A));
+    expect(await w.teams.findOne(c.A)).toMatchObject({ played: 1, won: 0, lost: 1, goalsFor: 1, goalsAgainst: 3 });
+    expect(await w.teams.findOne(c.B)).toMatchObject({ played: 1, won: 1, lost: 0, goalsFor: 3, goalsAgainst: 1 });
+    expect(await summary()).toMatchObject({ matchesPlayed: 1, goals: 4 });
+    expect(await player(c.a1)).toMatchObject({ matchesPlayed: 1 });
+  });
+
+  it('an awarded win counts whatever the score, and a second correction starts from the first', async () => {
+    await m.finish(2, 0, c.A);
+    await m.correct(2, 0, c.B, previous(2, 0, c.A)); // awarded to Beta
+    expect(await w.teams.findOne(c.B)).toMatchObject({ won: 1, lost: 0, goalsFor: 0, cleanSheets: 0 });
+    await m.correct(0, 0, null, previous(9, 9, null)); // a league draw; the stored result counts, not this
+    expect(await w.teams.findOne(c.A)).toMatchObject({ played: 1, won: 0, drawn: 1, lost: 0, goalsFor: 0, cleanSheets: 1 });
+    expect(await w.teams.findOne(c.B)).toMatchObject({ played: 1, won: 0, drawn: 1, lost: 0, cleanSheets: 1 });
+    expect(await summary()).toMatchObject({ goals: 0 });
+  });
+
+  it('a match counted before match_results existed is corrected from the previous result in the message', async () => {
+    await m.finish(1, 0, c.A);
+    await db.query('DELETE FROM match_results');
+    await m.correct(1, 2, c.B, previous(1, 0, c.A));
+    expect(await w.teams.findOne(c.A)).toMatchObject({ won: 0, lost: 1, goalsFor: 1, goalsAgainst: 2 });
+    expect(await summary()).toMatchObject({ goals: 3 });
+  });
+
+  it('a match that was never counted is not changed', async () => {
+    await m.correct(3, 0, c.A, previous(1, 0, c.A));
+    expect(await w.teams.findOne(c.A)).toMatchObject({ played: 0, won: 0, goalsFor: 0 });
+  });
+
+  it('a new champion replaces the old one', async () => {
+    await w.send('competition.tournament_completed', { tournamentId: c.tournamentId, winnerTeamId: c.A });
+    await w.send('competition.tournament_winner_changed', { tournamentId: c.tournamentId, winnerTeamId: c.B, previousWinnerTeamId: c.A });
+    expect(await summary()).toMatchObject({ status: 'completed', winnerTeamId: c.B });
+  });
+});
+
 describe('delivery', () => {
   it('the same message twice counts once', async () => {
     await m.start();

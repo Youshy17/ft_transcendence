@@ -75,6 +75,10 @@ export class ModeratorsService {
     return this.tournaments.isCreator(tournamentId, userId);
   }
 
+  isCreator(tournamentId: string, userId: string): Promise<boolean> {
+    return this.tournaments.isCreator(tournamentId, userId);
+  }
+
   /** admins, the organizer of this tournament, and its moderators */
   async assertCanModerate(m: EntityManager, t: Tournament, user: JwtUser): Promise<void> {
     if (canManage(t, user)) return;

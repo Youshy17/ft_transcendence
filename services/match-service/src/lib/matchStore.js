@@ -11,6 +11,7 @@ const MATCH_FIELDS = [
   'id', 'tournamentId', 'round', 'knockout', 'halfDurationMinutes', 'homeTeamId', 'awayTeamId',
   'status', 'scheduledAt', 'startedAt', 'finishedAt', 'homeScore', 'awayScore',
   'decidedBy', 'penaltiesHome', 'penaltiesAway', 'winnerTeamId',
+  'awarded', 'correctedAt', 'correctedById', 'correctionReason',
 ];
 const EVENT_FIELDS = [
   'id', 'matchId', 'type', 'teamId', 'minute', 'playerId', 'assistPlayerId',
@@ -90,8 +91,7 @@ async function withLockedMatch(id, expectedStatus, change) {
   return sequelize.transaction(async (transaction) => {
     const match = await findMatch(id, { transaction, lock: transaction.LOCK.UPDATE });
     if (match.status !== expectedStatus) {
-      const code = expectedStatus === 'live' ? 'match_not_live' : 'match_not_scheduled';
-      throw new AppError(409, code, `Match must be ${expectedStatus}.`);
+      throw new AppError(409, `match_not_${expectedStatus}`, `Match must be ${expectedStatus}.`);
     }
     return change(match, transaction);
   });

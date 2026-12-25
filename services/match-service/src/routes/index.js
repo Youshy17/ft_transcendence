@@ -1,19 +1,24 @@
 'use strict';
 const { Router } = require('express');
 const crypto = require('crypto');
-const { Lineup, MatchEvent, OutboxMessage } = require('../models');
+const { Lineup, Match, MatchEvent } = require('../models');
 const store = require('../lib/matchStore');
 const competition = require('../lib/competition');
 const fixtures = require('../lib/fixtures');
 const outbox = require('../lib/outbox');
 const { AppError } = require('../lib/errors');
-const { makeEvent, publishAll } = require('../lib/events');
-const { assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, groupLineups, maxMinute } = require('../lib/matchRules');
+const { makeEvent } = require('../lib/events');
+const {
+  assertTeamInMatch, sortEvents, isSecondYellow, replayTimeline, computeScore, finishResult, correctedResult, groupLineups, maxMinute,
+} = require('../lib/matchRules');
 const { matchUpdated, matchRoomEvent, broadcastAll } = require('../realtime/broadcast');
-const { requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize } = require('../middleware/auth');
+const {
+  requireAuth, optionalAuth, requireRole, assertCanOrganize, canOrganize, assertCanCorrect, canCorrect,
+} = require('../middleware/auth');
 const {
   validateParams, validateMatchQuery,
-  validateLineup, validateStart, validateGoal, validateCard, validateSubstitution, validateFinish,
+  validateLineup, validateStart, validateGoal, validateCard, validateSubstitution, validateFinish, validateCorrection,
+  isUUID,
 } = require('../middleware/validate');
 
 const router = Router();
@@ -44,10 +49,21 @@ async function authorizeMatch(req) {
   return match;
 }
 
-// After the transaction committed: push to browsers, then publish to RabbitMQ.
-async function afterCommit(result) {
+// Runs change() on the locked match. The RabbitMQ messages it returns are saved in the outbox
+// in the same transaction: they leave only if the change is committed, and never get lost.
+function lockedMatch(id, expectedStatus, change) {
+  return store.withLockedMatch(id, expectedStatus, async (match, transaction) => {
+    const result = await change(match, transaction);
+    await outbox.save(result.events, transaction);
+    return result;
+  });
+}
+
+// After the transaction committed: push to browsers, then send the outbox.
+// No await on flush: it never throws, and the timer retries if RabbitMQ is down.
+function afterCommit(result, log) {
   broadcastAll(result.realtime);
-  await publishAll(result.events);
+  outbox.flush(log);
 }
 
 router.get('/ping', (_req, res) => {
@@ -85,8 +101,14 @@ router.get('/', optionalAuth, validateMatchQuery, async (req, res, next) => {
 router.get('/:id', optionalAuth, validateParams('id'), async (req, res, next) => {
   try {
     const match = store.publicMatch(await store.findMatch(req.params.id));
-    // Tells the frontend whether to show the organizer console. Only when a token is sent.
-    if (req.auth) match.canOrganize = await canOrganize(req.auth.payload, match.tournamentId);
+    // Tells the frontend whether to show the organizer console and the correction form.
+    // Only when a token is sent.
+    if (req.auth) {
+      [match.canOrganize, match.canCorrect] = await Promise.all([
+        canOrganize(req.auth.payload, match.tournamentId),
+        canCorrect(req.auth.payload, match.tournamentId),
+      ]);
+    }
     return res.json(match);
   } catch (error) {
     return next(error);
@@ -131,7 +153,7 @@ router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), 
     assertTeamInMatch(before, teamId);
     const roster = await competition.getRoster(teamId, before.tournamentId);
 
-    const result = await store.withLockedMatch(id, 'scheduled', async (match, transaction) => {
+    const result = await lockedMatch(id, 'scheduled', async (match, transaction) => {
       if (match.tournamentId !== before.tournamentId) {
         throw new AppError(409, 'invalid_input', 'Match changed during the request.');
       }
@@ -164,7 +186,7 @@ router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), 
       };
     });
 
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.json(result.data);
   } catch (error) {
     return next(error);
@@ -175,7 +197,7 @@ router.put('/:id/lineups/:teamId', requireAuth, validateParams('id', 'teamId'), 
 router.post('/:id/start', requireAuth, validateParams('id'), validateStart, async (req, res, next) => {
   try {
     await authorizeMatch(req);
-    const result = await store.withLockedMatch(req.params.id, 'scheduled', async (match, transaction) => {
+    const result = await lockedMatch(req.params.id, 'scheduled', async (match, transaction) => {
       const rows = await store.lineupRows(match.id, transaction);
       const lineups = groupLineups(match, rows);
 
@@ -203,7 +225,7 @@ router.post('/:id/start', requireAuth, validateParams('id'), validateStart, asyn
       };
     });
 
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.json(result.data);
   } catch (error) {
     return next(error);
@@ -216,7 +238,7 @@ async function addMatchEvent(req, kind) {
   const body = req.validated;
   await authorizeMatch(req);
 
-  return store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
+  return lockedMatch(req.params.id, 'live', async (match, transaction) => {
     assertTeamInMatch(match, body.teamId);
     if (body.minute > maxMinute(match)) {
       throw new AppError(422, 'invalid_minute', `Minute must be between 0 and ${maxMinute(match)} for this match.`);
@@ -283,7 +305,7 @@ async function addMatchEvent(req, kind) {
 router.post('/:id/goals', requireAuth, validateParams('id'), validateGoal, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'goal');
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.status(201).json(result.data);
   } catch (error) {
     return next(error);
@@ -294,7 +316,7 @@ router.post('/:id/goals', requireAuth, validateParams('id'), validateGoal, async
 router.post('/:id/cards', requireAuth, validateParams('id'), validateCard, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'card');
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.status(201).json(result.data);
   } catch (error) {
     return next(error);
@@ -305,7 +327,7 @@ router.post('/:id/cards', requireAuth, validateParams('id'), validateCard, async
 router.post('/:id/substitutions', requireAuth, validateParams('id'), validateSubstitution, async (req, res, next) => {
   try {
     const result = await addMatchEvent(req, 'substitution');
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.status(201).json(result.data);
   } catch (error) {
     return next(error);
@@ -318,7 +340,7 @@ router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId
     await authorizeMatch(req);
     const { eventId } = req.params;
 
-    const result = await store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
+    const result = await lockedMatch(req.params.id, 'live', async (match, transaction) => {
       const history = await store.activeEvents(match.id, transaction);
       const target = history.find((e) => e.id === eventId);
       if (!target) throw new AppError(404, 'event_not_found', 'Active match event not found.');
@@ -350,7 +372,7 @@ router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId
       };
     });
 
-    await afterCommit(result);
+    afterCommit(result, req.log);
     return res.json(result.data);
   } catch (error) {
     return next(error);
@@ -361,7 +383,7 @@ router.delete('/:id/events/:eventId', requireAuth, validateParams('id', 'eventId
 router.post('/:id/finish', requireAuth, validateParams('id'), validateFinish, async (req, res, next) => {
   try {
     await authorizeMatch(req);
-    const result = await store.withLockedMatch(req.params.id, 'live', async (match, transaction) => {
+    const result = await lockedMatch(req.params.id, 'live', async (match, transaction) => {
       const rows = await store.lineupRows(match.id, transaction);
       const history = await store.activeEvents(match.id, transaction);
 
@@ -377,31 +399,170 @@ router.post('/:id/finish', requireAuth, validateParams('id'), validateFinish, as
         finishedById: req.auth.payload.sub,
       }, { transaction });
 
-      // match.finished must never be lost (standings depend on it): save it in the outbox
-      // in THIS transaction. Either the match is finished AND the message is saved, or neither.
-      const finished = matchEvent('match.finished', req, match, rows.map((r) => r.userId), {
-        homeTeamId: match.homeTeamId,
-        awayTeamId: match.awayTeamId,
-        ...score,
-        ...decision,
-        finishedAt: match.finishedAt,
-      });
-      await OutboxMessage.create({
-        id: finished.payload.eventId,
-        routingKey: finished.routingKey,
-        payload: finished.payload,
-      }, { transaction });
-
       const data = store.publicMatch(match);
       return {
         data,
         realtime: [matchUpdated(data)],
-        events: [], // published by the outbox, not here
+        events: [matchEvent('match.finished', req, match, rows.map((r) => r.userId), {
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          ...score,
+          ...decision,
+          finishedAt: match.finishedAt,
+        })],
       };
     });
 
-    await afterCommit(result);
-    outbox.flush(req.log); // try now; the timer retries if RabbitMQ is down (no await: never an HTTP error)
+    afterCommit(result, req.log);
+    return res.json(result.data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// ======================================================================
+// Corrections (admin, or the organizer who created the tournament)
+// ======================================================================
+
+const RESULT_FIELDS = ['homeScore', 'awayScore', 'winnerTeamId', 'decidedBy', 'penaltiesHome', 'penaltiesAway', 'awarded'];
+
+// The tournament's state and the match that follows this one, from competition-service.
+async function correctionContext(matchId) {
+  const fixture = await competition.getFixture(matchId);
+  const nextOk = fixture && (fixture.nextFixtureId == null || isUUID(fixture.nextFixtureId));
+  if (!nextOk || typeof fixture.tournamentStatus !== 'string') throw competition.unavailable();
+  if (fixture.tournamentStatus === 'cancelled') {
+    throw new AppError(409, 'tournament_cancelled', 'The tournament was cancelled: its results can no longer change.');
+  }
+  return { nextMatchId: fixture.nextFixtureId ? fixture.nextFixtureId.toLowerCase() : null };
+}
+
+// A knockout winner changed: the new winner takes the old one's place in the next match, and the
+// old winner's lineup for it goes. Refused once that match has started.
+async function moveWinner(nextMatchId, oldWinnerId, newWinnerId, transaction) {
+  const next = await Match.findByPk(nextMatchId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!next) return null; // not created yet: competition-service sends it with the right teams
+  if (next.status !== 'scheduled') {
+    throw new AppError(409, 'next_match_started', 'The next match has already started: correct that match instead.', {
+      nextMatchId, status: next.status,
+    });
+  }
+  const side = next.homeTeamId === oldWinnerId ? 'homeTeamId' : next.awayTeamId === oldWinnerId ? 'awayTeamId' : null;
+  if (!side) return null;
+  await Lineup.destroy({ where: { matchId: next.id, teamId: oldWinnerId }, transaction });
+  await next.update({ [side]: newWinnerId }, { transaction });
+  return next;
+}
+
+// POST <ROUTE_PREFIX>/:id/corrections   finished match only
+// body {reason, removeEventIds?, addGoals?, addCards?, decidedBy?, penaltiesHome?, penaltiesAway?, awardedTo?}
+// Goals and cards only; to change a goal, remove it and add the new one. The whole timeline is
+// checked again, the score is counted again, and competition-service and stats-service follow
+// from the messages (match.result_corrected when the result changed).
+router.post('/:id/corrections', requireAuth, validateParams('id'), validateCorrection, async (req, res, next) => {
+  try {
+    const body = req.validated;
+    const userId = req.auth.payload.sub;
+    const before = await store.findMatch(req.params.id);
+    await assertCanCorrect(req.auth.payload, before.tournamentId);
+    const { nextMatchId } = await correctionContext(before.id); // HTTP call: before the lock
+
+    const result = await lockedMatch(req.params.id, 'finished', async (match, transaction) => {
+      const rows = await store.lineupRows(match.id, transaction);
+      const history = await store.activeEvents(match.id, transaction);
+      const now = new Date();
+
+      const removed = body.removeEventIds.map((eventId) => {
+        const event = history.find((e) => e.id === eventId);
+        if (!event) throw new AppError(404, 'event_not_found', 'Active match event not found.', { eventId });
+        if (event.type === 'substitution') {
+          throw new AppError(422, 'event_not_editable', 'Only goals and cards can be corrected.', { eventId });
+        }
+        return event;
+      });
+      const added = [
+        ...body.addGoals.map((g) => ({ ...g, type: 'goal', card: null })),
+        ...body.addCards.map((c) => ({ ...c, type: 'card', assistPlayerId: null, ownGoal: false })),
+      ].map((item, i) => {
+        assertTeamInMatch(match, item.teamId);
+        if (item.minute > maxMinute(match)) {
+          throw new AppError(422, 'invalid_minute', `Minute must be between 0 and ${maxMinute(match)} for this match.`);
+        }
+        return {
+          ...item,
+          id: crypto.randomUUID(),
+          matchId: match.id,
+          playerInId: null,
+          createdById: userId,
+          createdAt: new Date(now.getTime() + i), // keeps the order of the request within a minute
+        };
+      });
+
+      // The match as it would be: throws 422 if any event becomes impossible.
+      const removedIds = new Set(removed.map((e) => e.id));
+      const timeline = sortEvents([...history.filter((e) => !removedIds.has(e.id)), ...added]);
+      replayTimeline(match, rows, timeline);
+
+      const previous = Object.fromEntries(RESULT_FIELDS.map((k) => [k, match[k]]));
+      const corrected = correctedResult(match, computeScore(match, timeline), body);
+      const resultChanged = RESULT_FIELDS.some((k) => corrected[k] !== previous[k]);
+      if (!removed.length && !added.length && !resultChanged) {
+        throw new AppError(422, 'nothing_changed', 'This correction changes nothing.');
+      }
+
+      let nextMatch = null;
+      if (match.knockout && nextMatchId && corrected.winnerTeamId !== previous.winnerTeamId) {
+        nextMatch = await moveWinner(nextMatchId, previous.winnerTeamId, corrected.winnerTeamId, transaction);
+      }
+
+      for (const event of removed) await event.update({ deletedAt: now, deletedById: userId }, { transaction });
+      const saved = [];
+      for (const event of added) saved.push(await MatchEvent.create(event, { transaction }));
+      await match.update({ ...corrected, correctedAt: now, correctedById: userId, correctionReason: body.reason }, { transaction });
+
+      const sentOff = (card) => card.card === 'red' || isSecondYellow(timeline.slice(0, timeline.indexOf(card)), card);
+      const events = [
+        ...removed.map((e) => matchEvent('match.event_deleted', req, match, playersOf(e), {
+          matchEventId: e.id, type: e.type, correction: true,
+        })),
+        ...added.map((e) => {
+          const common = { matchEventId: e.id, teamId: e.teamId, minute: e.minute, playerId: e.playerId, correction: true };
+          if (e.type === 'goal') {
+            return matchEvent('match.goal_scored', req, match, playersOf(e), { ...common, assistPlayerId: e.assistPlayerId, ownGoal: e.ownGoal });
+          }
+          const off = sentOff(e);
+          return matchEvent('match.card_given', req, match, playersOf(e), {
+            ...common, card: e.card, sentOff: off, secondYellow: off && e.card === 'yellow',
+          });
+        }),
+      ];
+      if (resultChanged) {
+        events.push(matchEvent('match.result_corrected', req, match, rows.map((r) => r.userId), {
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          ...Object.fromEntries(RESULT_FIELDS.map((k) => [k, corrected[k]])),
+          previous,
+          reason: body.reason,
+          correctedAt: now,
+          nextMatchId: nextMatch ? nextMatch.id : null,
+        }));
+      }
+
+      const data = store.publicMatch(match);
+      const realtime = [
+        ...removed.map((e) => matchRoomEvent('match:event_removed', match.id, { matchId: match.id, eventId: e.id })),
+        ...saved.map((e) => matchRoomEvent('match:event_added', match.id, {
+          matchId: match.id, event: store.publicEvent(e), sentOff: e.type === 'card' && sentOff(added.find((a) => a.id === e.id)),
+        })),
+        matchUpdated(data),
+      ];
+      if (nextMatch) realtime.push(matchUpdated(store.publicMatch(nextMatch)));
+
+      const active = await store.activeEvents(match.id, transaction);
+      return { data: { match: data, events: active.map(store.publicEvent) }, realtime, events };
+    });
+
+    afterCommit(result, req.log);
     return res.json(result.data);
   } catch (error) {
     return next(error);
