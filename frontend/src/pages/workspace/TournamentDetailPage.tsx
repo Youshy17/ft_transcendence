@@ -384,7 +384,7 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
   );
 }
 
-// canRun: may run the match (moderators too). canSchedule: may change its date (the creator or an admin).
+// canRun: may run the match. canSchedule: may change its date. Both: an admin, the organizer or a moderator.
 function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun: boolean; canSchedule: boolean }) {
   const [mode, setMode] = useState<'view' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
@@ -541,7 +541,7 @@ export default function TournamentDetailPage() {
   const canRun = useCanRunMatches(tournament.data) === true;
   const creatorId = tournament.data?.createdById;
   const mine = !!creatorId && creatorId === accountId;
-  // on the tournament's moderator list: runs its matches, nothing else
+  // on the tournament's moderator list: runs its matches and sets their dates, nothing else
   const moderating = canRun && !canManage && !mine;
   const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
   const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'My tournaments' };
@@ -599,10 +599,10 @@ export default function TournamentDetailPage() {
           </Panel>
           {moderating && t.status === 'in_progress' && (
             <Notice tone="success" icon={ShieldCheck}>
-              <p>You moderate this tournament: run its matches from the fixtures below. The organizer handles the teams and the dates.</p>
+              <p>You moderate this tournament: run its matches and set their dates from the fixtures below. The organizer handles the teams.</p>
             </Notice>
           )}
-          <CompetitionPanel tournament={t} canRun={canRun} canSchedule={canManage} />
+          <CompetitionPanel tournament={t} canRun={canRun} canSchedule={canManage || moderating} />
           {STARTED.includes(t.status) && <StatisticsPanel tournament={t} />}
         </div>
         <div className="workspace-right-stack">
