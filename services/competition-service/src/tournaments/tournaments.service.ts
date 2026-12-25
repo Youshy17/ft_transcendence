@@ -9,6 +9,7 @@ import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Fixture } from '../brackets/entities/fixture.entity.js';
 import { FixtureStatus } from '../brackets/fixture.types.js';
 import { EventsService } from '../messaging/events.service.js';
+import { TournamentModerator } from '../moderators/entities/tournament-moderator.entity.js';
 import type { Emit } from '../messaging/events.service.js';
 import { Team, TeamStatus } from '../teams/entities/team.entity.js';
 import { cancelPendingRequests } from '../teams/pending-requests.js';
@@ -61,11 +62,30 @@ export class TournamentsService {
   }
 
   /** players never see drafts; an organizer sees their own */
-  async findAll(query: TournamentQueryDto, caller?: JwtUser) {
+  /** The tournaments where the caller is on the moderator list, with the same options and answer as findAll */
+  findModerated(query: TournamentQueryDto, caller: JwtUser) {
+    return this.findAll(query, caller, caller.sub);
+  }
+
+  /** moderatedBy: only the tournaments that user moderates, never drafts (a moderator can't open one) */
+  async findAll(query: TournamentQueryDto, caller?: JwtUser, moderatedBy?: string) {
     const { page, limit, search, status, format, gender, sort, order } = query;
     const qb = this.tournaments.createQueryBuilder('t');
     if (status) qb.andWhere('t.status = :status', { status });
-    if (caller?.roles.includes(UserRole.ORGANIZER) && !isAdmin(caller)) {
+    if (moderatedBy) {
+      qb.andWhere('t.status <> :draft', { draft: S.DRAFT });
+      qb.andWhere((sub) => {
+        const moderates = sub
+          .subQuery()
+          .select('1')
+          .from(TournamentModerator, 'm')
+          .where('m.tournamentId = t.id')
+          .andWhere('m.userId = :moderatedBy')
+          .getQuery();
+        return `EXISTS ${moderates}`;
+      });
+      qb.setParameter('moderatedBy', moderatedBy);
+    } else if (caller?.roles.includes(UserRole.ORGANIZER) && !isAdmin(caller)) {
       qb.andWhere('(t.status <> :draft OR t.createdById = :me)', { draft: S.DRAFT, me: caller.sub });
     } else if (!isAdmin(caller)) {
       qb.andWhere('t.status <> :draft', { draft: S.DRAFT });

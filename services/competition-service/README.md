@@ -115,6 +115,7 @@ Every route below is under `/api/competitions`. "Logged in" means a valid token.
 |---|---|---|---|
 | POST | `/tournaments` | admin, organizer | Creates a draft |
 | GET | `/tournaments` | everyone | Lists tournaments: `status`, `format`, `gender`, `search`, `sort` (`startDate`, `createdAt`, `name`), `order`, `page`, `limit` |
+| GET | `/tournaments/moderated` | any logged-in user | The tournaments the caller is on the moderator list of, with the same options and answer as `/tournaments`. Drafts are left out |
 | GET | `/tournaments/:id` | everyone | One tournament, with its team counts |
 | PATCH | `/tournaments/:id` | runs it | Edits it (see "What can still change") |
 | DELETE | `/tournaments/:id` | runs it | Deletes a draft; 204. Later ones are cancelled instead |

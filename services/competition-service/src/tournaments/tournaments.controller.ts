@@ -45,6 +45,12 @@ export class TournamentsController {
     return this.tournamentsService.findAll(query, user);
   }
 
+  /** Any logged-in user: moderators are often players, so it needs no role. Before :id, or "moderated" would be read as an id. */
+  @Get('moderated')
+  findModerated(@Query() query: TournamentQueryDto, @CurrentUser() user: JwtUser) {
+    return this.tournamentsService.findModerated(query, user);
+  }
+
   @Get(':id')
   @OptionalAuth()
   findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: JwtUser) {
