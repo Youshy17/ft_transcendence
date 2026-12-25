@@ -26,15 +26,21 @@ async function readAll<T>(path: string, filters: Record<string, string | undefin
   return items;
 }
 
-// The newest tournaments that match, at most 200, without the cancelled ones: the service cannot leave those out,
-// so the pages are cut here and not there.
-export function usePublicTournaments({ search, format, gender }: { search?: string; format?: TournamentFormat; gender?: TournamentGender } = {}) {
+// The orders competition-service can sort tournaments in (TournamentSort)
+export type TournamentOrder = { sort: 'createdAt' | 'startDate' | 'name'; order: 'asc' | 'desc' };
+const NEWEST: TournamentOrder = { sort: 'createdAt', order: 'desc' };
+
+// The tournaments that match, in the order asked (newest first by default), at most 200, without the cancelled ones:
+// the service cannot leave those out, so the pages are cut here and not there.
+export function usePublicTournaments({ search, format, gender, order = NEWEST }: {
+  search?: string; format?: TournamentFormat; gender?: TournamentGender; order?: TournamentOrder;
+} = {}) {
   return useQuery({
-    queryKey: ['public', 'tournaments', { search, format, gender }] as const,
+    queryKey: ['public', 'tournaments', { search, format, gender, ...order }] as const,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      const found = await readAll<Tournament>('', { search, format, gender, sort: 'createdAt', order: 'desc' }, signal);
+      const found = await readAll<Tournament>('', { search, format, gender, ...order }, signal);
       return found.filter((tournament) => tournament.status !== 'cancelled' && tournament.status !== 'draft');
     },
   });

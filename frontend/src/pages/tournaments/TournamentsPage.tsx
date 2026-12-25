@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useOutletContext, useSearchParams } from 'react-router';
 import type { TournamentFormat, TournamentGender } from '../../api/competitionTypes';
 import { usePublicTournaments } from '../../api/tournamentQueries';
+import type { TournamentOrder } from '../../api/tournamentQueries';
 import type { SiteOutlet } from '../../components/SiteLayout';
 import { TournamentCard } from '../../components/TournamentCard';
 import { FilterMenu } from '../../components/tournaments/FilterMenu';
@@ -31,6 +32,13 @@ const genders: readonly { id: string; label: string; gender?: TournamentGender }
   { id: 'mixed', label: 'Mixed', gender: 'mixed' },
 ];
 
+const sorts: readonly ({ id: string; label: string } & TournamentOrder)[] = [
+  { id: 'newest', label: 'Recently added', sort: 'createdAt', order: 'desc' },
+  { id: 'earliest', label: 'Earliest start', sort: 'startDate', order: 'asc' },
+  { id: 'latest', label: 'Latest start', sort: 'startDate', order: 'desc' },
+  { id: 'name', label: 'Name A–Z', sort: 'name', order: 'asc' },
+];
+
 export default function TournamentsPage() {
   const { destinations, onUnavailable } = useOutletContext<SiteOutlet>();
   const [params, setParams] = useSearchParams();
@@ -40,7 +48,10 @@ export default function TournamentsPage() {
   const status = statuses.find(({ id }) => id === params.get('status')) ?? statuses[0];
   const format = formats.find(({ id }) => id === params.get('format')) ?? formats[0];
   const gender = genders.find(({ id }) => id === params.get('gender')) ?? genders[0];
-  const tournaments = usePublicTournaments({ search: deferredSearch || undefined, format: format.format, gender: gender.gender });
+  const sorting = sorts.find(({ id }) => id === params.get('sort')) ?? sorts[0];
+  const tournaments = usePublicTournaments({
+    search: deferredSearch || undefined, format: format.format, gender: gender.gender, order: { sort: sorting.sort, order: sorting.order },
+  });
 
   const found = toFeaturedTournaments(tournaments.data ?? []).filter((item) => !status.status || item.status === status.status);
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
@@ -94,6 +105,7 @@ export default function TournamentsPage() {
             <FilterMenu name="Status" options={statuses} value={status.id} onChoose={(id) => choose({ status: id === 'all' ? '' : id })} />
             <FilterMenu name="Format" options={formats} value={format.id} onChoose={(id) => choose({ format: id === 'all' ? '' : id })} />
             <FilterMenu name="Who can play" options={genders} value={gender.id} onChoose={(id) => choose({ gender: id === 'all' ? '' : id })} />
+            <FilterMenu name="Sort by" options={sorts} value={sorting.id} onChoose={(id) => choose({ sort: id === 'newest' ? '' : id })} />
           </form>
           <div className="-mt-2 flex min-h-[34px] flex-wrap items-center gap-2">
             <p className="mr-2 text-base text-[var(--footer-text)]" aria-live="polite">

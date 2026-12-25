@@ -1,6 +1,6 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
-import type { Bracket, CreateTeam, CreateTournament, Fixture, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentGender, TournamentStatus, UpdateTeam, UpdateTournament } from './competitionTypes';
+import type { Bracket, CreateTeam, CreateTournament, Fixture, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, UpdateTeam, UpdateTournament } from './competitionTypes';
 import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
@@ -14,21 +14,6 @@ function useCompetitionRead() {
   const { request } = useSession();
   const accountId = useAccountId();
   return { request, accountId, base: competitionKey(accountId), enabled: accountId !== null };
-}
-
-export type TournamentFilters = { status?: TournamentStatus; format?: TournamentFormat; gender?: TournamentGender; search?: string; page: number };
-
-export function useTournaments(filters: TournamentFilters) {
-  const { request, base, enabled } = useCompetitionRead();
-  return useQuery({
-    queryKey: [...base, 'tournaments', filters],
-    enabled,
-    placeholderData: keepPreviousData,
-    queryFn: async ({ signal }) => dataOf(await request<Paged<Tournament>>(
-      `${BASE}/tournaments${queryString({ ...filters, limit: 12, sort: 'startDate', order: 'desc' })}`,
-      { signal },
-    )),
-  });
 }
 
 const MAX_ORGANIZED_PAGES = 10;
