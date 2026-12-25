@@ -13,7 +13,7 @@ export type PrimaryItem = {
 // The four pages in the phone's bottom bar, and at the top of the sidebar.
 export const primaryItems: readonly PrimaryItem[] = [
   { id: 'overview', label: 'Overview', icon: Home, to: '/account', end: true },
-  { id: 'tournaments', label: 'Tournaments', icon: Trophy, to: '/account/tournaments' },
+  { id: 'tournaments', label: 'Tournaments', desktopLabel: 'My tournaments', icon: Trophy, to: '/account/tournaments' },
   { id: 'teams', label: 'Teams', desktopLabel: 'My teams', icon: Users, to: '/account/teams' },
   { id: 'profile', label: 'Profile', desktopLabel: 'Player profile', icon: CircleUserRound, to: '/account/player' },
 ];

@@ -367,7 +367,7 @@ function OrganizeByAdmin() {
         </EmptyState>
         <p className={ui.panelText}>In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
         <div className={ui.buttonRow}>
-          <ButtonLink to="/account/tournaments" variant="primary"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
+          <ButtonLink to="/tournaments" variant="primary"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
           <ButtonLink to="/account/teams">My teams</ButtonLink>
         </div>
       </Panel>

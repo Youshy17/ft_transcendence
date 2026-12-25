@@ -143,7 +143,7 @@ function TeamsPanel() {
   else if (teams.data.length === 0) {
     content = (
       <EmptyState icon={Users} compact>
-        <p>You are not in a team yet. <Link to="/account/tournaments">Find a tournament</Link> to create or join one.</p>
+        <p>You are not in a team yet. <Link to="/tournaments">Find a tournament</Link> to create or join one.</p>
       </EmptyState>
     );
   } else {
@@ -228,7 +228,7 @@ export default function AccountDashboardPage() {
   return (
     <>
       <PageIntro eyebrow="Your workspace" title={`Welcome back, ${view.user.displayName}.`} subtitle="Your football journey, all in one place."
-        actions={<ButtonLink variant="primary" to="/account/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>} />
+        actions={<ButtonLink variant="primary" to="/tournaments"><Compass size={17} aria-hidden="true" /> Explore tournaments</ButtonLink>} />
 
       <div className="workspace-summary-grid">
         <section className={`${ui.card} workspace-welcome-card`} aria-labelledby="workspace-welcome-title">
@@ -267,7 +267,7 @@ export default function AccountDashboardPage() {
           {isOrganizer && <OrganizerPanel />}
           <Panel title="Quick actions" icon={Zap}>
             <div className="workspace-actions-list">
-              <Link to="/account/tournaments"><Compass size={17} aria-hidden="true" />Explore tournaments</Link>
+              <Link to="/tournaments"><Compass size={17} aria-hidden="true" />Explore tournaments</Link>
               <Link to="/account/player"><CircleUserRound size={17} aria-hidden="true" />Player profile</Link>
               <Link to="/account/tournaments/new"><ShieldPlus size={17} aria-hidden="true" />{canOrganize ? 'Create a tournament' : 'Organize a tournament'}</Link>
               {isOrganizer && <Link to="/account/organizing"><ClipboardList size={17} aria-hidden="true" />My tournaments</Link>}

@@ -1,108 +1,190 @@
-import { useDeferredValue, useState } from 'react';
-import { CalendarDays, Plus, Search, Trophy, Users } from 'lucide-react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { CalendarDays, Compass, Mail, Megaphone, Plus, ShieldCheck, Trophy, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { useTournaments } from '../../api/competitionQueries';
-import type { TournamentFormat, TournamentGender, TournamentStatus } from '../../api/competitionTypes';
-import { useCanOrganize } from '../../api/queryHelpers';
-import { formatDate, formatLabels, tournamentGenderLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader } from '../../components/dashboard/WorkspaceUi';
+import { useMyTeams } from '../../api/accountQueries';
+import { useMyRequests, useOrganizedTournaments } from '../../api/competitionQueries';
+import type { TeamStatus, TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
+import { useAccountId, useCanOrganize } from '../../api/queryHelpers';
+import { formatDate, formatLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
+import { Badge, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 
-const statusOptions: readonly TournamentStatus[] = ['registration_open', 'registration_closed', 'in_progress', 'completed', 'cancelled'];
+// One tournament the account takes part in, however it does.
+type Entry = {
+  id: string;
+  name: string;
+  status: TournamentStatus;
+  format?: TournamentFormat;
+  startDate?: string;
+  registrationOpen?: boolean;
+  registrationDeadline?: string;
+  teamsLine?: string;
+  organizer: boolean;
+  team?: { name: string; status: TeamStatus; leader: boolean };
+  request?: { kind: 'join' | 'invite'; teamName: string };
+};
 
+type View = 'all' | 'playing' | 'organizing';
+const playing = (entry: Entry) => !!entry.team || !!entry.request;
+
+const groups: { title: string; statuses: TournamentStatus[]; latestFirst?: boolean }[] = [
+  { title: 'Happening now', statuses: ['in_progress'] },
+  { title: 'Coming up', statuses: ['draft', 'registration_open', 'registration_closed'] },
+  { title: 'Finished', statuses: ['completed', 'cancelled'], latestFirst: true },
+];
+
+const teamNotes: Record<TeamStatus, string> = {
+  approved: 'Playing for',
+  forming: 'Still forming:',
+  pending: 'Waiting for approval:',
+  rejected: 'Not accepted:',
+};
+
+function RoleLine({ icon: Icon, children, tone = 'text-green' }: { icon: LucideIcon; children: ReactNode; tone?: string }) {
+  return (
+    <li className="flex min-w-0 items-start gap-2 text-xs leading-[1.45] font-semibold text-ink-soft">
+      <Icon size={15} aria-hidden="true" className={`mt-px flex-none ${tone}`} />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </li>
+  );
+}
+
+function Card({ entry }: { entry: Entry }) {
+  const { team, request } = entry;
+  const status = entry.status === 'registration_open' && entry.registrationOpen === false ? 'registration_closed' : entry.status;
+  return (
+    <Link to={`/account/tournaments/${entry.id}`}
+      className={`${ui.card} workspace-tournament-card group !gap-3 !p-[18px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-green`}>
+      <div className="flex items-center justify-between gap-2">
+        <Badge tone={tournamentTone[status]}>{tournamentStatusLabels[status]}</Badge>
+        {entry.format && <span className="text-2xs font-semibold text-muted">{formatLabels[entry.format]}</span>}
+      </div>
+      <h3 className="text-[1.0625rem] leading-[1.25] tracking-[-0.02em] wrap-anywhere group-hover:text-green">{entry.name}</h3>
+      {(entry.startDate || entry.teamsLine) && (
+        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted">
+          {entry.startDate && <li className="flex items-center gap-1.5"><CalendarDays size={14} aria-hidden="true" />{entry.status === 'in_progress' || entry.status === 'completed' ? 'Started' : 'Starts'} {formatDate(entry.startDate)}</li>}
+          {entry.teamsLine && <li className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{entry.teamsLine}</li>}
+        </ul>
+      )}
+      <ul className="m-0 mt-auto grid list-none gap-1.5 border-t border-divider p-0 pt-3">
+        {entry.organizer && <RoleLine icon={ShieldCheck}>You organize this</RoleLine>}
+        {team && (
+          <RoleLine icon={Users} tone={team.status === 'rejected' ? 'text-danger' : team.status === 'approved' ? 'text-green' : 'text-warning'}>
+            {teamNotes[team.status]} <strong className="text-ink">{team.name}</strong>{team.leader ? ' · Leader' : ''}
+          </RoleLine>
+        )}
+        {request && (
+          <RoleLine icon={request.kind === 'join' ? Megaphone : Mail} tone="text-warning">
+            {request.kind === 'join' ? <>Asked to join <strong className="text-ink">{request.teamName}</strong></> : <><strong className="text-ink">{request.teamName}</strong> invited you</>}
+          </RoleLine>
+        )}
+        {entry.registrationOpen && entry.registrationDeadline && !entry.team && entry.organizer && (
+          <RoleLine icon={CalendarDays}>Registration open until {formatDate(entry.registrationDeadline)}</RoleLine>
+        )}
+      </ul>
+    </Link>
+  );
+}
+
+// The tournaments the account organizes or plays in. Every other tournament is on the public Tournaments page.
 export default function TournamentsPage() {
+  const accountId = useAccountId();
   const canOrganize = useCanOrganize();
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<TournamentStatus | ''>('');
-  const [format, setFormat] = useState<TournamentFormat | ''>('');
-  const [gender, setGender] = useState<TournamentGender | ''>('');
-  const [page, setPage] = useState(1);
-  const deferredSearch = useDeferredValue(search.trim());
-  const tournaments = useTournaments({
-    search: deferredSearch || undefined, status: status || undefined, format: format || undefined, gender: gender || undefined, page,
-  });
+  const organized = useOrganizedTournaments();
+  const teams = useMyTeams();
+  const requests = useMyRequests();
+  const [role, setRole] = useState<View>('all');
 
-  const totalPages = tournaments.data ? Math.max(1, Math.ceil(tournaments.data.total / tournaments.data.limit)) : 1;
-  const resetPage = () => setPage(1);
+  const entries = new Map<string, Entry>();
+  const entryFor = (id: string, base: Omit<Entry, 'organizer'>) => {
+    const entry = entries.get(id) ?? { ...base, organizer: false };
+    entries.set(id, { ...base, ...entry });
+    return entries.get(id) as Entry;
+  };
+  // an admin's list holds every tournament: here only the ones they made
+  for (const t of organized.data?.items.filter((item) => item.createdById === accountId) ?? []) {
+    const entry = entryFor(t.id, {
+      id: t.id, name: t.name, status: t.status, format: t.format, startDate: t.startDate,
+      registrationOpen: t.registrationOpen, registrationDeadline: t.registrationDeadline,
+      teamsLine: `${t.teams.approved}/${t.maxTeams} teams${t.teams.pending ? ` · ${t.teams.pending} to review` : ''}`,
+    });
+    entry.organizer = true;
+  }
+  for (const team of teams.data ?? []) {
+    const t = team.tournament;
+    const entry = entryFor(t.id, {
+      id: t.id, name: t.name, status: t.status, format: t.format, startDate: t.startDate,
+      registrationOpen: t.registrationOpen, registrationDeadline: t.registrationDeadline,
+    });
+    entry.team = { name: team.name, status: team.status, leader: team.myRole === 'leader' };
+  }
+  for (const request of requests.data ?? []) {
+    if (request.status !== 'pending' || request.userId !== accountId || !request.tournament) continue;
+    const entry = entryFor(request.tournamentId, { id: request.tournamentId, name: request.tournament.name, status: request.tournament.status });
+    if (!entry.team) entry.request = { kind: request.type, teamName: request.team?.name ?? 'A team' };
+  }
+
+  const all = [...entries.values()];
+  const both = all.some((entry) => entry.organizer) && all.some(playing);
+  const shown = all.filter((entry) => role === 'all' || !both || (role === 'organizing' ? entry.organizer : playing(entry)));
+  const loading = organized.isLoading || teams.isLoading || requests.isLoading;
+  const failed = [organized, teams, requests].find((query) => query.isError);
+  const counts: Record<View, number> = { all: all.length, playing: all.filter(playing).length, organizing: all.filter((entry) => entry.organizer).length };
+  const browse = <ButtonLink variant="secondary" to="/tournaments"><Compass size={16} aria-hidden="true" />Browse tournaments</ButtonLink>;
 
   return (
     <>
       <PageHeader
-        eyebrow="Compete"
-        title="Tournaments"
-        subtitle="Find a competition, then create a team or ask to join one."
-        actions={canOrganize && <ButtonLink variant="primary" to="/account/tournaments/new"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
+        eyebrow="Your football"
+        title="My tournaments"
+        subtitle="The tournaments you play in or organize. To find a new one, browse all the tournaments."
+        actions={(
+          <>
+            {browse}
+            {canOrganize && <ButtonLink variant="primary" to="/account/tournaments/new"><Plus size={16} aria-hidden="true" />Create tournament</ButtonLink>}
+          </>
+        )}
       />
 
-      <form className={`${ui.card} workspace-filters`} role="search" onSubmit={(event) => event.preventDefault()}>
-        <label className="workspace-search">
-          <Search size={16} aria-hidden="true" />
-          <span className="visually-hidden">Search tournaments</span>
-          <input type="search" value={search} placeholder="Search by name" onChange={(event) => { setSearch(event.target.value); resetPage(); }} />
-        </label>
-        <label className="workspace-select">
-          <span>Status</span>
-          <select value={status} onChange={(event) => { setStatus(event.target.value as TournamentStatus | ''); resetPage(); }}>
-            <option value="">All statuses</option>
-            {canOrganize && <option value="draft">{tournamentStatusLabels.draft}</option>}
-            {statusOptions.map((value) => <option key={value} value={value}>{tournamentStatusLabels[value]}</option>)}
-          </select>
-        </label>
-        <label className="workspace-select">
-          <span>Format</span>
-          <select value={format} onChange={(event) => { setFormat(event.target.value as TournamentFormat | ''); resetPage(); }}>
-            <option value="">All formats</option>
-            <option value="single_elimination">{formatLabels.single_elimination}</option>
-            <option value="round_robin">{formatLabels.round_robin}</option>
-          </select>
-        </label>
-        <label className="workspace-select">
-          <span>Who can play</span>
-          <select value={gender} onChange={(event) => { setGender(event.target.value as TournamentGender | ''); resetPage(); }}>
-            <option value="">Everybody</option>
-            {(['men', 'women', 'mixed'] as const).map((value) => <option key={value} value={value}>{tournamentGenderLabels[value]}</option>)}
-          </select>
-        </label>
-      </form>
-
-      {tournaments.isPending ? (
-        <LoadingText>Loading tournaments…</LoadingText>
-      ) : tournaments.isError ? (
-        <ErrorText error={tournaments.error} fallback="Tournaments could not be loaded. Please try again later." />
-      ) : tournaments.data.items.length === 0 ? (
+      {failed && <ErrorText error={failed.error} fallback="Some of your tournaments could not be loaded. Please try again later." />}
+      {loading ? <LoadingText>Loading your tournaments…</LoadingText> : all.length === 0 ? (
         <section className={`${ui.card} ${ui.panelPadding}`}>
           <EmptyState icon={Trophy}>
-            <p>{search || status || format || gender ? 'No tournaments match these filters.' : 'No tournaments have been published yet.'}</p>
+            <p><strong>You&#39;re not in a tournament yet.</strong></p>
+            <p>Browse the tournaments, then create a team or ask to join one.{canOrganize ? ' Or create your own tournament.' : ''}</p>
+            <div className={`${ui.buttonRow} justify-center`}>{browse}</div>
           </EmptyState>
         </section>
       ) : (
         <>
-          <ul className="workspace-tournament-grid" role="list" aria-busy={tournaments.isFetching}>
-            {tournaments.data.items.map((t) => (
-              <li key={t.id}>
-                <Link className={`${ui.card} workspace-tournament-card`} to={`/account/tournaments/${t.id}`}>
-                  <div className="workspace-tournament-card-top">
-                    <Badge tone={tournamentTone[t.status]}>{tournamentStatusLabels[t.status]}</Badge>
-                    <span className="workspace-muted-label">{formatLabels[t.format]} · {tournamentGenderLabels[t.gender]}</span>
-                  </div>
-                  <h2>{t.name}</h2>
-                  {t.description && <p className="workspace-clamp">{t.description}</p>}
-                  <ul className="workspace-meta" role="list">
-                    <li><CalendarDays size={14} aria-hidden="true" />Starts {formatDate(t.startDate)}</li>
-                    <li><Users size={14} aria-hidden="true" />{t.teams.approved}/{t.maxTeams} teams approved</li>
-                  </ul>
-                  {t.registrationOpen && <span className="workspace-card-note">Registration open until {formatDate(t.registrationDeadline)}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {totalPages > 1 && (
-            <nav className="workspace-pagination" aria-label="Tournament pages">
-              <Button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-              <span>Page {page} of {totalPages}</span>
-              <Button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
-            </nav>
+          {both && (
+            <div role="group" aria-label="Show" className="mb-5 inline-flex flex-wrap gap-1 rounded-full bg-sage p-1">
+              {(['all', 'playing', 'organizing'] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={role === value} onClick={() => setRole(value)}
+                  className={`min-h-9 cursor-pointer rounded-full border-0 px-4 text-sm font-bold focus-visible:outline-3 focus-visible:outline-green ${role === value ? 'bg-white text-ink shadow-card' : 'bg-transparent text-ink-soft hover:text-ink'}`}>
+                  {{ all: 'All', playing: 'Playing', organizing: 'Organizing' }[value]}
+                  <span className="ml-1.5 text-xs font-semibold text-muted">{counts[value]}</span>
+                </button>
+              ))}
+            </div>
           )}
+          {groups.map((group) => {
+            const items = shown.filter((entry) => group.statuses.includes(entry.status))
+              .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '') * (group.latestFirst ? -1 : 1));
+            if (items.length === 0) return null;
+            return (
+              <section key={group.title} aria-labelledby={`group-${group.title}`} className="mb-7">
+                <h2 id={`group-${group.title}`} className="mb-3 flex items-center gap-2 text-base tracking-[-0.02em]">
+                  {group.title}<span className="rounded-full bg-surface px-2 py-0.5 text-2xs font-bold text-muted">{items.length}</span>
+                </h2>
+                <ul className="workspace-tournament-grid !grid-cols-[repeat(auto-fill,minmax(280px,1fr))]" role="list">
+                  {items.map((entry) => <li key={entry.id}><Card entry={entry} /></li>)}
+                </ul>
+              </section>
+            );
+          })}
         </>
       )}
     </>

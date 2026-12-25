@@ -540,7 +540,7 @@ export default function TournamentDetailPage() {
   const creatorId = tournament.data?.createdById;
   const mine = !!creatorId && creatorId === accountId;
   const creators = usePublicUsers(creatorId && !mine ? [creatorId] : []);
-  const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'All tournaments' };
+  const back = canManage ? { to: '/account/organizing', label: 'Organizing' } : { to: '/account/tournaments', label: 'My tournaments' };
 
   if (tournament.isPending) return <><PageHeader title="Tournament" back={back} /><PageSkeleton label="Loading the tournament…" header={false} /></>;
   if (tournament.isError) {

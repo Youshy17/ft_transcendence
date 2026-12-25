@@ -15,6 +15,10 @@ export const teamColor = (teamId: string): string => COLORS[colorIndex(teamId)];
 export type Side = { id: string; name: string; logoUrl: string | null; color: string; score: number };
 export type Sides = { home: Side; away: Side };
 
+// A team from competition-service, drawn as a crest
+export const crestOf = ({ id, name, logoUrl }: { id: string; name: string; logoUrl: string | null }): Side =>
+  ({ id, name, logoUrl, color: teamColor(id), score: 0 });
+
 // A team keeps its color everywhere, except against a team with the same one.
 export function sidesOf(match: Match, tournament: MatchTournament | undefined): Sides {
   const home = colorIndex(match.homeTeamId);

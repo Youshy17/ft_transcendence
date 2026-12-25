@@ -46,3 +46,50 @@
   .tour-rounds--knockout ul { flex: 1; flex-flow: column; justify-content: space-around; gap: 12px; background: none; }
   .tour-rounds--knockout li { flex: none; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
 }
+
+/* A section title with a quiet note at the right */
+.match-panel .tour-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
+.match-panel .tour-section-head h2 { margin-bottom: 0; }
+.tour-section-head > span { color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+
+/* Jump to a section of a long page */
+.tour-jump { display: flex; flex-wrap: wrap; gap: 8px; }
+.tour-jump a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font-size: 0.9375rem; font-weight: 700; text-decoration: none; }
+.tour-jump a:hover { border-color: var(--green); color: var(--green); }
+.tour-jump a:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+/* the page already keeps the top bar's height clear (index.css): this adds a little air */
+:is(#table, #statistics, #matches, #teams) { scroll-margin-top: 12px; }
+
+/* Statistics */
+.tour-stats-note { padding: 18px; border-radius: 10px; background: #f7faf1; color: var(--muted); text-align: center; }
+.tour-stats-note strong { color: var(--ink); }
+.tour-stats-note p + p { margin-top: 4px; }
+.tour-stats-note .button { margin: 12px 0 0; }
+.tour-stat-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
+/* numbers on one line, even when a label wraps */
+.tour-stat-tiles div { display: flex; flex-direction: column; justify-content: space-between; padding: 14px 16px; border-radius: 10px; background: #f3f6ed; }
+.tour-stat-tiles dt { color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+.tour-stat-tiles dd { margin: 6px 0 0; font: 800 2.75rem / 1 var(--heading); font-variant-numeric: tabular-nums; }
+.tour-leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 24px 28px; }
+.tour-leaders-list h3 { margin-bottom: 4px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font: 800 1.25rem / 1.1 var(--heading); text-transform: uppercase; }
+.tour-leaders-list ol { margin: 0; padding: 0; list-style: none; }
+.tour-leaders-list li { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 6px 8px; border-bottom: 1px solid #eef0ea; }
+.tour-leaders-list li.tour-leader--first { background: #f7faee; }
+.tour-rank { display: grid; flex: none; place-items: center; width: 24px; height: 24px; color: var(--muted); font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tour-leader--first .tour-rank { border-radius: 50%; background: var(--lime); color: var(--ink); }
+.tour-leader-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tour-leader-name strong { display: block; font-size: 0.9375rem; line-height: 1.3; }
+.tour-leader-name small { display: block; color: var(--muted); font-size: 0.8125rem; }
+.tour-leader-value { flex: none; font: 800 1.625rem / 1 var(--heading); font-variant-numeric: tabular-nums; }
+.tour-leaders-empty { padding: 14px 0; color: var(--muted); font-size: 0.9375rem; }
+.tour-cards { display: inline-flex; gap: 12px; }
+.tour-cards > span:not(.visually-hidden) { display: inline-flex; align-items: center; gap: 5px; }
+.tour-card { display: inline-block; width: 12px; height: 16px; border-radius: 2px; background: #f2c230; }
+.tour-card--red { background: #d64541; }
+
+@media (max-width: 760px) {
+  .tour-stat-tiles { gap: 8px; }
+  .tour-stat-tiles div { padding: 12px; }
+  .tour-stat-tiles dt { font-size: 0.8125rem; }
+  .tour-stat-tiles dd { font-size: 2.125rem; }
+}

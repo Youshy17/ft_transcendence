@@ -56,7 +56,7 @@ export default function MyTeamsPage() {
         eyebrow="Your football"
         title="My teams"
         subtitle="Teams you lead or play for, and the invitations and requests waiting for an answer."
-        actions={<ButtonLink to="/account/tournaments">Find a tournament</ButtonLink>}
+        actions={<ButtonLink to="/tournaments">Find a tournament</ButtonLink>}
       />
       <div className="workspace-content-grid">
         <div className="workspace-left-stack">

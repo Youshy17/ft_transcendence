@@ -39,7 +39,7 @@ const destinations = {
   account: '/account',
   adminDashboard: '/account/admin/users',
   myTournaments: '/account/teams',
-  joinTournament: '/account/tournaments',
+  joinTournament: '/tournaments',
   tournamentDirectory: '/tournaments',
   tournamentDetails: (id: string) => `/tournaments/${id}`,
   createTournament: CREATE_TOURNAMENT_PATH,
