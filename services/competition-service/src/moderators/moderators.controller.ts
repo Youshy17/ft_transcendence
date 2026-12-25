@@ -38,3 +38,15 @@ export class ModeratorsController {
     return this.moderators.remove(tournamentId, userId, admin);
   }
 }
+
+/** Open to every logged-in user: moderators are often players too, so it can't need a role. */
+@Controller('tournaments/:tournamentId/moderators/me')
+@UseGuards(JwtAuthGuard)
+export class MyModerationController {
+  constructor(private readonly moderators: ModeratorsService) {}
+
+  @Get()
+  isModerator(@Param('tournamentId', ParseUUIDPipe) tournamentId: string, @CurrentUser() user: JwtUser) {
+    return this.moderators.isListedModerator(tournamentId, user);
+  }
+}

@@ -134,6 +134,7 @@ Every route below is under `/api/competitions`. "Logged in" means a valid token.
 | GET | `/tournaments/:tournamentId/moderators` | runs it | Lists them |
 | POST | `/tournaments/:tournamentId/moderators` | runs it | Adds one: `{ "userId" }`. A moderator can't play in that tournament |
 | DELETE | `/tournaments/:tournamentId/moderators/:userId` | runs it | Removes one; 204 |
+| GET | `/tournaments/:tournamentId/moderators/me` | any logged-in user | `{ "isModerator" }`: is the caller on the moderator list? The creator and admins are not counted. 404 for a tournament the caller can't see |
 
 **Fixtures**
 

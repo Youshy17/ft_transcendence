@@ -124,7 +124,8 @@ check('both semis finished at once', semis.every((x) => x.status === 200), semis
 r = await get(`/fixtures/${final.id}`);
 check('final: Seed 5 v Seed 2, date kept', r.body.status === 'scheduled' && r.body.homeTeam.name === 'Seed 5' && r.body.awayTeam.name === 'Seed 2' && r.body.scheduledAt, show(r));
 r = internal('match-service', `http://competition-service:3003/internal/fixtures/${final.id}`);
-check('internal fixture has the contract fields', r.status === 200 && r.body.knockout === true && r.body.homeTeamId === ids[4] && r.body.round === 3 && r.body.halfDurationMinutes === 45 && Object.keys(r.body).length === 9, JSON.stringify(r));
+check('internal fixture has the contract fields', r.status === 200 && r.body.knockout === true && r.body.homeTeamId === ids[4] && r.body.round === 3 && r.body.halfDurationMinutes === 45
+  && r.body.nextFixtureId === null && r.body.tournamentStatus === 'in_progress' && Object.keys(r.body).length === 11, JSON.stringify(r));
 r = await get(`${K}/fixtures?status=finished`);
 check('filter fixtures by status', r.body.length === 3 && r.body.every((f) => f.status === 'finished'), show(r));
 r = await get(`${K}/fixtures?round=2`);

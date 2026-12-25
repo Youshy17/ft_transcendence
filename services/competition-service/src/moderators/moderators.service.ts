@@ -67,6 +67,16 @@ export class ModeratorsService {
   }
 
   /**
+   * For the website: is the caller on this tournament's moderator list? The creator and admins are not
+   * counted: the website already knows them, and this keeps its buttons in line with what the routes accept.
+   * 404 for a tournament the caller can't see.
+   */
+  async isListedModerator(tournamentId: string, user: JwtUser): Promise<{ isModerator: boolean }> {
+    await this.tournaments.getVisible(tournamentId, user);
+    return { isModerator: await this.moderators.exists({ where: { tournamentId, userId: user.sub } }) };
+  }
+
+  /**
    * For match-service: is this user a moderator or the creator of the tournament? The route has no token,
    * so it can't see roles; match-service checks for admins in its own token.
    */
