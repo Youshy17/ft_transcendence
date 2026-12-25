@@ -9,7 +9,6 @@ import type { PlayerGender, PublicUser } from '../../api/userTypes';
 import { confirmAction, genderLabels } from '../../components/dashboard/dashboardModel';
 import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Badge, Button, EmptyState, ErrorText, LoadingText, Notice, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
-import { OrganizerRequestsPanel } from './OrganizerRequestsPanel';
 
 const roleLabels: Record<GlobalRole, string> = { player: 'Player', organizer: 'Organizer', admin: 'Administrator' };
 const extraRoles: readonly GlobalRole[] = ['organizer', 'admin'];
@@ -132,7 +131,6 @@ function AdminUsers() {
     <>
       <PageHeader eyebrow="Administration" title="Users"
         subtitle="Every PITCH profile. Give the organizer or administrator role, correct a player's gender, disable an account or restore it." />
-      <OrganizerRequestsPanel />
       <div className="workspace-filters">
         <label className="workspace-search">
           <Search size={16} aria-hidden="true" />

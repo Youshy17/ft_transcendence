@@ -293,29 +293,33 @@ function TeamRow({ team, canJoin, requested, canReview }: { team: TeamSummary; c
   };
 
   return (
-    <li className="workspace-list-row workspace-list-row--wrap">
-      <div className="workspace-list-copy">
-        <strong>{team.name}{team.shortName ? ` (${team.shortName})` : ''}</strong>
-        <span>{team.memberCount}/{team.maxPlayers} players{team.acceptsPlayers ? ' · Looking for players' : ''}</span>
-        {team.rejectionReason && <span>Reason: {team.rejectionReason}</span>}
+    // name and status on top; a team waiting for review gets the two answers on a row of their own, so they fit the
+    // narrow side column at any width
+    <li className="workspace-list-row workspace-team-row">
+      <div className="workspace-team-top">
+        <div className="workspace-list-copy">
+          <strong>{team.name}{team.shortName ? ` (${team.shortName})` : ''}</strong>
+          <span>{team.memberCount}/{team.maxPlayers} players{team.acceptsPlayers ? ' · Looking for players' : ''}</span>
+          {team.rejectionReason && <span>Reason: {team.rejectionReason}</span>}
+        </div>
+        <div className="workspace-row-actions">
+          <Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>
+          {canJoin && team.acceptsPlayers && (
+            requested
+              ? <span className="workspace-muted-label">Request sent</span>
+              : <Button pending={join.isPending} onClick={() => join.mutate(team.id)}>Ask to join</Button>
+          )}
+          {canReview && team.status === 'approved' && (
+            <Button variant="ghost" pending={reject.isPending} onClick={rejectTeam}>Reject</Button>
+          )}
+        </div>
       </div>
-      <div className="workspace-row-actions">
-        <Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>
-        {canJoin && team.acceptsPlayers && (
-          requested
-            ? <span className="workspace-muted-label">Request sent</span>
-            : <Button pending={join.isPending} onClick={() => join.mutate(team.id)}>Ask to join</Button>
-        )}
-        {canReview && team.status === 'pending' && (
-          <>
-            <Button variant="primary" pending={action.isPending} onClick={() => action.mutate('approve')}>Approve</Button>
-            <Button variant="danger" pending={reject.isPending} onClick={rejectTeam}>Reject</Button>
-          </>
-        )}
-        {canReview && team.status === 'approved' && (
-          <Button variant="ghost" pending={reject.isPending} onClick={rejectTeam}>Reject</Button>
-        )}
-      </div>
+      {canReview && team.status === 'pending' && (
+        <div className="workspace-team-decision">
+          <Button variant="primary" pending={action.isPending} onClick={() => action.mutate('approve')}>Approve</Button>
+          <Button variant="danger" pending={reject.isPending} onClick={rejectTeam}>Reject</Button>
+        </div>
+      )}
       <ErrorText error={join.error ?? action.error ?? reject.error} />
     </li>
   );

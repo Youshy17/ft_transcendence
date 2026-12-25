@@ -1,4 +1,6 @@
+import { Mail } from 'lucide-react';
 import { Link } from 'react-router';
+import { ContactEmail } from './info/ContactEmail';
 import type { ActionTarget, HomeDestinations, ShowNotice } from '../homeNavigation';
 import { HomeAction } from './HomeAction';
 import { PitchLogo } from './PitchLogo';
@@ -13,7 +15,6 @@ type FooterProps = {
 export function Footer({ organize, destinations, onUnavailable, onHome }: FooterProps) {
   const platform = [
     { label: 'About us', href: destinations.about },
-    { label: 'Contact', href: destinations.contact },
     { label: 'Privacy policy', href: destinations.privacy },
     { label: 'Terms of service', href: destinations.terms },
   ];
@@ -39,6 +40,11 @@ export function Footer({ organize, destinations, onUnavailable, onHome }: Footer
               ? <Link to={href} key={label}>{label}</Link>
               : <span className="footer-unavailable" title="Page not available yet" key={label}>{label}<span className="visually-hidden"> (unavailable)</span></span>,
             )}
+          </div>
+          <div className="footer-links footer-contact" id="contact">
+            <h2>Contact us</h2>
+            <p>Questions, ideas, a problem, or want to organize tournaments? Write to us.</p>
+            <span className="footer-email"><Mail size={16} aria-hidden="true" /><ContactEmail /></span>
           </div>
         </div>
         <div className="footer-note">

@@ -1,6 +1,7 @@
 import { CalendarCheck, Radio, Trophy, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
+import { ContactEmail } from '../../components/info/ContactEmail';
 import { InfoBand } from '../../components/info/InfoLayout';
 import { useSession } from '../../session/sessionContext';
 
@@ -46,7 +47,7 @@ export default function AboutPage() {
         <section aria-labelledby="team-title" className="info-card">
           <h2 id="team-title" className="info-heading !mb-0">Who is behind it</h2>
           <p>PITCH is the ft_transcendence project: a team of students building a complete web platform together, with separate services for accounts, competitions, matches, statistics and notifications, live updates, and a strong focus on security and accessibility.</p>
-          <p>Have an idea or found a problem? Tell us on the <Link className="info-link" to="/contact">Contact page</Link>.</p>
+          <p>Have an idea or found a problem? Write to us at <ContactEmail className="info-link wrap-anywhere" />.</p>
         </section>
 
         <section className="info-callout" aria-labelledby="ready-title">

@@ -16,7 +16,6 @@ export type HomeDestinations = {
   tournamentDetails?: (id: string) => string | undefined;
   createTournament?: string;
   about?: string;
-  contact?: string;
   privacy?: string;
   terms?: string;
 };

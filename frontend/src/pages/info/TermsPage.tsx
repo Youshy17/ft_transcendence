@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ContactEmail } from '../../components/info/ContactEmail';
 import { LegalPage } from '../../components/info/InfoLayout';
 import type { LegalSection } from '../../components/info/InfoLayout';
 
@@ -40,7 +41,7 @@ const sections: LegalSection[] = [
     title: 'Organizers and moderators',
     body: (
       <>
-        <p>Administrators give the organizer role to people who ask for it on the <Link to="/contact">Contact page</Link>. Organizers, and the moderators who help them, agree to:</p>
+        <p>Administrators give the organizer role to people who ask for it by email, at <ContactEmail subject="Organizer role request" />. Organizers, and the moderators who help them, agree to:</p>
         <ul>
           <li>run their tournaments fairly and treat every team the same way;</li>
           <li>record lineups, goals, cards and results truthfully, as they happened;</li>
@@ -79,7 +80,7 @@ const sections: LegalSection[] = [
   {
     id: 'suspension',
     title: 'Suspension',
-    body: <p>Administrators may disable an account, or remove a team or content, that breaks these terms. If you think it was a mistake, tell us on the <Link to="/contact">Contact page</Link>.</p>,
+    body: <p>Administrators may disable an account, or remove a team or content, that breaks these terms. If you think it was a mistake, write to us at <ContactEmail />.</p>,
   },
   {
     id: 'service',
@@ -109,7 +110,7 @@ const sections: LegalSection[] = [
   {
     id: 'contact',
     title: 'Contact',
-    body: <p>Questions about these terms? Write to us through the <Link to="/contact">Contact page</Link>.</p>,
+    body: <p>Questions about these terms? Write to us at <ContactEmail />.</p>,
   },
 ];
 

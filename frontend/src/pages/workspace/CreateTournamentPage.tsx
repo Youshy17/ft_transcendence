@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, CalendarClock, Compass, GitFork, ListOrdered, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, Compass, GitFork, ListOrdered, Mail, ShieldCheck } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { Control } from 'react-hook-form';
 import { useNavigate } from 'react-router';
@@ -9,10 +9,11 @@ import { useCreateTournament, useOpenTournament } from '../../api/competitionQue
 import type { CreateTournament } from '../../api/competitionTypes';
 import { apiErrorText } from '../../api/errors';
 import { useCanOrganize } from '../../api/queryHelpers';
+import { CONTACT_EMAIL, contactMailto } from '../../contact';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { formatLabels, matchLength, tournamentGenderLabels, whoCanPlay } from '../../components/dashboard/dashboardModel';
 import { Button, ButtonLink, DetailList, EmptyState, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
-import { ui } from '../../components/dashboard/uiClasses';
+import { buttonClass, ui } from '../../components/dashboard/uiClasses';
 import {
   dateLimits, formatDay, formatMoment, leaguePoints, playerRange, stepWithError, suggestedDates, teamRange, teamSizeOf, teamSizes, teamsHint, wizardSteps,
 } from './tournamentWizard';
@@ -363,11 +364,11 @@ function OrganizeByAdmin() {
         subtitle="Tournaments on PITCH are created by organizers." />
       <Panel title="How to organize a tournament" icon={ShieldCheck} className="workspace-panel--narrow">
         <EmptyState icon={ShieldCheck}>
-          <p>Ask a PITCH administrator for the organizer role, with a few words about your idea. Once you’re an organizer, you create and run your own tournaments here.</p>
+          <p>Email us at <strong className="wrap-anywhere">{CONTACT_EMAIL}</strong> with a few words about your idea: an administrator can give you the organizer role. Then you create and run your own tournaments here.</p>
         </EmptyState>
         <p className={ui.panelText}>In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
         <div className={ui.buttonRow}>
-          <ButtonLink to="/contact" variant="primary"><ShieldCheck size={16} aria-hidden="true" />Request the organizer role</ButtonLink>
+          <a className={buttonClass('primary')} href={contactMailto('Organizer role request')}><Mail size={16} aria-hidden="true" />Email us</a>
           <ButtonLink to="/tournaments"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
         </div>
       </Panel>

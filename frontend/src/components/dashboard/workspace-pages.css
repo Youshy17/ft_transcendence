@@ -28,6 +28,13 @@
 }
 .workspace-list-row--wrap { flex-wrap: wrap; }
 .workspace-list-row--wrap > .workspace-error { flex-basis: 100%; margin-top: 0; }
+/* a team of a tournament (TournamentDetailPage) */
+.workspace-team-row { flex-direction: column; align-items: stretch; }
+.workspace-team-row > .workspace-error { margin-top: 0; }
+.workspace-team-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.workspace-team-top .workspace-row-actions { flex: none; flex-direction: column; align-items: flex-end; }
+.workspace-team-decision { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.workspace-team-decision .workspace-button { min-height: 40px; padding: 8px 14px; }
 .workspace-list-row--link:hover { border-color: #c9d2c6; background: #fafbf7; }
 .workspace-list-copy { display: grid; min-width: 0; gap: 3px; }
 .workspace-list-copy strong { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }

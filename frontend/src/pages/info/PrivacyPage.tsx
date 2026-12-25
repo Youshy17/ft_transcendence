@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ContactEmail } from '../../components/info/ContactEmail';
 import { LegalPage } from '../../components/info/InfoLayout';
 import type { LegalSection } from '../../components/info/InfoLayout';
 
@@ -9,7 +10,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>PITCH is a football tournament platform, built as the ft_transcendence student project. Players build teams and enter tournaments, organizers run them, and everyone can follow the matches.</p>
-        <p>This policy explains which personal data PITCH keeps, why, who can see it, and what you can do about it. For any question, use the <Link to="/contact">Contact page</Link>.</p>
+        <p>This policy explains which personal data PITCH keeps, why, who can see it, and what you can do about it. For any question, write to us at <ContactEmail />.</p>
       </>
     ),
   },
@@ -25,7 +26,7 @@ const sections: LegalSection[] = [
         <li><strong>Football activity:</strong> your teams, the tournaments you join or organize, match lineups, goals, assists, cards and substitutions, and the statistics worked out from them.</li>
         <li><strong>Friends:</strong> your friends, the friend requests you send or receive, and whether you are online.</li>
         <li><strong>Notifications</strong> we show you in the app, such as an invitation to a team or a new lineup.</li>
-        <li><strong>Organizer requests:</strong> the name, email address and motivation letter you send when you ask for the organizer role.</li>
+        <li><strong>Emails you send us:</strong> your address and your message, so we can answer you.</li>
         <li><strong>Technical logs:</strong> the services record requests and errors, to keep PITCH secure and fix problems. Passwords, tokens and cookies are removed from these logs.</li>
       </ul>
     ),
@@ -76,7 +77,7 @@ const sections: LegalSection[] = [
         <p>We never sell or rent your data. It stays on the servers that run PITCH. Only two outside services are involved:</p>
         <ul>
           <li><strong>Google,</strong> only if you choose to sign in with Google.</li>
-          <li><strong>The email service</strong> that delivers your confirmation and two-factor codes.</li>
+          <li><strong>Gmail,</strong> which delivers your confirmation and two-factor codes, and holds the emails you send us.</li>
         </ul>
       </>
     ),
@@ -98,7 +99,7 @@ const sections: LegalSection[] = [
     title: 'Your rights',
     body: (
       <>
-        <p>You can see and correct your profile in <Link to="/account/settings">Settings</Link>, and delete it there too. To ask for anything else, use the <Link to="/contact">Contact page</Link>.</p>
+        <p>You can see and correct your profile in <Link to="/account/settings">Settings</Link>, and delete it there too. To ask for anything else, write to us at <ContactEmail />.</p>
         <p>If you live in the European Union or the United Kingdom, the GDPR gives you the right to access, correct, delete and move your data, to limit or object to how it is used, and to complain to your data protection authority.</p>
       </>
     ),
@@ -127,7 +128,7 @@ const sections: LegalSection[] = [
   {
     id: 'contact',
     title: 'Contact',
-    body: <p>Questions about your data? Write to us through the <Link to="/contact">Contact page</Link>. You can also read our <Link to="/terms">Terms of Service</Link>.</p>,
+    body: <p>Questions about your data? Write to us at <ContactEmail />. You can also read our <Link to="/terms">Terms of Service</Link>.</p>,
   },
 ];
 

@@ -1,4 +1,4 @@
-/* About, Contact, Privacy policy and Terms of service. The band comes from matches.css. */
+/* About, Privacy policy and Terms of service. The band comes from matches.css. */
 .info-band-heading { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
 .info-band-heading > p:not(.info-eyebrow) { color: var(--footer-text); font-size: 1.0625rem; line-height: 1.6; }
 .info-eyebrow { color: var(--lime); font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -27,25 +27,17 @@
 .info-section :is(p, li) { color: var(--ink); font-size: 1rem; line-height: 1.7; }
 .info-section p + p, .info-section ul + p, .info-section p + ul { margin-top: 12px; }
 .info-page .info-section ul { display: grid; gap: 6px; padding-left: 22px; list-style: disc; }
-.info-page .info-tips { padding-left: 20px; list-style: disc; }
-.info-tips li::marker { color: var(--green); }
 .info-section li::marker { color: var(--green); }
-.info-section a, .info-link { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.info-section a, .info-link { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .info-section a:hover, .info-link:hover { color: var(--green-hover); }
 
-/* ----- About and Contact ----- */
-/* the account form fields (account.css) outside the account pages */
-.info-form { --account-field-border: #c9d2c6; --account-error: #a52e2e; }
-.info-form .button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+/* ----- About ----- */
 .info-body { display: flex; flex-direction: column; gap: 28px; padding-block: 40px 72px; }
 .info-heading { margin-bottom: 16px; font: 800 2rem / 1 var(--heading); text-transform: uppercase; }
 .info-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .info-card { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 22px; border: 1px solid var(--border); border-radius: 14px; background: var(--white); }
 .info-card h3 { font: 800 1.375rem / 1.1 var(--heading); text-transform: uppercase; }
 .info-card p { color: #435047; line-height: 1.6; }
-.info-mini-heading { font: 800 1.375rem / 1.1 var(--heading); text-transform: uppercase; }
-/* .info-page beats the .matches-page rules for headings and lists */
-.info-page .info-small-title { color: var(--ink); font: 700 0.9375rem / 1.35 var(--body); letter-spacing: 0; text-transform: none; }
 .info-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--lime); color: var(--deep); }
 .info-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .info-steps li { position: relative; padding: 20px 20px 20px 66px; border-radius: 14px; background: #eef2e7; counter-increment: step; line-height: 1.55; }

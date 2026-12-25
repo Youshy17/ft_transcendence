@@ -22,6 +22,9 @@ const EXPIRY_MARGIN_MS = 5_000;
 // user-service shows someone online for 90 s after their last call: say "still here" more often than that.
 const PRESENCE = '/api/users/me/presence';
 const HEARTBEAT_MS = 30_000;
+// A session restore that fails without an answer (network, server, or the page reloading) is tried this many times.
+const RESTORE_ATTEMPTS = 3;
+const RESTORE_RETRY_MS = 1_000;
 
 function sessionFrom(response: ApiResponse<SessionResponse>): Session {
   const accessToken = response.kind === 'data' ? response.data.accessToken : undefined;
@@ -77,15 +80,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void clearAccountData();
   }, [apply, clearAccountData]);
 
-  // Restore the session from the refresh cookie after a page load.
+  // Restore the session from the refresh cookie after a page load. Only a clear "no session" answer forgets that this
+  // browser was signed in. A refresh cut short (the page was reloaded again before the answer) or a network or server
+  // failure is tried again, and if it still fails, keeps that hint: the next page load asks the server again.
   useEffect(() => {
     if (sessionRef.current !== undefined) return;
     let active = true;
-    refreshSession()
-      .catch(() => null)
-      .then((restored) => {
-        if (active && sessionRef.current === undefined) apply(restored);
-      });
+    const restore = async (): Promise<{ restored: Session | null; sure: boolean }> => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return { restored: await refreshSession(), sure: true };
+        } catch {
+          if (!active || attempt === RESTORE_ATTEMPTS) return { restored: null, sure: false };
+          await new Promise((resolve) => window.setTimeout(resolve, RESTORE_RETRY_MS * attempt));
+        }
+      }
+    };
+    void restore().then(({ restored, sure }) => {
+      if (!active || sessionRef.current !== undefined) return;
+      if (sure) {
+        apply(restored);
+        return;
+      }
+      // signed out for now, without forgetting the hint
+      sessionRef.current = null;
+      setSession(null);
+    });
     return () => {
       active = false;
     };
