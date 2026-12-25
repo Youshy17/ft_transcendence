@@ -1,4 +1,4 @@
-# Caddy: the only entrance to the website. HTTPS, routes to the services, test pages.
+# Caddy: the only entrance to the website. HTTPS and routes to the services.
 # Docs: https://caddyserver.com/docs/caddyfile
 {
 	auto_https disable_redirects # we redirect HTTP ourselves (the public port is 8443, not 443)
@@ -98,14 +98,6 @@ https:// {
 	handle /api/* {
 		header Content-Type application/json
 		respond `{"error":"unknown_api_route"}` 404
-	}
-
-	# Plain HTML test pages
-	redir /test /test/ permanent
-	handle_path /test/* {
-		root * /srv/test
-		header Cache-Control "no-store"
-		file_server
 	}
 
 	# Everything else: the React front-end

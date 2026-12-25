@@ -41,11 +41,10 @@ In development the container runs `nest start --watch` on the mounted `src/`, so
 
 | What | Where |
 |---|---|
-| Test page (every route) | https://localhost:8443/test/stats.html |
 | Health | https://localhost:8443/api/stats/health |
 | Queues | http://localhost:15672, then `stats.events` and `stats.events.dead` |
 
-To try it without playing real matches, this script plays a small tournament by publishing events, checks the answers, and prints ids for the test page:
+To try it without playing real matches, this script plays a small tournament by publishing events, checks the answers, and prints ids to use with the API:
 
 ```bash
 docker compose exec -T stats-service node scripts/simulate.mjs

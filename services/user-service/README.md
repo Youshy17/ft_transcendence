@@ -91,7 +91,6 @@ In development the container runs `nest start --watch` on the mounted `src/`, so
 
 | What | Where |
 |---|---|
-| Test page (every route) | https://localhost:8443/test/users.html |
 | Health | https://localhost:8443/api/users/health |
 
 Make a test token (the `roles` in it are ignored here, see [Roles](#roles)):
