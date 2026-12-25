@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRef, useState } from 'react';
 import { IdCard, MonitorSmartphone, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMyProfile } from '../../api/accountQueries';
 import { apiErrorMessages, apiErrorText, apiStatus } from '../../api/errors';
@@ -11,6 +11,7 @@ import {
 } from '../../api/userQueries';
 import type { UserProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
+import { NationalityField } from '../../components/account/CountryPicker';
 import { confirmAction, formatDate, initialsFor } from '../../components/dashboard/dashboardModel';
 import { Button, ButtonLink, DetailList, ErrorText, Notice, PageHeader, PageSkeleton, SettingsCard, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { CREATE_PATH } from '../../components/dashboard/workspaceNav';
@@ -21,7 +22,7 @@ import { DevicesSection, SecuritySection } from './SecurityPanels';
 
 function ProfileForm({ profile }: { profile: UserProfile }) {
   const update = useUpdateMe();
-  const { register, handleSubmit, setError, reset, formState: { errors, isSubmitting, isDirty } } = useForm({
+  const { register, control, handleSubmit, setError, reset, formState: { errors, isSubmitting, isDirty } } = useForm({
     resolver: zodResolver(profileUpdateSchema),
     defaultValues: {
       firstName: profile.firstName,
@@ -69,7 +70,8 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
         hint="This is how other users find you." error={errors.username?.message} />
       <div className="account-pair">
         <AccountInput {...register('dateOfBirth')} id="settings-birth" label="Date of birth" type="date" required error={errors.dateOfBirth?.message} />
-        <AccountInput {...register('nationality')} id="settings-nationality" label="Nationality" required error={errors.nationality?.message} />
+        <Controller name="nationality" control={control}
+          render={({ field }) => <NationalityField id="settings-nationality" field={field} error={errors.nationality?.message} />} />
       </div>
       <AccountField id="settings-bio" label="About you" optional error={errors.bio?.message}>
         {(attributes) => <textarea {...register('bio')} {...attributes} rows={3} />}

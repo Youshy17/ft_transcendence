@@ -68,7 +68,6 @@ services:
       HTTPS_PORT: ${HTTPS_PORT:-443}     # used to build the HTTP -> HTTPS redirect address
     volumes:
       - ./infra/caddy:/etc/caddy:ro       # Caddyfile + certs/ (a folder mount survives git checkouts)
-      - ./tests-ui:/srv/test:ro
       - caddy_data:/data                 # Caddy's local CA and HTTPS certificates: keep it
       - caddy_config:/config
     networks: [ft-net]

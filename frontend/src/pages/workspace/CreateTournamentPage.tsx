@@ -363,12 +363,12 @@ function OrganizeByAdmin() {
         subtitle="Tournaments on PITCH are created by organizers." />
       <Panel title="How to organize a tournament" icon={ShieldCheck} className="workspace-panel--narrow">
         <EmptyState icon={ShieldCheck}>
-          <p>Contact a PITCH administrator and tell them about your idea. They can make you an organizer: you then create and run your own tournaments here.</p>
+          <p>Ask a PITCH administrator for the organizer role, with a few words about your idea. Once you’re an organizer, you create and run your own tournaments here.</p>
         </EmptyState>
         <p className={ui.panelText}>In the meantime, you can join a tournament with your team, or build a new team and invite your friends.</p>
         <div className={ui.buttonRow}>
-          <ButtonLink to="/tournaments" variant="primary"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
-          <ButtonLink to="/account/teams">My teams</ButtonLink>
+          <ButtonLink to="/contact" variant="primary"><ShieldCheck size={16} aria-hidden="true" />Request the organizer role</ButtonLink>
+          <ButtonLink to="/tournaments"><Compass size={16} aria-hidden="true" />Find a tournament</ButtonLink>
         </div>
       </Panel>
     </>

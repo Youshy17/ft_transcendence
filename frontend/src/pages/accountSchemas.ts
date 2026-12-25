@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CreateUser, UpdateUser } from '../api/userTypes';
+import { isNationality } from '../data/countries';
 
 export const loginSchema = z.object({
   email: z.string().trim().min(1, 'Enter your email address.'),
@@ -49,7 +50,7 @@ const profileFields = z.object({
     const age = ageOn(birth, new Date().toISOString().slice(0, 10));
     return age >= MIN_AGE && age <= MAX_AGE;
   }, `You must be ${MIN_AGE} to ${MAX_AGE} years old.`),
-  nationality: z.string().trim().min(1, 'Enter your nationality.').max(100, 'Use 100 characters or fewer.'),
+  nationality: z.string().trim().min(1, 'Choose your nationality.').refine(isNationality, 'Choose your nationality from the list.'),
   bio: z.string().trim(),
 });
 

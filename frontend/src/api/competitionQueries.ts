@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
 import type { Bracket, CreateTeam, CreateTournament, Fixture, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, UpdateTeam, UpdateTournament } from './competitionTypes';
+import { apiStatus } from './errors';
 import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
@@ -47,6 +48,77 @@ export function useOrganizedTournaments() {
 // The organizer pages show for admins and organizers.
 export function useIsOrganizer(): boolean {
   return useCanOrganize();
+}
+
+// Is the caller on this tournament's moderator list? competition-service leaves out its creator and the admins.
+export function useIsListedModerator(tournamentId: string | undefined, enabledWhen = true) {
+  const { request, base, enabled } = useCompetitionRead();
+  return useQuery({
+    queryKey: [...base, 'tournament', tournamentId, 'moderators', 'me'],
+    enabled: enabled && !!tournamentId && enabledWhen,
+    // the moderator list rarely changes; My tournaments may have answered already
+    staleTime: 60_000,
+    queryFn: async ({ signal }) =>
+      dataOf(await request<{ isModerator: boolean }>(`${BASE}/tournaments/${tournamentId}/moderators/me`, { signal })).isModerator,
+  });
+}
+
+// Tournaments checked at most for "am I a moderator?", newest first, and how many questions go at once.
+const MODERATION_CHECKS = 50;
+const CHECKS_AT_ONCE = 6;
+
+// The tournaments the caller is on the moderator list of. competition-service has no route for that list yet, so this
+// asks "am I a moderator?" about each of the 50 newest tournaments the caller didn't make. Not for admins: they run
+// every tournament already.
+export function useModeratedTournaments() {
+  const { request, accountId, base, enabled } = useCompetitionRead();
+  const isAdmin = useIsAdmin();
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: [...base, 'tournaments', 'moderated'],
+    enabled: enabled && !isAdmin,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const { items } = dataOf(await request<Paged<Tournament>>(
+        `${BASE}/tournaments${queryString({ limit: MODERATION_CHECKS, sort: 'createdAt', order: 'desc' })}`,
+        { signal },
+      ));
+      const candidates = items.filter((t) => t.createdById !== accountId && t.status !== 'draft');
+      const found: Tournament[] = [];
+      for (let start = 0; start < candidates.length; start += CHECKS_AT_ONCE) {
+        const batch = candidates.slice(start, start + CHECKS_AT_ONCE);
+        const answers = await Promise.all(batch.map(async (t) => {
+          try {
+            return dataOf(await request<{ isModerator: boolean }>(`${BASE}/tournaments/${t.id}/moderators/me`, { signal })).isModerator;
+          } catch (error) {
+            if (apiStatus(error) === 404) return false; // hidden in the meantime
+            throw error;
+          }
+        }));
+        batch.forEach((t, index) => {
+          // the tournament page then knows without asking again
+          queryClient.setQueryData([...base, 'tournament', t.id, 'moderators', 'me'], answers[index]);
+          if (answers[index]) found.push(t);
+        });
+      }
+      return found;
+    },
+  });
+}
+
+// May run this tournament's matches, as match-service decides: an admin, the tournament's creator or one of its
+// moderators. undefined while that isn't known yet.
+export function useCanRunMatches(tournament: { id: string; createdById: string } | undefined): boolean | undefined {
+  const isAdmin = useIsAdmin();
+  const accountId = useAccountId();
+  const known = !!tournament && accountId !== null && (isAdmin || tournament.createdById === accountId);
+  const listed = useIsListedModerator(tournament?.id, !!tournament && !known);
+  if (accountId === null) return false;
+  if (!tournament) return undefined;
+  if (known) return true;
+  // 404: a tournament the caller can't see
+  if (listed.isError) return false;
+  return listed.data;
 }
 
 export function useModerators(tournamentId: string | undefined, enabledWhen = true) {

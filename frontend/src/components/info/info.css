@@ -1,0 +1,79 @@
+/* About, Contact, Privacy policy and Terms of service. The band comes from matches.css. */
+.info-band-heading { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.info-band-heading > p:not(.info-eyebrow) { color: var(--footer-text); font-size: 1.0625rem; line-height: 1.6; }
+.info-eyebrow { color: var(--lime); font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.info-band-heading .info-updated { font-size: 0.875rem; }
+
+/* ----- long documents ----- */
+.info-legal { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 56px; align-items: start; padding-block: 44px 80px; }
+.info-toc { position: sticky; top: calc(var(--nav-height) + 24px); }
+.info-toc h2 { margin-bottom: 10px; color: var(--muted); font: 800 0.75rem / 1.2 var(--body); letter-spacing: 0.08em; text-transform: uppercase; }
+.info-toc ol { display: grid; margin: 0; padding: 0; border-left: 2px solid var(--border); list-style: none; }
+.info-toc a { display: block; margin-left: -2px; padding: 7px 12px; border-left: 2px solid transparent; color: #435047; font-size: 0.9375rem; line-height: 1.35; text-decoration: none; }
+.info-toc a span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.info-toc a:hover { border-left-color: var(--green); color: var(--green); }
+.info-toc a:focus-visible, .info-toc-phone :is(a, summary):focus-visible { outline: 3px solid var(--green); outline-offset: 1px; }
+.info-toc-phone { display: none; }
+.info-article { max-width: 72ch; }
+.info-summary { margin-bottom: 18px; padding: 22px 24px; border: 1px solid #d6e3bd; border-radius: 14px; background: #f1f7e3; }
+.info-summary h2 { margin-bottom: 12px; font: 800 1.375rem / 1.1 var(--heading); text-transform: uppercase; }
+.info-summary ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.info-summary li { display: flex; gap: 10px; line-height: 1.55; }
+.info-summary svg { flex: none; margin-top: 2px; color: var(--green); }
+.info-section { padding-block: 28px; border-top: 1px solid var(--border); scroll-margin-top: 12px; }
+.info-section:first-of-type { border-top: 0; }
+.info-section h2 { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; font: 800 1.75rem / 1.1 var(--heading); text-transform: uppercase; }
+.info-num { color: var(--green); font-variant-numeric: tabular-nums; }
+.info-section :is(p, li) { color: var(--ink); font-size: 1rem; line-height: 1.7; }
+.info-section p + p, .info-section ul + p, .info-section p + ul { margin-top: 12px; }
+.info-page .info-section ul { display: grid; gap: 6px; padding-left: 22px; list-style: disc; }
+.info-page .info-tips { padding-left: 20px; list-style: disc; }
+.info-tips li::marker { color: var(--green); }
+.info-section li::marker { color: var(--green); }
+.info-section a, .info-link { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.info-section a:hover, .info-link:hover { color: var(--green-hover); }
+
+/* ----- About and Contact ----- */
+/* the account form fields (account.css) outside the account pages */
+.info-form { --account-field-border: #c9d2c6; --account-error: #a52e2e; }
+.info-form .button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.info-body { display: flex; flex-direction: column; gap: 28px; padding-block: 40px 72px; }
+.info-heading { margin-bottom: 16px; font: 800 2rem / 1 var(--heading); text-transform: uppercase; }
+.info-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.info-card { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 22px; border: 1px solid var(--border); border-radius: 14px; background: var(--white); }
+.info-card h3 { font: 800 1.375rem / 1.1 var(--heading); text-transform: uppercase; }
+.info-card p { color: #435047; line-height: 1.6; }
+.info-mini-heading { font: 800 1.375rem / 1.1 var(--heading); text-transform: uppercase; }
+/* .info-page beats the .matches-page rules for headings and lists */
+.info-page .info-small-title { color: var(--ink); font: 700 0.9375rem / 1.35 var(--body); letter-spacing: 0; text-transform: none; }
+.info-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--lime); color: var(--deep); }
+.info-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.info-steps li { position: relative; padding: 20px 20px 20px 66px; border-radius: 14px; background: #eef2e7; counter-increment: step; line-height: 1.55; }
+.info-steps li::before { content: counter(step); position: absolute; top: 18px; left: 20px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--green); color: var(--white); font: 800 1.125rem / 1 var(--heading); }
+.info-steps strong { display: block; margin-bottom: 2px; font-size: 1.0625rem; }
+.info-callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; padding: 28px; border-radius: 16px; background: var(--deep); color: var(--white); }
+.info-callout h2 { font: 800 2rem / 1 var(--heading); text-transform: uppercase; }
+.info-callout p { margin-top: 6px; color: var(--footer-text); }
+.info-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.info-actions .button { margin: 0; }
+
+@media (max-width: 900px) {
+  .info-legal { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 28px; }
+  /* the list of sections folds away */
+  .info-toc { display: none; }
+  .info-toc-phone { display: block; border: 1px solid var(--border); border-radius: 12px; background: var(--white); }
+  .info-toc-phone summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; cursor: pointer; font-weight: 700; list-style: none; }
+  .info-toc-phone summary::-webkit-details-marker { display: none; }
+  .info-toc-phone summary span { margin-right: auto; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
+  .info-toc-phone summary svg { color: var(--muted); transition: transform var(--fast); }
+  .info-toc-phone[open] summary svg { transform: rotate(180deg); }
+  .info-toc-phone ol { display: grid; margin: 0; padding: 4px 8px 10px; border-top: 1px solid var(--border); list-style: none; }
+  .info-toc-phone a { display: block; padding: 10px 8px; border-radius: 8px; color: #435047; text-decoration: none; }
+  .info-toc-phone a:hover { background: var(--surface); color: var(--green); }
+  .info-toc-phone a span { color: var(--muted); font-variant-numeric: tabular-nums; }
+}
+@media (max-width: 760px) {
+  .info-section h2 { font-size: 1.5rem; }
+  .info-summary { padding: 18px; }
+  .info-callout { padding: 22px; }
+}

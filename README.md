@@ -1,0 +1,301 @@
+*This project has been created as part of the 42 curriculum by yel-hamr, saamouss, TODO-login-Mo-Alaoui, TODO-login-sakiSOF1.*
+
+# PITCH (ft_transcendence)
+
+## Description
+
+**PITCH** is a web platform for organizing and following football tournaments. An organizer creates a tournament, players form teams and register, the bracket or league is generated, and every match can be followed live. Statistics and standings update by themselves from the match results.
+
+**Key features**
+
+- Knockout and league tournaments, with registration, team review, seeding, brackets and standings
+- Teams with invites and join requests
+- Live matches: lineups, goals, cards and substitutions appear without reloading the page
+- Player, team and tournament statistics
+- Accounts with email verification, Google login and two-factor authentication
+- Profiles, avatars, friends and online status
+- Live notifications
+- Three global roles (player, organizer, admin), plus moderators per tournament
+- Centralized logs, monitoring, a status page and automatic backups
+
+## Instructions
+
+### Prerequisites
+
+| Tool | Notes |
+|---|---|
+| Docker with Docker Compose v2 | Regular or rootless. On Windows, use WSL 2 |
+| GNU Make, Bash, OpenSSL | Used by `make init` |
+| Google Chrome | Latest stable version |
+| Memory | `make up` runs 11 containers. `make up-all` runs 22, including Elasticsearch, and needs much more RAM |
+
+Node.js is not needed on your machine: it runs inside the containers.
+
+### Run the project
+
+```bash
+git clone https://github.com/Youshy17/ft_transcendence.git
+cd ft_transcendence
+make init       # once: creates .env with random passwords, and the JWT keys
+make up         # the application
+```
+
+Then open **https://localhost:8443**. The browser warns about the certificate the first time, because it is signed by Caddy's local authority: choose *Advanced*, then *Proceed*.
+
+The first start takes several minutes, since each container installs its libraries.
+
+To also start logging, monitoring, the status page and backups:
+
+```bash
+make up-all
+make urls       # the address of every web interface
+```
+
+### Configuration
+
+`make init` creates `.env` from [.env.example](.env.example). `.env` and the keys are ignored by Git. Running it again only adds missing variables.
+
+These must be filled in by hand:
+
+| Variables | Needed for |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login (optional) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | **Signing up by email**, since a code is sent to confirm the address, and 2FA codes |
+| `HTTP_PORT`, `HTTPS_PORT`, `PUBLIC_URL` | Using other ports (optional, 8080 and 8443 by default) |
+
+### Useful commands
+
+| Command | What it does |
+|---|---|
+| `make` | Lists every command |
+| `make ps` | Containers and their health |
+| `make logs s=auth-service` | Follows the logs of one container |
+| `make down` | Stops everything and keeps the data |
+| `make backup-now`, `make backup-test` | Makes a backup, checks that the latest one restores |
+| `make restore f=backups/<file>.sql.gz` | Replaces the database with a backup |
+| `make reset` | **Deletes all data** and starts again |
+| `./scripts/demo-data.sh add` | Adds demo tournaments, teams and matches |
+
+### If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| A container is unhealthy | `make logs s=<service>`. On the first start, wait for `npm install` to finish |
+| `cannot expose privileged port` | Rootless Docker needs ports above 1024: keep 8080 and 8443 in `.env` |
+| `password authentication failed` | The passwords in `.env` changed after the database was created. `make reset` fixes it but deletes all data |
+| Filebeat or cAdvisor cannot mount a folder | Start with `make up-all`, not `docker compose up`: the Makefile finds Docker's folder |
+
+## Team Information
+
+| Member | Role(s) | Responsibilities |
+|---|---|---|
+| Youssef El-Hamrani (`yel-hamr`) | TODO: PO / PM / Tech Lead, and Developer | Infrastructure and DevOps: Docker, HTTPS, logging, monitoring, backups, notification-service |
+| Salaheddine Amoussaoui (`saamouss`) | TODO, and Developer | Back end: auth-service and match-service |
+| Mohammed Alaoui-Mrani (TODO: login) | TODO, and Developer | Back end: user-service, competition-service and stats-service |
+| TODO: full name (`sakiSOF1` on GitHub, TODO: login) | TODO, and Developer | Front end: design, pages and integration with the API |
+
+> TODO (team): the subject requires a Product Owner, a Project Manager and a Technical Lead. One person can have several roles.
+
+## Project Management
+
+- **Work split:** by area. Each back-end service, the front end and the infrastructure has one main owner.
+- **Version control:** Git and GitHub, with feature branches (`feat/...`) and pull requests merged into `infra/foundation`.
+- **Meetings and planning:** TODO (how often, how tasks were assigned)
+- **Task tracking:** TODO (GitHub Issues, Trello, ...)
+- **Communication:** TODO (Discord, Slack, ...)
+
+## Technical Stack
+
+| Part | Technologies |
+|---|---|
+| Front end | React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod, Socket.IO client |
+| Back end | NestJS 12 (user, competition, stats) and Express 4 (auth, match, notification), on Node.js 24 |
+| ORM | TypeORM (NestJS services), Sequelize (auth, match). notification-service uses plain SQL for its single table |
+| Database | PostgreSQL 16 |
+| Messages and cache | RabbitMQ 3.13, Redis 7 |
+| Entrance and HTTPS | Caddy 2 |
+| Logging | Filebeat, Logstash, Elasticsearch and Kibana 8.14 |
+| Monitoring | Prometheus, Grafana, node-exporter, cAdvisor, postgres-exporter |
+| Status page | Gatus |
+
+**Why these choices**
+
+- **PostgreSQL:** tournaments, teams and matches are strongly related data. Transactions and constraints protect them when several users act at once, and separate schemas and logins isolate the services inside one server.
+- **Microservices:** each service has one responsibility and its own data, so each member could work without blocking the others.
+- **RabbitMQ:** a finished match concerns several services. Events let them react on their own, and wait in a queue if a service is down.
+- **Redis:** short-lived data such as sessions, login codes and rate limits, and broadcasting live match updates.
+- **Caddy:** a short configuration, and it creates its own HTTPS certificates.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS, WSS| C[Caddy]
+  C --> F[frontend]
+  C --> A[auth-service]
+  C --> U[user-service]
+  C --> K[competition-service]
+  C --> M[match-service]
+  C --> S[stats-service]
+  C --> N[notification-service]
+  A & U & K & M & S & N --> P[(PostgreSQL)]
+  A & M --> R[(Redis)]
+  A & U & K & M & S & N <-->|events| Q[[RabbitMQ]]
+```
+
+The browser only talks to Caddy. Services call each other on the private Docker network or exchange events.
+
+## Database Schema
+
+One PostgreSQL database, with **one schema and one login per service**. A service cannot read another service's tables, so links between schemas are plain UUIDs (dotted lines) and not foreign keys (solid lines).
+
+```mermaid
+erDiagram
+  AUTH_USERS ||..o| USERS : "same id"
+  USERS ||--o| PLAYER_PROFILES : has
+  USERS ||--o{ FRIENDSHIPS : "requests or receives"
+  TOURNAMENTS ||--o{ TOURNAMENT_TEAMS : contains
+  TOURNAMENTS ||--o{ TOURNAMENT_MODERATORS : "run by"
+  TOURNAMENTS ||--o{ FIXTURES : schedules
+  TOURNAMENT_TEAMS ||--o{ TEAM_MEMBERS : has
+  TOURNAMENT_TEAMS ||--o{ TEAM_REQUESTS : receives
+  TOURNAMENT_TEAMS ||--o{ FIXTURES : plays
+  USERS ||..o{ TEAM_MEMBERS : "is"
+  FIXTURES ||..o| MATCHES : "same id"
+  MATCHES ||--o{ LINEUPS : has
+  MATCHES ||--o{ MATCH_EVENTS : has
+  USERS ||..o{ NOTIFICATIONS : receives
+```
+
+| Schema | Table | Key fields |
+|---|---|---|
+| `auth` | `users` | `id` uuid, `email` varchar unique, `password_hash` varchar, `role` text[], `google_id` varchar, `two_factor_enabled` boolean, `email_verified_at` timestamptz |
+| `users` | `users` | `id` uuid, `username` varchar unique, `first_name`, `last_name` varchar, `date_of_birth` date, `avatar_file` varchar, `roles` enum[], `deleted_at` timestamptz |
+| | `player_profiles` | `user_id` uuid unique, `position` enum, `preferred_foot` enum, `gender` enum, `height`, `weight` real, `jersey_number` smallint |
+| | `friendships` | `requester_id`, `addressee_id` uuid, `status` enum (pending, accepted, rejected, blocked) |
+| `competition` | `tournaments` | `id` uuid, `name` varchar, `format` enum, `gender` enum, `status` enum, `start_date` timestamptz, `max_teams` smallint, `winner_team_id` uuid |
+| | `tournament_teams` | `id` uuid, `tournament_id` uuid, `name` varchar, `leader_id` uuid, `status` enum, `seed` smallint |
+| | `team_members` | `team_id`, `tournament_id`, `user_id` uuid. Unique per tournament and user |
+| | `team_requests` | `team_id`, `user_id` uuid, `type` enum (invite, join), `status` enum |
+| | `tournament_moderators` | `tournament_id`, `user_id` uuid (primary key together) |
+| | `fixtures` | `id` uuid, `round`, `position` smallint, `home_team_id`, `away_team_id` uuid, `status` enum, `home_score`, `away_score` smallint, `next_fixture_id` uuid |
+| `matches` | `matches` | `id` uuid (the fixture's id), `status` enum, `home_score`, `away_score` integer, `started_at`, `finished_at` timestamptz, `winner_team_id` uuid |
+| | `lineups` | `match_id`, `user_id` uuid (primary key together), `team_id` uuid, `role` enum (starter, bench) |
+| | `match_events` | `id`, `match_id`, `player_id` uuid, `type` enum (goal, card, substitution), `minute` integer |
+| | `outbox` | `id` uuid, `routing_key` text, `payload` jsonb, `published_at` timestamptz: events waiting to be sent |
+| `stats` | `player_tournament_stats` | `tournament_id`, `user_id` uuid (primary key together), `goals`, `assists`, `matches_played` int |
+| | `team_tournament_stats` | `tournament_id`, `team_id` uuid (primary key together), `won`, `drawn`, `lost`, `goals_for` int |
+| | `tournaments`, `teams` | Local copies of the names and states received by events |
+| | `applied_match_events`, `match_appearances`, `match_results` | What was already counted, so that a correction can be undone exactly |
+| `notifications` | `notifications` | `id`, `user_id`, `event_id` uuid, `type`, `title`, `link` text, `data` jsonb, `read_at` timestamptz |
+
+Services that consume events also keep the ids they already handled, so an event delivered twice counts once.
+
+## Features List
+
+| Feature | What it does | Worked on by |
+|---|---|---|
+| Sign-up and login | Email and password (hashed with bcrypt), email verification, rate limiting, sessions that can be revoked | Salaheddine (API), sakiSOF1 (UI) |
+| Google login | OAuth 2.0 sign-in | Salaheddine (API), sakiSOF1 (UI) |
+| Two-factor authentication | 6-digit code sent by email | Salaheddine (API), sakiSOF1 (UI) |
+| Profiles and avatars | Edit a profile, upload a picture, default avatar | Mohammed (API), sakiSOF1 (UI) |
+| Friends | Requests, blocking and online status | Mohammed (API), sakiSOF1 (UI) |
+| Roles and administration | Admins search, edit, delete and restore users, and change their roles | Mohammed (API), sakiSOF1 (UI) |
+| Tournaments | Creation, registration, seeding, brackets, league tables, moderators | Mohammed (API), sakiSOF1 (UI) |
+| Teams | Creation, invites, join requests, review by the organizer | Mohammed (API), sakiSOF1 (UI) |
+| Live matches | Lineups, goals, cards, substitutions and results, pushed to every viewer | Salaheddine (API), sakiSOF1 (UI) |
+| Match corrections | Fix a finished match: bracket, standings and statistics follow | Mohammed |
+| Statistics | Players, teams, tournaments and leaderboards | Mohammed (API), sakiSOF1 (UI) |
+| Notifications | Stored per user and pushed live | Youssef (API), sakiSOF1 (UI) |
+| Search | Tournaments and users, with filters, sorting and pages | Mohammed (API), sakiSOF1 (UI) |
+| HTTPS entrance | Caddy routes every request and hides the services | Youssef |
+| Logs, monitoring, status page, backups | ELK for logs, Prometheus and Grafana for charts and alerts, a Gatus status page, and daily backups with a command that tests the restore | Youssef |
+
+## Modules
+
+> TODO (team): confirm this list. Claim only what you can demonstrate.
+
+| Module | Type | Points | Worked on by |
+|---|---|---|---|
+| Web: framework for the front end and the back end | Major | 2 | All |
+| Web: real-time features with WebSockets | Major | 2 | Salaheddine, Youssef, sakiSOF1 |
+| Web: ORM | Minor | 1 | Mohammed, Salaheddine |
+| Web: notification system | Minor | 1 | Youssef, sakiSOF1 |
+| Web: advanced search | Minor | 1 | Mohammed, sakiSOF1 |
+| User Management: standard user management | Major | 2 | Mohammed, Salaheddine, sakiSOF1 |
+| User Management: OAuth 2.0 | Minor | 1 | Salaheddine, sakiSOF1 |
+| User Management: advanced permissions | Major | 2 | Mohammed, Salaheddine, sakiSOF1 |
+| User Management: 2FA | Minor | 1 | Salaheddine, sakiSOF1 |
+| DevOps: log management with ELK | Major | 2 | Youssef |
+| DevOps: monitoring with Prometheus and Grafana | Major | 2 | Youssef |
+| DevOps: back end as microservices | Major | 2 | Youssef, Salaheddine, Mohammed |
+| DevOps: health checks, status page, backups, disaster recovery | Minor | 1 | Youssef |
+| **Total** | 7 major, 6 minor | **20** | 14 are required |
+
+**Why we chose them, and how they are implemented**
+
+- **Frameworks:** React for a large interactive interface. Express and NestJS for the services.
+- **Real-time:** followers of a match must see a goal at once. Socket.IO runs in match-service, where browsers join the room of a match or a tournament and Redis relays the messages, and in notification-service.
+- **ORM:** models and relations live in the code. TypeORM and Sequelize create and use the tables.
+- **Notifications:** players must know about invites, reviews and matches. notification-service turns RabbitMQ events into stored notifications and pushes them.
+- **Advanced search:** tournaments and users can be searched, filtered, sorted and browsed by page.
+- **User management:** profiles, avatars with a default one, friends and online status are the base of a team platform.
+- **OAuth 2.0 and 2FA:** easier sign-in with Google, and a second step by email for those who want more security.
+- **Advanced permissions:** a tournament needs people with different rights. Each service checks the roles again, and the interface shows different pages and actions.
+- **ELK:** with this many containers, logs must be in one place. Filebeat collects them, Logstash structures them, Elasticsearch stores them and Kibana shows a dashboard. Logs are archived in daily snapshots kept 90 days, and deleted from the live index after 14 days. Every access needs a password.
+- **Prometheus and Grafana:** metrics of the services, containers, host and database, two custom dashboards, and six alert rules. Grafana needs a login.
+- **Microservices:** six services with their own data, talking through REST and RabbitMQ.
+- **Health and backups:** Docker health checks, a status page, a backup every 24 hours, and commands to check and restore one.
+
+## Individual Contributions
+
+### Youssef El-Hamrani (`yel-hamr`)
+
+- Docker Compose setup, Makefile, setup scripts and the shared Node.js image
+- HTTPS and routing with Caddy, one database login and schema per service
+- ELK logging, Prometheus and Grafana monitoring, status page, backups and restore
+- notification-service, and the first service templates
+- **Challenges:** the 42 computers use rootless Docker, which keeps its files in another folder, so log collection and container metrics failed there. The Makefile now asks Docker where they are.
+
+### Salaheddine Amoussaoui (`saamouss`)
+
+- auth-service: registration, email verification, login, sessions, Google login, 2FA and rate limiting
+- match-service: match rules, lineups, live events and Socket.IO
+- The outbox, which keeps match events until RabbitMQ has received them
+- **Challenges:** TODO
+
+### Mohammed Alaoui-Mrani (TODO: login)
+
+- user-service: profiles, roles, players, avatars, friends and online status
+- competition-service: tournaments, teams, brackets and standings
+- stats-service: statistics computed from events
+- Database migrations of these services, and corrections of finished matches
+- **Challenges:** TODO
+
+### TODO: full name (`sakiSOF1`)
+
+- The design and every page of the front end: home page, account pages, dashboard, tournaments, teams, matches and administration
+- Session handling, live match and notification updates in the browser
+- Demo data script
+- **Challenges:** TODO
+
+## Resources
+
+- [Docker Compose](https://docs.docker.com/compose/) and [Caddy](https://caddyserver.com/docs/)
+- [React](https://react.dev/), [Vite](https://vite.dev/) and [TanStack Query](https://tanstack.com/query/latest)
+- [NestJS](https://docs.nestjs.com/), [Express](https://expressjs.com/), [TypeORM](https://typeorm.io/) and [Sequelize](https://sequelize.org/)
+- [PostgreSQL](https://www.postgresql.org/docs/16/), [Redis](https://redis.io/docs/latest/) and [RabbitMQ tutorials](https://www.rabbitmq.com/tutorials)
+- [Socket.IO](https://socket.io/docs/v4/)
+- [Elastic Stack](https://www.elastic.co/guide/index.html), [Prometheus](https://prometheus.io/docs/) and [Grafana](https://grafana.com/docs/)
+- [JSON Web Tokens](https://jwt.io/introduction) and the [OWASP Cheat Sheets](https://cheatsheetseries.owasp.org/)
+
+### How AI was used
+
+- **Documentation:** this README was drafted with Claude Code from the source code and the Git history, then completed by the team.
+- **Infrastructure:** Claude Code was used to review and correct the DevOps files, and to connect the HTTP metrics of user-service.
+- TODO (each member): the tasks and the parts of the project where you used AI
+
+## More documentation
+
+- Services: [user](services/user-service/README.md), [competition](services/competition-service/README.md), [stats](services/stats-service/README.md) and [notification](services/notification-service/README.md)
+- [Front end](frontend/README.md)

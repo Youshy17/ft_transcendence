@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Check, UserRound } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { AccountField, AccountInput } from '../components/account/AccountField';
 import { AccountForm } from '../components/account/AccountForm';
+import { NationalityField } from '../components/account/CountryPicker';
 import { useCreateProfile, useRefreshProfile } from '../api/accountQueries';
 import { apiErrorMessages, apiStatus, describeApiError } from '../api/errors';
 import { profileSchema } from './accountSchemas';
@@ -10,7 +11,7 @@ import { profileSchema } from './accountSchemas';
 export default function ProfileOnboardingPage() {
   const createProfile = useCreateProfile();
   const refreshProfile = useRefreshProfile();
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
+  const { register, control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: { firstName: '', lastName: '', username: '', dateOfBirth: '', nationality: '', bio: '' },
   });
@@ -74,10 +75,8 @@ export default function ProfileOnboardingPage() {
               {...register('dateOfBirth')} id="profile-birth-date" label="Date of birth" type="date" required
               autoComplete="bday" error={errors.dateOfBirth?.message}
             />
-            <AccountInput
-              {...register('nationality')} id="profile-nationality" label="Nationality" required
-              placeholder="Your nationality" error={errors.nationality?.message}
-            />
+            <Controller name="nationality" control={control}
+              render={({ field }) => <NationalityField id="profile-nationality" field={field} error={errors.nationality?.message} />} />
           </div>
           <AccountField id="profile-bio" label="About you" optional error={errors.bio?.message}>
             {(attributes) => (

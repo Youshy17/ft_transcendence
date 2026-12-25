@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarDays, Compass, Mail, Megaphone, Plus, ShieldCheck, Trophy, Users } from 'lucide-react';
+import { CalendarDays, Compass, Flag, Mail, Megaphone, Plus, ShieldCheck, Trophy, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
-import { useMyRequests, useOrganizedTournaments } from '../../api/competitionQueries';
+import { useModeratedTournaments, useMyRequests, useOrganizedTournaments } from '../../api/competitionQueries';
 import type { TeamStatus, TournamentFormat, TournamentStatus } from '../../api/competitionTypes';
 import { useAccountId, useCanOrganize } from '../../api/queryHelpers';
 import { formatDate, formatLabels, tournamentStatusLabels, tournamentTone } from '../../components/dashboard/dashboardModel';
@@ -22,12 +22,15 @@ type Entry = {
   registrationDeadline?: string;
   teamsLine?: string;
   organizer: boolean;
+  // on the tournament's moderator list: runs its matches
+  moderator: boolean;
   team?: { name: string; status: TeamStatus; leader: boolean };
   request?: { kind: 'join' | 'invite'; teamName: string };
 };
 
 type View = 'all' | 'playing' | 'organizing';
 const playing = (entry: Entry) => !!entry.team || !!entry.request;
+const running = (entry: Entry) => entry.organizer || entry.moderator;
 
 const groups: { title: string; statuses: TournamentStatus[]; latestFirst?: boolean }[] = [
   { title: 'Happening now', statuses: ['in_progress'] },
@@ -70,6 +73,9 @@ function Card({ entry }: { entry: Entry }) {
       )}
       <ul className="m-0 mt-auto grid list-none gap-1.5 border-t border-divider p-0 pt-3">
         {entry.organizer && <RoleLine icon={ShieldCheck}>You organize this</RoleLine>}
+        {entry.moderator && !entry.organizer && (
+          <RoleLine icon={Flag}>You moderate this{entry.status === 'in_progress' ? ': run its matches' : ''}</RoleLine>
+        )}
         {team && (
           <RoleLine icon={Users} tone={team.status === 'rejected' ? 'text-danger' : team.status === 'approved' ? 'text-green' : 'text-warning'}>
             {teamNotes[team.status]} <strong className="text-ink">{team.name}</strong>{team.leader ? ' · Leader' : ''}
@@ -93,13 +99,14 @@ export default function TournamentsPage() {
   const accountId = useAccountId();
   const canOrganize = useCanOrganize();
   const organized = useOrganizedTournaments();
+  const moderated = useModeratedTournaments();
   const teams = useMyTeams();
   const requests = useMyRequests();
   const [role, setRole] = useState<View>('all');
 
   const entries = new Map<string, Entry>();
-  const entryFor = (id: string, base: Omit<Entry, 'organizer'>) => {
-    const entry = entries.get(id) ?? { ...base, organizer: false };
+  const entryFor = (id: string, base: Omit<Entry, 'organizer' | 'moderator'>) => {
+    const entry = entries.get(id) ?? { ...base, organizer: false, moderator: false };
     entries.set(id, { ...base, ...entry });
     return entries.get(id) as Entry;
   };
@@ -111,6 +118,14 @@ export default function TournamentsPage() {
       teamsLine: `${t.teams.approved}/${t.maxTeams} teams${t.teams.pending ? ` · ${t.teams.pending} to review` : ''}`,
     });
     entry.organizer = true;
+  }
+  for (const t of moderated.data ?? []) {
+    const entry = entryFor(t.id, {
+      id: t.id, name: t.name, status: t.status, format: t.format, startDate: t.startDate,
+      registrationOpen: t.registrationOpen, registrationDeadline: t.registrationDeadline,
+      teamsLine: `${t.teams.approved}/${t.maxTeams} teams`,
+    });
+    entry.moderator = true;
   }
   for (const team of teams.data ?? []) {
     const t = team.tournament;
@@ -127,11 +142,13 @@ export default function TournamentsPage() {
   }
 
   const all = [...entries.values()];
-  const both = all.some((entry) => entry.organizer) && all.some(playing);
-  const shown = all.filter((entry) => role === 'all' || !both || (role === 'organizing' ? entry.organizer : playing(entry)));
-  const loading = organized.isLoading || teams.isLoading || requests.isLoading;
-  const failed = [organized, teams, requests].find((query) => query.isError);
-  const counts: Record<View, number> = { all: all.length, playing: all.filter(playing).length, organizing: all.filter((entry) => entry.organizer).length };
+  const both = all.some(running) && all.some(playing);
+  const shown = all.filter((entry) => role === 'all' || !both || (role === 'organizing' ? running(entry) : playing(entry)));
+  const loading = organized.isLoading || moderated.isLoading || teams.isLoading || requests.isLoading;
+  const failed = [organized, moderated, teams, requests].find((query) => query.isError);
+  const counts: Record<View, number> = { all: all.length, playing: all.filter(playing).length, organizing: all.filter(running).length };
+  // someone who only moderates doesn't organize
+  const runningLabel = all.some((entry) => entry.organizer) ? 'Organizing' : 'Moderating';
   const browse = <ButtonLink variant="secondary" to="/tournaments"><Compass size={16} aria-hidden="true" />Browse tournaments</ButtonLink>;
 
   return (
@@ -139,7 +156,7 @@ export default function TournamentsPage() {
       <PageHeader
         eyebrow="Your football"
         title="My tournaments"
-        subtitle="The tournaments you play in or organize. To find a new one, browse all the tournaments."
+        subtitle="The tournaments you play in, organize or moderate. To find a new one, browse all the tournaments."
         actions={(
           <>
             {browse}
@@ -164,7 +181,7 @@ export default function TournamentsPage() {
               {(['all', 'playing', 'organizing'] as const).map((value) => (
                 <button key={value} type="button" aria-pressed={role === value} onClick={() => setRole(value)}
                   className={`min-h-9 cursor-pointer rounded-full border-0 px-4 text-sm font-bold focus-visible:outline-3 focus-visible:outline-green ${role === value ? 'bg-white text-ink shadow-card' : 'bg-transparent text-ink-soft hover:text-ink'}`}>
-                  {{ all: 'All', playing: 'Playing', organizing: 'Organizing' }[value]}
+                  {{ all: 'All', playing: 'Playing', organizing: runningLabel }[value]}
                   <span className="ml-1.5 text-xs font-semibold text-muted">{counts[value]}</span>
                 </button>
               ))}

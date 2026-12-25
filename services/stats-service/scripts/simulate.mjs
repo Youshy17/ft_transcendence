@@ -161,5 +161,5 @@ if (before === 0) {
 await channel.close();
 await connection.close();
 console.log(`\n${pass} passed, ${fail} failed`);
-console.log(`\nTry these ids in /test/stats.html:\n  tournament ${tournamentId}\n  team       ${A}\n  player     ${a1}`);
+console.log(`\nTry these ids with /api/stats:\n  tournament ${tournamentId}\n  team       ${A}\n  player     ${a1}`);
 process.exit(fail ? 1 : 0);

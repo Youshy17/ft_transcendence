@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Play, Radio } from 'lucide-react';
 import { Link, useParams } from 'react-router';
+import { useCanRunMatches, useTournament } from '../../api/competitionQueries';
 import { apiStatus } from '../../api/errors';
 import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTournaments } from '../../api/matchQueries';
 import type { MatchTournament } from '../../api/matchQueries';
@@ -60,6 +61,20 @@ function Scorers({ events, team, nameOf }: { events: readonly MatchEvent[]; team
   );
 }
 
+// For an admin, the tournament's organizer or one of its moderators: the way into the match screen.
+function RunMatchLink({ match }: { match: Match }) {
+  // read only for a signed-in visitor
+  const tournament = useTournament(match.tournamentId);
+  const canRun = useCanRunMatches(tournament.data);
+  if (!canRun || (match.status !== 'scheduled' && match.status !== 'live')) return null;
+  const Icon = match.status === 'live' ? Radio : Play;
+  return (
+    <Link className="button button--lime match-run" to={`/account/matches/${match.id}/control`}>
+      <Icon size={16} aria-hidden="true" />{match.status === 'live' ? 'Run live match' : 'Run this match'}
+    </Link>
+  );
+}
+
 function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
   match: Match; sides: Sides; tournament: MatchTournament | undefined; events: readonly MatchEvent[]; nameOf: NameOf; goal: MatchEvent | null;
 }) {
@@ -73,7 +88,10 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
         {goal && scorer && <p key={goal.id}>Goal! {scorer.name}, {nameOf(goal.playerId)} {goal.minute}'</p>}
       </div>
       <div className="wrap match-board-inner">
-        <Link className="match-back" to="/matches"><ArrowLeft size={16} aria-hidden="true" />All matches</Link>
+        <div className="match-board-top">
+          <Link className="match-back" to="/matches"><ArrowLeft size={16} aria-hidden="true" />All matches</Link>
+          <RunMatchLink match={match} />
+        </div>
         <p className="match-board-meta">
           {match.status === 'live' ? <LiveTag>{statusTag(match, events.at(-1)?.minute)}</LiveTag>
             : <span className="match-tag">{{ finished: 'Full time', cancelled: 'Cancelled', scheduled: 'Not started' }[match.status]}</span>}

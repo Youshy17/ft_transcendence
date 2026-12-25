@@ -18,6 +18,7 @@ export type HomeDestinations = {
   about?: string;
   contact?: string;
   privacy?: string;
+  terms?: string;
 };
 
 export type ActionTarget = { href: string } | { message: string };

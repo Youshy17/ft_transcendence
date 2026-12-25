@@ -77,7 +77,6 @@ In development the container runs `nest start --watch` on the mounted `src/`, so
 
 | What | Where |
 |---|---|
-| Test page (every route) | https://localhost:8443/test/competitions.html |
 | Health | https://localhost:8443/api/competitions/health |
 
 Make test tokens (any roles, comma-separated):
