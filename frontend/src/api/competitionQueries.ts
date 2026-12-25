@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
-import type { Bracket, CreateTeam, CreateTournament, Fixture, FixtureResult, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentGender, TournamentStatus, UpdateTeam, UpdateTournament } from './competitionTypes';
+import type { Bracket, CreateTeam, CreateTournament, Fixture, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, TournamentFormat, TournamentGender, TournamentStatus, UpdateTeam, UpdateTournament } from './competitionTypes';
 import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
@@ -269,11 +269,6 @@ export function useCreateTournament() {
 export function useUpdateTournament(tournamentId: string) {
   const send = usePost();
   return useCompetitionWrite((body: UpdateTournament) => send<Tournament, UpdateTournament>(`${BASE}/tournaments/${tournamentId}`, body, 'PATCH'));
-}
-
-export function useFixtureResult(fixtureId: string) {
-  const send = usePost();
-  return useCompetitionWrite((body: FixtureResult) => send<Fixture, FixtureResult>(`${BASE}/fixtures/${fixtureId}/result`, body));
 }
 
 export function useScheduleFixture(fixtureId: string) {

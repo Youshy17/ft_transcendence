@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
 import {
-  useAddModerator, useBracket, useCreateTeam, useFixtureResult, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
+  useAddModerator, useBracket, useCreateTeam, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
   useRemoveModerator, useScheduleFixture, useStandings, useTeamAction, useTournament, useTournamentAction, useTournamentTeams,
   useUpdateTournament,
 } from '../../api/competitionQueries';
@@ -129,7 +129,7 @@ function OrganizerControls({ tournament }: { tournament: Tournament }) {
         <p className={ui.panelText}>Only you can see this draft. Open registration to let teams find it and register.</p>
       )}
       {!editing && tournament.status === 'in_progress' && (
-        <p className={ui.panelText}>Enter each result in the fixtures below. Winners move on by themselves, and the tournament ends with the last result.</p>
+        <p className={ui.panelText}>Run each match from the fixtures below: lineups, goals, cards and full time. Winners move on by themselves, and the tournament ends with the last match.</p>
       )}
       {!editing && (steps.length ? (
         <div className={ui.buttonRow}>
@@ -355,57 +355,6 @@ function TeamsPanel({ tournament, canReview }: { tournament: Tournament; canRevi
   );
 }
 
-function ResultForm({ fixture, knockout, onDone }: { fixture: Fixture; knockout: boolean; onDone: () => void }) {
-  const save = useFixtureResult(fixture.id);
-  const [home, setHome] = useState('');
-  const [away, setAway] = useState('');
-  const [winner, setWinner] = useState('');
-  const [problem, setProblem] = useState('');
-  const level = home !== '' && home === away;
-  const score = (value: string) => /^\d{1,2}$/.test(value);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!score(home) || !score(away)) return setProblem('Enter both scores, from 0 to 99.');
-    if (knockout && level && !winner) return setProblem('A knockout match needs a winner: choose who won on penalties.');
-    setProblem('');
-    save.mutate(
-      { homeScore: Number(home), awayScore: Number(away), ...(knockout && level ? { winnerTeamId: winner } : {}) },
-      { onSuccess: onDone },
-    );
-  };
-
-  return (
-    <form className="workspace-result-form" noValidate onSubmit={submit} aria-label={`Result of ${fixture.homeTeam?.name} against ${fixture.awayTeam?.name}`}>
-      <div className="workspace-score-inputs">
-        <label><span>{fixture.homeTeam?.name}</span>
-          <input inputMode="numeric" maxLength={2} value={home} onChange={(event) => setHome(event.target.value.trim())} placeholder="0" />
-        </label>
-        <span aria-hidden="true">–</span>
-        <label><span>{fixture.awayTeam?.name}</span>
-          <input inputMode="numeric" maxLength={2} value={away} onChange={(event) => setAway(event.target.value.trim())} placeholder="0" />
-        </label>
-      </div>
-      {knockout && level && (
-        <div className="account-field">
-          <label htmlFor={`winner-${fixture.id}`}>Won on penalties</label>
-          <select id={`winner-${fixture.id}`} value={winner} onChange={(event) => setWinner(event.target.value)}>
-            <option value="">Choose the winner</option>
-            {fixture.homeTeamId && <option value={fixture.homeTeamId}>{fixture.homeTeam?.name}</option>}
-            {fixture.awayTeamId && <option value={fixture.awayTeamId}>{fixture.awayTeam?.name}</option>}
-          </select>
-        </div>
-      )}
-      <div className={ui.buttonRow}>
-        <Button type="submit" variant="primary" pending={save.isPending}>Save result</Button>
-        <Button variant="ghost" onClick={onDone}>Cancel</Button>
-      </div>
-      {problem && <p className={ui.error} role="alert">{problem}</p>}
-      <ErrorText error={save.error} />
-    </form>
-  );
-}
-
 function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => void }) {
   const schedule = useScheduleFixture(fixture.id);
   const [when, setWhen] = useState(toDateTimeInput(fixture.scheduledAt));
@@ -435,8 +384,8 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
   );
 }
 
-function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canModerate: boolean; knockout: boolean }) {
-  const [mode, setMode] = useState<'view' | 'result' | 'date'>('view');
+function FixtureRow({ fixture, canModerate }: { fixture: Fixture; canModerate: boolean }) {
+  const [mode, setMode] = useState<'view' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
   const canScore = canModerate && (fixture.status === 'scheduled' || fixture.status === 'live');
   // Not while the teams are unknown: match-service has no such match yet, and the date blocks its queue.
@@ -458,12 +407,10 @@ function FixtureRow({ fixture, canModerate, knockout }: { fixture: Fixture; canM
       {mode === 'view' && (canScore || canDate || hasMatch) && (
         <div className="workspace-fixture-actions">
           {canScore && <ButtonLink variant="primary" to={`/account/matches/${fixture.id}/control`}>{fixture.status === 'live' ? 'Run live match' : 'Run match'}</ButtonLink>}
-          {canScore && <Button variant="ghost" onClick={() => setMode('result')}>Enter result</Button>}
           {canDate && <Button variant="ghost" onClick={() => setMode('date')}><CalendarClock size={14} aria-hidden="true" />{fixture.scheduledAt ? 'Change date' : 'Set date'}</Button>}
           {hasMatch && <ButtonLink variant="ghost" to={`/matches/${fixture.id}`}>View match</ButtonLink>}
         </div>
       )}
-      {mode === 'result' && <ResultForm fixture={fixture} knockout={knockout} onDone={() => setMode('view')} />}
       {mode === 'date' && <ScheduleForm fixture={fixture} onDone={() => setMode('view')} />}
     </li>
   );
@@ -516,7 +463,7 @@ function CompetitionPanel({ tournament, canModerate }: { tournament: Tournament;
                 <h3>{round.name}</h3>
                 <ul role="list">
                   {round.fixtures.map((fixture) => (
-                    <FixtureRow key={fixture.id} fixture={fixture} knockout={!league}
+                    <FixtureRow key={fixture.id} fixture={fixture}
                       canModerate={canModerate && tournament.status === 'in_progress'} />
                   ))}
                 </ul>

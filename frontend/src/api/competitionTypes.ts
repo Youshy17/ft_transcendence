@@ -71,8 +71,6 @@ export type UpdateTournament = Partial<Pick<CreateTournament, 'name' | 'gender' 
   endDate?: string | null;
 };
 
-export type FixtureResult = { homeScore: number; awayScore: number; winnerTeamId?: string };
-
 export type Moderator = { tournamentId: string; userId: string; assignedById: string; createdAt: string };
 
 export type TournamentSummary = Pick<Tournament, 'id' | 'name' | 'format' | 'status' | 'startDate' | 'registrationDeadline' | 'registrationOpen'>;

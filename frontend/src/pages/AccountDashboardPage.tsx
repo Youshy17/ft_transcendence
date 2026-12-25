@@ -198,7 +198,7 @@ function OrganizerPanel() {
               </div>
               {t.teams.pending > 0
                 ? <Badge tone="warning">{t.teams.pending} to review</Badge>
-                : t.status === 'in_progress' ? <Badge tone="positive">Enter results</Badge> : null}
+                : t.status === 'in_progress' ? <Badge tone="positive">Run matches</Badge> : null}
             </Link>
           </li>
         ))}

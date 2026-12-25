@@ -286,24 +286,6 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-fixture-actions .workspace-button { min-height: 38px; padding: 7px 14px; }
 .workspace-result-form { display: grid; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--workspace-border); }
 .workspace-result-form .workspace-button-row { justify-content: center; margin-top: 0; }
-.workspace-score-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
-.workspace-score-inputs label { display: grid; gap: 5px; min-width: 0; }
-.workspace-score-inputs label span { overflow: hidden; color: var(--workspace-muted); font-size: 0.6875rem; font-weight: 700; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-score-inputs > span { padding-bottom: 12px; color: var(--workspace-muted); font-weight: 800; }
-.workspace-score-inputs input {
-  width: 100%;
-  min-height: 48px;
-  border: 1px solid var(--account-field-border);
-  border-radius: var(--button-radius);
-  background: #fcfdf9;
-  color: var(--ink);
-  font: inherit;
-  font-family: var(--heading);
-  font-size: 1.5rem;
-  font-weight: 700;
-  text-align: center;
-}
-.workspace-score-inputs input:focus { border-color: var(--green); outline: 2px solid var(--focus-ring); outline-offset: 1px; background: var(--white); }
 
 @media (max-width: 1050px) {
   .workspace-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }

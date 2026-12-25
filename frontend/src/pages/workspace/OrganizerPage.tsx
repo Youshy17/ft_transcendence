@@ -139,7 +139,7 @@ export default function OrganizerPage() {
                   <li><strong>Open registration.</strong> Teams find the tournament and register.</li>
                   <li><strong>Approve teams.</strong> Accept or reject each team that registers.</li>
                   <li><strong>Start.</strong> Close registration and start: the fixtures are generated for you.</li>
-                  <li><strong>Enter results.</strong> Winners move on by themselves until the champion is crowned.</li>
+                  <li><strong>Run the matches.</strong> Record goals, cards and substitutions as they happen. Winners move on by themselves until the champion is crowned.</li>
                 </ol>
               </Panel>
             </div>
