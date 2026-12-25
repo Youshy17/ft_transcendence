@@ -15,6 +15,7 @@ export function Footer({ organize, destinations, onUnavailable, onHome }: Footer
     { label: 'About us', href: destinations.about },
     { label: 'Contact', href: destinations.contact },
     { label: 'Privacy policy', href: destinations.privacy },
+    { label: 'Terms of service', href: destinations.terms },
   ];
 
   return (
@@ -35,7 +36,7 @@ export function Footer({ organize, destinations, onUnavailable, onHome }: Footer
           <div className="footer-links">
             <h2>Platform</h2>
             {platform.map(({ label, href }) => href
-              ? <a href={href} key={label}>{label}</a>
+              ? <Link to={href} key={label}>{label}</Link>
               : <span className="footer-unavailable" title="Page not available yet" key={label}>{label}<span className="visually-hidden"> (unavailable)</span></span>,
             )}
           </div>

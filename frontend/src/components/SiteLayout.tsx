@@ -18,23 +18,24 @@ export function SiteLayout({ viewer, destinations, onLogout }: SiteLayoutProps) 
   const navigationType = useNavigationType();
   const onHome = pathname === '/';
 
-  // A link opens the next page at its top, or at the section it names (/#features).
-  // Back and forward (POP) keep the position the browser restores.
+  // A link opens the next page at its top, or at the section it names (/#features), also from outside the site.
+  // Back and forward (POP) to a page without a section keep the position the browser restores.
   useEffect(() => {
-    if (navigationType === 'POP') return;
     if (!hash) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (navigationType !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
     let frame = 0;
     let tries = 0;
+    let stopped = false;
     const scrollToSection = () => {
       const section = document.getElementById(decodeURIComponent(hash.slice(1)));
-      if (section) section.scrollIntoView();
+      // once the fonts are in, the headings above it have their final height
+      if (section) void document.fonts.ready.then(() => { if (!stopped) section.scrollIntoView(); });
       else if (tries++ < 60) frame = requestAnimationFrame(scrollToSection); // the page may still be loading
     };
     scrollToSection();
-    return () => cancelAnimationFrame(frame);
+    return () => { stopped = true; cancelAnimationFrame(frame); };
   }, [pathname, hash, navigationType]);
   const organize = organizeTarget(viewer, destinations);
   const join = joinTarget(viewer, destinations);

@@ -69,6 +69,7 @@ export default function RegisterPage() {
         />
       </AccountForm>
       <GoogleButton />
+      <p className="account-alternate">By creating an account, you agree to the <Link to="/terms">Terms of Service</Link> and the <Link to="/privacy">Privacy Policy</Link>.</p>
       <p className="account-alternate">Already have an account? <Link to="/login" state={location.state}>Log in</Link></p>
     </AuthSplit>
   );
