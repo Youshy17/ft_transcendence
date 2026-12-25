@@ -1,4 +1,3 @@
-
 'use strict';
 
 const { DataTypes } = require('sequelize');
@@ -48,8 +47,6 @@ const Match = sequelize.define('Match', {
     defaultValue: 'scheduled',
   },
 
-  // Length of one half in minutes (1-45), from competition-service. Used by the match clock
-  // and to validate event minutes. 45 for old rows created before this column existed.
   halfDurationMinutes: {
     type: DataTypes.INTEGER,
     allowNull: false,
@@ -138,11 +135,10 @@ const Match = sequelize.define('Match', {
   ],
 
   validate: {
+    // Refuses a match where a team plays against itself.
     differentTeams() {
       if (this.homeTeamId === this.awayTeamId) {
-        throw new Error(
-          'Home team and away team must be different'
-        );
+        throw new Error('Home team and away team must be different');
       }
     },
   },

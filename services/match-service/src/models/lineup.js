@@ -1,6 +1,5 @@
 'use strict';
 
-
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../lib/db');
 
@@ -35,5 +34,5 @@ const Lineup = sequelize.define('Lineup', {
   updatedAt: false,
   underscored: true,
 });
- 
+
 module.exports = Lineup;

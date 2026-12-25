@@ -1,4 +1,3 @@
-
 'use strict';
 
 const Match = require('./match');
@@ -7,7 +6,6 @@ const MatchEvent = require('./match-event');
 const ProcessedEvent = require('./processed-event');
 const OutboxMessage = require('./outbox-message');
 
-// One match contains many lineup entries.
 Match.hasMany(Lineup, {
   foreignKey: 'matchId',
   as: 'lineups',
@@ -19,7 +17,6 @@ Lineup.belongsTo(Match, {
   as: 'match',
 });
 
-// One match contains many match events.
 Match.hasMany(MatchEvent, {
   foreignKey: 'matchId',
   as: 'events',
@@ -30,7 +27,6 @@ MatchEvent.belongsTo(Match, {
   foreignKey: 'matchId',
   as: 'match',
 });
-
 
 module.exports = {
   Match,

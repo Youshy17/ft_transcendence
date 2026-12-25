@@ -1,38 +1,43 @@
 'use strict';
 
-// Holds the Socket.IO server so routes and consumers can push changes to browsers.
 let io = null;
 
+// Saves the Socket.IO server, so that the routes and the consumer can send changes to the browsers.
 function setServer(server) {
   io = server;
 }
 
+// Returns the name of the room that follows one match.
 function matchRoom(id) {
   return `match:${id}`;
 }
 
+// Returns the name of the room that follows all the matches of one tournament.
 function tournamentRoom(id) {
   return `tournament:${id}`;
 }
 
-// "match:updated" goes to the match room AND the tournament room (live scores page).
+// Builds the "match:updated" message, sent to the match room and to the tournament room.
 function matchUpdated(match) {
   return { name: 'match:updated', matchId: match.id, tournamentId: match.tournamentId, payload: { match } };
 }
 
-// Other events (event_added, event_removed, lineup_updated) go to the match room only.
+// Builds a message that is sent to the match room only.
 function matchRoomEvent(name, matchId, payload) {
   return { name, matchId, payload };
 }
 
-// Called only AFTER commit. A socket error must never turn a saved write into an HTTP error.
+// Sends the changes to the browsers, without failing the request if Socket.IO has an error.
 function broadcastAll(changes = []) {
-  if (!io) return;
+  if (!io) {
+    return;
+  }
   for (const change of changes) {
     try {
       let target = io.to(matchRoom(change.matchId));
-      // Chained to() is a union: a client in both rooms receives the packet once.
-      if (change.tournamentId) target = target.to(tournamentRoom(change.tournamentId));
+      if (change.tournamentId) {
+        target = target.to(tournamentRoom(change.tournamentId));
+      }
       target.emit(change.name, change.payload);
     } catch (error) {
       console.error('Post-commit Socket.IO broadcast failed', change.name, error.message);

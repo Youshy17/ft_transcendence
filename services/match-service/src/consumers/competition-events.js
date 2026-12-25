@@ -4,8 +4,9 @@ const { ROUTES, validateCompetitionEvent, processCompetitionEvent } = require('.
 const QUEUE = 'matches.competition_events';
 const RETRY_DELAY_MS = 3000;
 
-// Same shape as auth-service's user-events consumer.
+// Builds the consumer that applies the competition-service events to the matches.
 function createCompetitionConsumer({ exchange = 'ft.events', logger = console } = {}) {
+  // Creates the queue, binds it to the competition events and starts reading the messages.
   return async function registerCompetitionConsumer(channel) {
     await channel.assertQueue(QUEUE, { durable: true });
     for (const key of ROUTES) {
@@ -13,19 +14,25 @@ function createCompetitionConsumer({ exchange = 'ft.events', logger = console } 
     }
     await channel.prefetch(1);
 
-    await channel.consume(QUEUE, (message) => {
-      if (!message) {
-        logger.error('Competition consumer cancelled by broker');
-        channel.close().catch(() => {});
-        return;
-      }
-      handleDelivery(message).catch((error) => logger.error({ err: error }, 'Delivery channel closed or failed'));
-    }, { noAck: false });
+    await channel.consume(
+      QUEUE,
+      (message) => {
+        if (!message) {
+          logger.error('Competition consumer cancelled by broker');
+          channel.close().catch(() => {});
+          return;
+        }
+        handleDelivery(message).catch((error) => {
+          logger.error({ err: error }, 'Delivery channel closed or failed');
+        });
+      },
+      { noAck: false },
+    );
 
+    // Processes one message, then confirms it, retries it after 3 seconds or rejects it.
     async function handleDelivery(message) {
       const key = message.fields.routingKey;
 
-      // 1. Bad message: drop it (no requeue), it will never become valid.
       let event;
       try {
         event = validateCompetitionEvent(key, JSON.parse(message.content.toString('utf8')));
@@ -35,7 +42,6 @@ function createCompetitionConsumer({ exchange = 'ft.events', logger = console } 
         return;
       }
 
-      // 2. Processing failed: a 400 is permanent (drop); anything else is retried after a delay.
       try {
         const result = await processCompetitionEvent(key, event);
         if (result.ignored) {
@@ -44,12 +50,15 @@ function createCompetitionConsumer({ exchange = 'ft.events', logger = console } 
       } catch (error) {
         logger.error({ err: error, eventId: event.eventId, routingKey: key }, 'Competition event failed');
         const permanent = error.statusCode === 400;
-        if (!permanent) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        if (!permanent) {
+          await new Promise((resolve) => {
+            setTimeout(resolve, RETRY_DELAY_MS);
+          });
+        }
         channel.nack(message, false, !permanent);
         return;
       }
 
-      // 3. ACK only after the transaction committed.
       channel.ack(message);
     }
 

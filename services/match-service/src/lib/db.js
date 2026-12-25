@@ -5,47 +5,50 @@ const { Sequelize } = require('sequelize');
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: 'postgres',
   logging: false,
-  pool:{
+  pool: {
     max: 10,
     min: 0,
     acquire: 30000,
-    idle: 10000
+    idle: 10000,
   },
-  define:{
+  define: {
     schema: 'matches',
-  
   },
 });
 
-// Creates the schema and every table on startup, so a fresh `make reset` works.
-// sync() only creates MISSING tables: it never drops or changes existing ones.
-// Safe to run on every start, and with several replicas (advisory lock).
+// Connects to the database and creates the schema, the tables, the columns and the indexes that are missing.
 async function initialize() {
   await sequelize.authenticate();
-  require('../models'); // registers every model on this sequelize instance
+  require('../models');
 
   await sequelize.transaction(async (transaction) => {
-    await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(\'match-service-schema\'))', { transaction });
+    await sequelize.query("SELECT pg_advisory_xact_lock(hashtext('match-service-schema'))", { transaction });
+    const [rows] = await sequelize.query("SELECT 1 FROM pg_namespace WHERE nspname = 'matches'", { transaction });
+    if (rows.length === 0) {
+      await sequelize.query('CREATE SCHEMA matches', { transaction });
+    }
   });
-
   await sequelize.sync();
 
-  // Upgrades for databases created by an older version (sync does not add columns).
-  await sequelize.query('ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS half_duration_minutes INTEGER NOT NULL DEFAULT 45');
-  await sequelize.query('CREATE INDEX IF NOT EXISTS outbox_unpublished_idx ON matches.outbox (created_at) WHERE published_at IS NULL');
+  await sequelize.query(
+    'ALTER TABLE matches.matches ADD COLUMN IF NOT EXISTS half_duration_minutes INTEGER NOT NULL DEFAULT 45',
+  );
+  await sequelize.query(
+    'CREATE INDEX IF NOT EXISTS outbox_unpublished_idx ON matches.outbox (created_at) WHERE published_at IS NULL',
+  );
 }
 
+// Closes the database connections.
 async function close() {
   await sequelize.close();
 }
 
-async function check(){
- 
-  try{
+// Tells if the database is "up" or "down".
+async function check() {
+  try {
     await sequelize.authenticate();
     return 'up';
-  }
-  catch(error){
+  } catch (error) {
     return 'down';
   }
 }
