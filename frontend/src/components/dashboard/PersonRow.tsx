@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { avatarSrc, publicName } from '../../api/userQueries';
+import { avatarSrc, isDefaultAvatar, publicName } from '../../api/userQueries';
 import type { PublicUser } from '../../api/userTypes';
 import { initialsFor } from './dashboardModel';
 
 export function PersonAvatar({ user }: { user: PublicUser | null | undefined }) {
   const [failed, setFailed] = useState(false);
-  const picture = avatarSrc(user?.avatarUrl);
+  // the default picture says nothing: initials tell people apart in a list
+  const picture = isDefaultAvatar(user?.avatarUrl) ? undefined : avatarSrc(user?.avatarUrl);
   return (
     <span className="workspace-profile-avatar" aria-hidden="true">
       {picture && !failed ? <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} /> : initialsFor(publicName(user, '?'))}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import type { Bracket, Fixture, StandingRow, TeamSummary, Tournament } from '../../api/competitionTypes';
 import { apiStatus } from '../../api/errors';
@@ -14,8 +14,14 @@ import { crestOf, formatDay, matchDate, sortMatches } from '../../components/mat
 import { Crest, LiveTag, PitchLines } from '../../components/matches/MatchParts';
 import { MatchRow } from '../../components/matches/MatchRow';
 import { PageStatus } from '../../components/PageStatus';
+import { PageTabs, TabPanel } from '../../components/PageTabs';
+import { useTab } from '../../components/tabState';
+import type { Tab } from '../../components/tabState';
+import { StandingsTable } from '../../components/tournaments/StandingsTable';
 import { TournamentStats } from '../../components/tournaments/TournamentStats';
 import '../../components/tournaments/tournaments.css';
+
+type TourTab = 'overview' | 'matches' | 'bracket' | 'table' | 'statistics' | 'teams';
 
 // competition-service hears about a result a moment after match-service
 const RESULT_DELAY_MS = 2_000;
@@ -77,31 +83,11 @@ function Band({ tournament, live, champion }: { tournament: Tournament; live: bo
   );
 }
 
-function Standings({ rows }: { rows: readonly StandingRow[] }) {
+function Standings({ rows, names }: { rows: readonly StandingRow[]; names: MatchTournament }) {
   return (
-    <section className="match-panel" id="table" aria-labelledby="table-title">
+    <section className="match-panel" aria-labelledby="table-title">
       <h2 id="table-title">Table</h2>
-      <div className="tour-table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col"><abbr title="Position">#</abbr></th><th scope="col">Team</th>
-              {[['P', 'Played'], ['W', 'Won'], ['D', 'Drawn'], ['L', 'Lost'], ['GD', 'Goal difference'], ['Pts', 'Points']]
-                .map(([short, long]) => <th scope="col" key={short}><abbr title={long}>{short}</abbr></th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.teamId}>
-                <td>{row.rank}</td>
-                <th scope="row"><span><Crest team={crestOf({ id: row.teamId, name: row.teamName, logoUrl: null })} />{row.teamName}</span></th>
-                <td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td>
-                <td>{row.goalDiff > 0 ? `+${row.goalDiff}` : row.goalDiff}</td><td><strong>{row.points}</strong></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <StandingsTable rows={rows} teams={names.teams} />
     </section>
   );
 }
@@ -123,27 +109,112 @@ function WaitingRow({ fixture }: { fixture: Fixture }) {
   );
 }
 
-function Rounds({ bracket, names, matches, knockout, half }: {
-  bracket: Bracket; names: MatchTournament; matches: Map<string, Match>; knockout: boolean; half: number;
-}) {
+type Round = Bracket['rounds'][number];
+type RoundData = { names: MatchTournament; matches: Map<string, Match>; knockout: boolean; half: number };
+
+function Fixtures({ round, data }: { round: Round; data: RoundData }) {
   return (
-    <section className="tour-rounds-section" id="matches" aria-labelledby="rounds-title">
-      <h2 id="rounds-title">{knockout ? 'Bracket' : 'All matches'}</h2>
-      <div className={knockout ? 'tour-rounds tour-rounds--knockout' : 'tour-rounds'}>
+    <ul role="list">
+      {round.fixtures.map((fixture) => {
+        const match = matchOf(fixture, data.matches, data.knockout, data.half);
+        return match ? <MatchRow key={fixture.id} match={match} tournament={data.names} caption={formatDay(matchDate(match))} />
+          : <WaitingRow key={fixture.id} fixture={fixture} />;
+      })}
+    </ul>
+  );
+}
+
+// The round being played: the first one with a match still to finish, else the last one.
+function currentRound(bracket: Bracket): number {
+  const index = bracket.rounds.findIndex((round) => round.fixtures.some((fixture) => !['finished', 'bye'].includes(fixture.status)));
+  return index === -1 ? bracket.rounds.length - 1 : index;
+}
+
+// A knockout reads best whole: every round, side by side from tablet size.
+function BracketRounds({ bracket, data }: { bracket: Bracket; data: RoundData }) {
+  return (
+    <section className="tour-rounds-section" aria-labelledby="rounds-title">
+      <h2 id="rounds-title">Bracket</h2>
+      <div className="tour-rounds tour-rounds--knockout">
         {bracket.rounds.map((round) => (
           <section className="match-group" key={round.round} aria-label={round.name}>
             <div className="match-group-heading"><h3>{round.name}</h3></div>
-            <ul role="list">
-              {round.fixtures.map((fixture) => {
-                const match = matchOf(fixture, matches, knockout, half);
-                return match ? <MatchRow key={fixture.id} match={match} tournament={names} caption={formatDay(matchDate(match))} />
-                  : <WaitingRow key={fixture.id} fixture={fixture} />;
-              })}
-            </ul>
+            <Fixtures round={round} data={data} />
           </section>
         ))}
       </div>
     </section>
+  );
+}
+
+// A league, one round at a time, starting on the round being played.
+function LeagueRounds({ bracket, data }: { bracket: Bracket; data: RoundData }) {
+  const [index, setIndex] = useState(() => currentRound(bracket));
+  const last = bracket.rounds.length - 1;
+  const at = Math.min(index, last);
+  const round = bracket.rounds[at];
+  return (
+    <section className="match-group" aria-labelledby="round-title">
+      <div className="match-group-heading tour-round-picker">
+        <h2 id="round-title" className="visually-hidden">Matches</h2>
+        <button type="button" aria-label="Previous round" disabled={at === 0} onClick={() => setIndex(at - 1)}><ChevronLeft size={20} aria-hidden="true" /></button>
+        <label className="visually-hidden" htmlFor="round-choice">Round</label>
+        <select id="round-choice" value={at} onChange={(event) => setIndex(Number(event.target.value))}>
+          {bracket.rounds.map((item, position) => <option key={item.round} value={position}>{item.name}</option>)}
+        </select>
+        <button type="button" aria-label="Next round" disabled={at === last} onClick={() => setIndex(at + 1)}><ChevronRight size={20} aria-hidden="true" /></button>
+      </div>
+      <Fixtures round={round} data={data} />
+    </section>
+  );
+}
+
+// The first tab: what is happening now, the latest results and where the teams stand.
+function Overview({ top, live, next, finished, standings, bracket, data, onTab }: {
+  top: Match[];
+  live: Match[];
+  next: Match[];
+  finished: Match[];
+  standings: readonly StandingRow[] | undefined;
+  bracket: Bracket | undefined;
+  data: RoundData;
+  onTab: (tab: TourTab) => void;
+}) {
+  const latest = finished.slice(0, 4);
+  const round = bracket && bracket.rounds.length > 0 ? bracket.rounds[currentRound(bracket)] : undefined;
+  const more = (label: string, tab: TourTab) => (
+    <button type="button" className="tour-more" onClick={() => onTab(tab)}>{label}<ArrowRight size={15} aria-hidden="true" /></button>
+  );
+  return (
+    <div className="tour-overview">
+      <div className="tour-overview-main">
+        {top.length > 0 && (
+          <section className="match-group" aria-labelledby="now-title">
+            <div className="match-group-heading"><h2 id="now-title">{live.length === 0 ? 'Next matches' : next.length === 0 ? 'Live now' : 'Live and next'}</h2></div>
+            <ul role="list">{top.map((match) => <MatchRow key={match.id} match={match} tournament={data.names} caption={formatDay(matchDate(match))} />)}</ul>
+          </section>
+        )}
+        <section className="match-group" aria-labelledby="latest-title">
+          <div className="match-group-heading"><h2 id="latest-title">Latest results</h2>{more(data.knockout ? 'Bracket' : 'All matches', data.knockout ? 'bracket' : 'matches')}</div>
+          {latest.length === 0 ? <p className="tour-empty">No match has been played yet.</p>
+            : <ul role="list">{latest.map((match) => <MatchRow key={match.id} match={match} tournament={data.names} caption={formatDay(matchDate(match))} />)}</ul>}
+        </section>
+      </div>
+      <div className="tour-overview-side">
+        {!data.knockout && standings && (
+          <section className="match-panel" aria-labelledby="mini-table-title">
+            <div className="tour-section-head"><h2 id="mini-table-title">Table</h2>{more('Full table', 'table')}</div>
+            <StandingsTable rows={standings} teams={data.names.teams} limit={5} />
+          </section>
+        )}
+        {data.knockout && round && (
+          <section className="match-group" aria-labelledby="round-now-title">
+            <div className="match-group-heading"><h2 id="round-now-title">{round.name}</h2>{more('Full bracket', 'bracket')}</div>
+            <Fixtures round={round} data={data} />
+          </section>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -153,7 +224,7 @@ function Teams({ teams, started }: { teams: readonly TeamSummary[]; started: boo
   const shown = teams.filter((team) => team.status === 'approved' || (!started && team.status !== 'rejected'))
     .sort((a, b) => Number(b.status === 'approved') - Number(a.status === 'approved') || a.name.localeCompare(b.name));
   return (
-    <section className="match-panel" id="teams" aria-labelledby="teams-title">
+    <section className="match-panel" aria-labelledby="teams-title">
       <div className="tour-section-head">
         <h2 id="teams-title">Teams</h2>
         {shown.length > 0 && <span>{shown.length} {shown.length === 1 ? 'team' : 'teams'}</span>}
@@ -203,9 +274,18 @@ export default function TournamentPage() {
     return () => window.clearTimeout(timer);
   }, [finishedCount, seenCount, queryClient, tournamentId]);
 
+  const approved = teams.data?.filter((team) => team.status === 'approved').length;
+  const tabs: Tab<TourTab>[] = started ? [
+    { id: 'overview', label: 'Overview' },
+    knockout ? { id: 'bracket', label: 'Bracket' } : { id: 'matches', label: 'Matches' },
+    ...(knockout ? [] : [{ id: 'table' as const, label: 'Table' }]),
+    { id: 'statistics', label: 'Statistics' },
+    { id: 'teams', label: 'Teams', count: approved },
+  ] : [];
+  const [tab, setTab] = useTab(tabs, 'overview');
   const [now] = useState(() => new Date());
   const matches = useMemo(() => new Map(played.data?.map((match) => [match.id, match])), [played.data]);
-  const { live, next } = useMemo(() => sortMatches(played.data ?? [], now), [played.data, now]);
+  const { live, next, finished } = useMemo(() => sortMatches(played.data ?? [], now), [played.data, now]);
 
   if (tournament.isPending) return <PageStatus title="Tournament" message="Loading the tournament…" loading />;
   if (!t) {
@@ -217,50 +297,45 @@ export default function TournamentPage() {
   const names = matchTournamentFrom(t, bracket.data);
   const top = t.status === 'in_progress' ? [...live, ...next].slice(0, Math.max(TOP_MATCHES, live.length)) : [];
   const champion = teams.data?.find((team) => team.id === t.winnerTeamId);
-  const hasRounds = !!bracket.data && bracket.data.rounds.length > 0;
-  // the page's sections in the order they appear, for the jump bar
-  const jumps = ([
-    [!!standings.data, 'table', 'Table'],
-    [started && !knockout, 'statistics', 'Statistics'],
-    [hasRounds, 'matches', knockout ? 'Bracket' : 'Matches'],
-    [started && knockout, 'statistics', 'Statistics'],
-    [!!teams.data, 'teams', 'Teams'],
-  ] as const).filter(([shown]) => shown).map(([, id, label]) => [id, label] as const);
+  const data: RoundData = { names, matches, knockout, half: t.halfDurationMinutes ?? 45 };
+  const roundsState = started && bracket.isPending ? <p role="status" className="tour-empty">Loading the matches…</p>
+    : bracket.isError ? (
+      <div className="match-group match-none" role="status">
+        <strong>The matches could not be loaded</strong>
+        <p><button type="button" className="button match-outline" onClick={() => void bracket.refetch()}>Try again</button></p>
+      </div>
+    ) : null;
 
   return (
     <div className="matches-page">
       <Band tournament={t} live={live.length > 0 && t.status === 'in_progress'} champion={champion} />
-      <div className="wrap match-list">
-        {top.length > 0 && (
-          <section className="match-group" aria-labelledby="now-title">
-            <div className="match-group-heading"><h2 id="now-title">{live.length === 0 ? 'Next matches' : next.length === 0 ? 'Live now' : 'Live and next'}</h2></div>
-            <ul role="list">{top.map((match) => <MatchRow key={match.id} match={match} tournament={names} caption={formatDay(matchDate(match))} />)}</ul>
-          </section>
-        )}
-        {jumps.length > 1 && (
-          <nav className="tour-jump" aria-label="On this page">
-            {jumps.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-          </nav>
-        )}
-        {standings.data && <Standings rows={standings.data} />}
-        {started && !knockout && <TournamentStats tournamentId={t.id} />}
-        {hasRounds && bracket.data && <Rounds bracket={bracket.data} names={names} matches={matches} knockout={knockout} half={t.halfDurationMinutes ?? 45} />}
-        {started && knockout && <TournamentStats tournamentId={t.id} />}
-        {started && bracket.isPending && <p role="status">Loading the matches…</p>}
-        {bracket.isError && (
-          <div className="match-group match-none" role="status">
-            <strong>The matches could not be loaded</strong>
-            <p><button type="button" className="button match-outline" onClick={() => void bracket.refetch()}>Try again</button></p>
-          </div>
-        )}
-        {!started && t.status !== 'cancelled' && (
-          <div className="match-group match-none">
-            <strong>{knockout ? 'The bracket comes at the start' : 'The matches come at the start'}</strong>
-            <p>The organizer draws the matches when the tournament starts.</p>
-          </div>
-        )}
-        {teams.data && <Teams teams={teams.data} started={started} />}
-      </div>
+      {!started ? (
+        <div className="wrap match-list">
+          {t.status !== 'cancelled' && (
+            <div className="match-group match-none">
+              <strong>{knockout ? 'The bracket comes at the start' : 'The matches come at the start'}</strong>
+              <p>The organizer draws the matches when the tournament starts.</p>
+            </div>
+          )}
+          {teams.data && <Teams teams={teams.data} started={started} />}
+        </div>
+      ) : (
+        <>
+          <PageTabs tabs={tabs} active={tab} onSelect={setTab} label="Tournament" idPrefix="tournament" />
+          <TabPanel idPrefix="tournament" active={tab} className="wrap match-list tour-tab">
+            {tab === 'overview' && (
+              <Overview top={top} live={live} next={next} finished={finished} standings={standings.data} bracket={bracket.data} data={data} onTab={setTab} />
+            )}
+            {(tab === 'matches' || tab === 'bracket') && (roundsState ?? (bracket.data && bracket.data.rounds.length > 0
+              ? (knockout ? <BracketRounds bracket={bracket.data} data={data} /> : <LeagueRounds bracket={bracket.data} data={data} />)
+              : <p className="tour-empty">No matches yet.</p>))}
+            {tab === 'table' && (standings.data ? <Standings rows={standings.data} names={names} />
+              : standings.isError ? <p className="tour-empty">The table could not be loaded.</p> : <p role="status" className="tour-empty">Loading the table…</p>)}
+            {tab === 'statistics' && <TournamentStats tournamentId={t.id} />}
+            {tab === 'teams' && teams.data && <Teams teams={teams.data} started={started} />}
+          </TabPanel>
+        </>
+      )}
     </div>
   );
 }

@@ -6,6 +6,8 @@ import { useAnswerRequest, useMyRequests } from '../../api/competitionQueries';
 import type { RequestAction } from '../../api/competitionQueries';
 import type { TeamRequest } from '../../api/competitionTypes';
 import { formatDate, teamStatusLabels, teamTone } from '../../components/dashboard/dashboardModel';
+import { Crest } from '../../components/matches/MatchParts';
+import { crestOf } from '../../components/matches/matchModel';
 import { Badge, Button, ButtonLink, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
 
 const requestStatusLabels: Record<TeamRequest['status'], string> = {
@@ -70,9 +72,12 @@ export default function MyTeamsPage() {
                 {teams.data.map((team) => (
                   <li key={team.id}>
                     <Link className="workspace-list-row workspace-list-row--link" to={`/account/teams/${team.id}`}>
-                      <div className="workspace-list-copy">
-                        <strong>{team.name}</strong>
-                        <span>{team.tournament.name} · {team.myRole === 'leader' ? 'Leader' : 'Member'} · {team.memberCount}/{team.maxPlayers} players</span>
+                      <div className="workspace-person workspace-team-crest">
+                        <Crest team={crestOf(team)} letter />
+                        <div className="workspace-list-copy">
+                          <strong>{team.name}</strong>
+                          <span>{team.tournament.name} · {team.myRole === 'leader' ? 'Leader' : 'Member'} · {team.memberCount}/{team.maxPlayers} players</span>
+                        </div>
                       </div>
                       <Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>
                     </Link>

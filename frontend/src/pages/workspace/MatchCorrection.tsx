@@ -13,8 +13,8 @@ import type { ControlData, SideKey } from './matchControl';
 import {
   REASON_MAX, addedInOrder, correctionBody, correctionErrorText, describeResult, draftTimeline, initialDecision, pitchAt, previewResult,
   resultChanged, timelineProblem,
-} from './matchCorrection';
-import type { AddedEvent, Decision, Draft } from './matchCorrection';
+} from './correctionModel';
+import type { AddedEvent, Decision, Draft } from './correctionModel';
 
 type AddKind = 'goal' | 'yellow' | 'red';
 const addKinds: AddKind[] = ['goal', 'yellow', 'red'];

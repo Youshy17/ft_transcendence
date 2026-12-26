@@ -9,7 +9,7 @@ import { Button, ButtonLink, Notice } from '../../components/dashboard/Workspace
 import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { ui } from '../../components/dashboard/uiClasses';
 import { EventIcon, PlayerChip, Scoreboard, ScoreLine, Timeline } from './MatchControlParts';
-import { describeResult } from './matchCorrection';
+import { describeResult } from './correctionModel';
 import {
   clockOf, describeEvent, eventLabels, matchErrorText, maxMinute, otherSide, periodLabels, pitchOf, readPeriods, savePeriods, sideKeys,
 } from './matchControl';

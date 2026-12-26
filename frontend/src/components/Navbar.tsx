@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
+import { LogOut } from 'lucide-react';
 import { target } from '../homeNavigation';
 import type { HomeDestinations, ShowNotice, Viewer } from '../homeNavigation';
 import { AccountPicture } from './AccountPicture';
@@ -64,6 +65,12 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
               Admin dashboard
             </HomeAction>
           )}
+          {/* on a phone, away from the account picture so it isn't pressed by mistake */}
+          {viewer.kind !== 'guest' && viewer.kind !== 'loading' && onLogout && (
+            <button type="button" className="nav-menu-logout" onClick={() => { handlePrivateNav(); onLogout(); }}>
+              <LogOut size={17} aria-hidden="true" />Log out
+            </button>
+          )}
         </nav>
         <div className="nav-account">
           {viewer.kind === 'loading' ? <span className="nav-login" role="status">Loading…</span> : viewer.kind === 'guest' ? (
@@ -99,8 +106,8 @@ export function Navbar({ viewer, destinations, onUnavailable, onHome, onLogout }
                 <span className="nav-profile-label">My account</span>
               </HomeAction>
               {onLogout && (
-                <button type="button" className="nav-login" onClick={() => { closeMenu(); onLogout(); }}>
-                  Log out
+                <button type="button" className="nav-login nav-logout" onClick={() => { closeMenu(); onLogout(); }}>
+                  <LogOut size={16} aria-hidden="true" />Log out
                 </button>
               )}
             </>

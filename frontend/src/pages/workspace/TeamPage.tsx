@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChartNoAxesColumn, Crown, Inbox, Mail, PenLine, Search, Shield, UserPlus, Users } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   useAnswerRequest, useInvitePlayer, useRemoveMember, useTeam, useTeamAction, useTeamRequests, useTournament, useUpdateTeam,
@@ -15,6 +15,9 @@ import { AccountInput } from '../../components/account/AccountField';
 import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
+import { PersonAvatar } from '../../components/dashboard/PersonRow';
+import { Crest } from '../../components/matches/MatchParts';
+import { crestOf } from '../../components/matches/matchModel';
 import { useSession } from '../../session/sessionContext';
 import { teamSchema } from './workspaceSchemas';
 
@@ -23,11 +26,12 @@ const notStarted = (team: TeamDetail) => ['draft', 'registration_open', 'registr
 
 function EditTeamForm({ team }: { team: TeamDetail }) {
   const update = useUpdateTeam(team.id);
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting, isDirty } } = useForm({
+  const { register, handleSubmit, setError, control, formState: { errors, isSubmitting, isDirty } } = useForm({
     resolver: zodResolver(teamSchema),
     defaultValues: { name: team.name, shortName: team.shortName ?? '', logoUrl: team.logoUrl ?? '' },
   });
 
+  const [typedName, typedLogo] = useWatch({ control, name: ['name', 'logoUrl'] });
   const submit = handleSubmit(async ({ name, shortName, logoUrl }) => {
     try {
       await update.mutateAsync({ name, shortName: shortName || null, logoUrl: logoUrl || null });
@@ -43,6 +47,11 @@ function EditTeamForm({ team }: { team: TeamDetail }) {
         <AccountInput {...register('shortName')} id="edit-team-short" label="Short name" optional error={errors.shortName?.message} />
         <AccountInput {...register('logoUrl')} id="edit-team-logo" label="Logo URL" optional type="url" error={errors.logoUrl?.message} />
       </div>
+      {/* what the logo looks like on the match and tournament pages */}
+      <p className="workspace-logo-preview">
+        <Crest key={typedLogo} team={crestOf({ id: team.id, name: typedName || team.name, logoUrl: typedLogo || null })} letter />
+        <span>{typedLogo ? 'Your logo, as it shows on the match and tournament pages.' : 'Without a logo, the team gets a shield with its first letter.'}</span>
+      </p>
       <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
         {update.isSuccess && !isDirty && <SuccessText>Saved.</SuccessText>}
@@ -164,7 +173,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
         back={{ to: '/account/teams', label: 'My teams' }}
         eyebrow={team.tournament.name}
         title={team.shortName ? `${team.name} (${team.shortName})` : team.name}
-        subtitle={<Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>}
+        subtitle={<span className="workspace-team-identity"><Crest team={crestOf(team)} letter /><Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge></span>}
       />
       {team.status === 'rejected' && team.rejectionReason && (
         <Notice tone="error">Rejected: {team.rejectionReason}. Update the team and submit it again.</Notice>
@@ -177,9 +186,12 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
                 const user = names.get(member.userId);
                 return (
                   <li key={member.userId} className="workspace-list-row workspace-list-row--wrap">
-                    <div className="workspace-list-copy">
-                      <strong>{publicName(user)}{member.userId === accountId ? ' (you)' : ''}</strong>
-                      <span>{user ? `@${user.username}` : 'Profile unavailable'}</span>
+                    <div className="workspace-person">
+                      <PersonAvatar user={user} />
+                      <div className="workspace-list-copy">
+                        <strong>{publicName(user)}{member.userId === accountId ? ' (you)' : ''}</strong>
+                        <span>{user ? `@${user.username}` : 'Profile unavailable'}</span>
+                      </div>
                     </div>
                     <div className="workspace-row-actions">
                       {member.isLeader && <Badge tone="positive">Leader</Badge>}

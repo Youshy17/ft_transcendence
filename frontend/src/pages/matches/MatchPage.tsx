@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, PencilLine, Play, Radio } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, PencilLine, Play, Radio } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useCanRunMatches, useTournament } from '../../api/competitionQueries';
 import { apiStatus } from '../../api/errors';
@@ -8,16 +9,25 @@ import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTou
 import type { MatchTournament } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
 import type { Lineup, Match, MatchEvent } from '../../api/matchTypes';
+import { usePublicStandings } from '../../api/tournamentQueries';
 import { publicName } from '../../api/userQueries';
+import type { PublicUser } from '../../api/userTypes';
 import {
   formatKickOff, formatTime, isSecondYellow, marksOf, matchDate, resultNote, roundName, scorersOf, sidesOf, statusTag,
 } from '../../components/matches/matchModel';
 import type { PlayerMarks, Side, Sides } from '../../components/matches/matchModel';
 import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
 import { PageStatus } from '../../components/PageStatus';
+import { PageTabs, TabPanel } from '../../components/PageTabs';
+import { useTab } from '../../components/tabState';
+import type { Tab } from '../../components/tabState';
+import { PlayerPicture } from '../../components/PlayerPicture';
+import { StandingsTable } from '../../components/tournaments/StandingsTable';
 
 const BANNER_MS = 4_500;
 type NameOf = (id: string) => string;
+type UserOf = (id: string) => PublicUser | undefined;
+type MatchTab = 'summary' | 'lineups' | 'table';
 
 function BallIcon({ label }: { label: string }) {
   return (
@@ -147,6 +157,7 @@ function Timeline({ match, sides, events, nameOf, freshId }: {
                 <div>
                   <EventIcon event={event} />
                   <p><strong>{who}</strong><span>{detail}</span><span className="visually-hidden">, {(home ? sides.home : sides.away).name}</span></p>
+                  <span className="match-timeline-crest" aria-hidden="true"><Crest team={home ? sides.home : sides.away} /></span>
                 </div>
               </li>
             );
@@ -161,10 +172,10 @@ function Timeline({ match, sides, events, nameOf, freshId }: {
   );
 }
 
-function PlayerRow({ name, marks }: { name: string; marks: PlayerMarks | undefined }) {
+function PlayerRow({ name, user, color, marks }: { name: string; user: PublicUser | undefined; color: string; marks: PlayerMarks | undefined }) {
   return (
     <li>
-      <span>{name}</span>
+      <span className="match-player"><PlayerPicture user={user} name={name} color={color} />{name}</span>
       {marks && (
         <span className="match-marks">
           {marks.goals > 0 && <><BallIcon label="Goals:" />{marks.goals > 1 && marks.goals}{marks.goals === 1 && <span className="visually-hidden">1</span>}</>}
@@ -178,19 +189,45 @@ function PlayerRow({ name, marks }: { name: string; marks: PlayerMarks | undefin
   );
 }
 
-function TeamLineup({ team, lineup, marks, nameOf }: { team: Side; lineup: Lineup; marks: Map<string, PlayerMarks>; nameOf: NameOf }) {
+function TeamLineup({ team, lineup, marks, nameOf, userOf }: { team: Side; lineup: Lineup; marks: Map<string, PlayerMarks>; nameOf: NameOf; userOf: UserOf }) {
   const list = (ids: string[]) => (
     <ul role="list">
       {ids.map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
-        .map(({ id, name }) => <PlayerRow key={id} name={name} marks={marks.get(id)} />)}
+        .map(({ id, name }) => <PlayerRow key={id} name={name} user={userOf(id)} color={team.color} marks={marks.get(id)} />)}
     </ul>
   );
   return (
     <div>
-      <h3 style={{ background: team.color }}>{team.name}</h3>
+      <h3 style={{ background: team.color }}><Crest team={team} letter />{team.name}</h3>
       {lineup.starters.length === 0 ? <p>Not announced yet.</p> : <><h4>Starting</h4>{list(lineup.starters)}</>}
       {lineup.bench.length > 0 && <><h4>Bench</h4>{list(lineup.bench)}</>}
     </div>
+  );
+}
+
+const infoDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+// The facts of a match, like the details box of the score sites.
+function MatchInfo({ match, sides, tournament, onTable }: { match: Match; sides: Sides; tournament: MatchTournament | undefined; onTable: () => void }) {
+  const date = matchDate(match);
+  const note = resultNote(match, sides);
+  const facts: [string, ReactNode][] = [
+    ['Tournament', <Link key="t" to={`/tournaments/${match.tournamentId}`}>{tournament?.name ?? 'Tournament'}</Link>],
+    ...(match.round !== null ? [['Round', roundName(match, tournament)] as [string, ReactNode]] : []),
+    ['Date', date ? infoDate.format(date) : 'To be confirmed'],
+    [match.startedAt ? 'Kick-off' : 'Planned kick-off', date ? formatTime(date) : 'To be confirmed'],
+    ['Format', match.knockout ? 'Knockout: the winner goes through' : 'League: every match counts for the table'],
+    ['Match length', `2 × ${match.halfDurationMinutes || 45} min`],
+    ...(note ? [['Result', note] as [string, ReactNode]] : []),
+  ];
+  return (
+    <section className="match-panel match-info" aria-labelledby="match-info-title">
+      <h2 id="match-info-title">Match info</h2>
+      <dl>{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+      {match.knockout
+        ? <Link className="button match-outline" to={`/tournaments/${match.tournamentId}?tab=bracket`}>See the bracket<ArrowRight size={16} aria-hidden="true" /></Link>
+        : <button type="button" className="button match-outline" onClick={onTable}>See the table<ArrowRight size={16} aria-hidden="true" /></button>}
+    </section>
   );
 }
 
@@ -204,6 +241,10 @@ export default function MatchPage() {
     ...(lineups ? [lineups.home, lineups.away].flatMap((lineup) => [...lineup.starters, ...lineup.bench]) : []),
     ...events.flatMap((event) => [event.playerId, event.assistPlayerId, event.playerInId]).filter((id) => id !== null),
   ]);
+  const league = match.data ? !match.data.knockout : false;
+  const tabs: Tab<MatchTab>[] = [{ id: 'summary', label: 'Summary' }, { id: 'lineups', label: 'Lineups' }, ...(league ? [{ id: 'table' as const, label: 'Table' }] : [])];
+  const [tab, setTab] = useTab(tabs, 'summary');
+  const standings = usePublicStandings(league ? match.data?.tournamentId : undefined);
   const [goal, setGoal] = useState<MatchEvent | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
 
@@ -229,30 +270,43 @@ export default function MatchPage() {
 
   const sides = sidesOf(match.data, tournament);
   const nameOf: NameOf = (id) => publicName(players.data?.get(id), players.isPending ? '…' : 'Unknown player');
+  const userOf: UserOf = (id) => players.data?.get(id);
   const marks = marksOf(events);
+  const current = match.data;
 
   return (
     <div className="matches-page">
-      <Scoreboard match={match.data} sides={sides} tournament={tournament} events={events} nameOf={nameOf} goal={goal} />
-      <div className="wrap match-details">
-        <div>
-          <Timeline match={match.data} sides={sides} events={events} nameOf={nameOf} freshId={freshId} />
-          <section className="match-panel" aria-labelledby="match-tournament-title">
-            <h2 id="match-tournament-title">The tournament</h2>
-            <p>{tournament?.name ?? 'Tournament'}, {match.data.knockout ? 'knockout: the winner goes through.' : 'league: every match counts for the table.'}</p>
-            <Link className="button match-outline" to={`/tournaments/${match.data.tournamentId}`}>{match.data.knockout ? 'See the bracket' : 'See the table'}</Link>
+      <Scoreboard match={current} sides={sides} tournament={tournament} events={events} nameOf={nameOf} goal={goal} />
+      <PageTabs tabs={tabs} active={tab} onSelect={setTab} label="Match" idPrefix="match" />
+      <TabPanel idPrefix="match" active={tab} className="wrap match-tab">
+        {tab === 'summary' && (
+          <div className="match-summary">
+            <Timeline match={current} sides={sides} events={events} nameOf={nameOf} freshId={freshId} />
+            <MatchInfo match={current} sides={sides} tournament={tournament} onTable={() => setTab('table')} />
+          </div>
+        )}
+        {tab === 'lineups' && (
+          <section className="match-panel" aria-labelledby="lineups-title">
+            <h2 id="lineups-title">Lineups</h2>
+            {lineups ? (
+              <div className="match-lineups">
+                <TeamLineup team={sides.home} lineup={lineups.home} marks={marks} nameOf={nameOf} userOf={userOf} />
+                <TeamLineup team={sides.away} lineup={lineups.away} marks={marks} nameOf={nameOf} userOf={userOf} />
+              </div>
+            ) : <p role="status">Loading the lineups…</p>}
           </section>
-        </div>
-        <section className="match-panel" aria-labelledby="lineups-title">
-          <h2 id="lineups-title">Lineups</h2>
-          {lineups ? (
-            <div className="match-lineups">
-              <TeamLineup team={sides.home} lineup={lineups.home} marks={marks} nameOf={nameOf} />
-              <TeamLineup team={sides.away} lineup={lineups.away} marks={marks} nameOf={nameOf} />
+        )}
+        {tab === 'table' && (
+          <section className="match-panel" aria-labelledby="match-table-title">
+            <div className="tour-section-head">
+              <h2 id="match-table-title">Table</h2>
+              <Link to={`/tournaments/${current.tournamentId}?tab=table`}>{tournament?.name ?? 'Tournament'}<ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
-          ) : <p role="status">Loading the lineups…</p>}
-        </section>
-      </div>
+            {standings.data ? <StandingsTable rows={standings.data} teams={tournament?.teams} highlight={[current.homeTeamId, current.awayTeamId]} />
+              : standings.isError ? <p>The table could not be loaded.</p> : <p role="status">Loading the table…</p>}
+          </section>
+        )}
+      </TabPanel>
     </div>
   );
 }

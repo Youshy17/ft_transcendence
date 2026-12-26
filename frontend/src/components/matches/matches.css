@@ -173,3 +173,40 @@
 .match-marks { display: flex; align-items: center; gap: 5px; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
 .match-marks .match-icon { width: 17px; height: 17px; }
 .match-marks .match-icon--card { width: 12px; }
+
+/* the tabs of the match page (MatchPage.tsx) */
+.match-tab { padding-block: 22px 64px; }
+.match-summary { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
+.match-info dl { display: grid; margin: 0 0 16px; }
+.match-info dl > div { display: grid; grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.4fr); gap: 12px; padding-block: 10px; border-bottom: 1px solid #eef0ea; font-size: 0.9375rem; }
+.match-info dt { color: var(--muted); font-weight: 600; }
+.match-info dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.match-info dd a { color: var(--green); }
+.match-info .button { gap: 8px; }
+.match-panel .tour-section-head a { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-weight: 700; }
+.match-player { display: inline-flex; align-items: center; gap: 10px; }
+.match-lineups h3 { display: flex; align-items: center; gap: 10px; }
+.match-lineups h3 .match-crest { width: 26px; }
+.match-timeline-crest { display: none; }
+
+@media (max-width: 1050px) {
+  .match-summary { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* a phone: the timeline in one column, each event with its team's crest */
+@media (max-width: 760px) {
+  .match-tab { padding-block: 16px 48px; }
+  .match-timeline ol { background-position: 34px 0; }
+  .match-timeline li { grid-template-columns: 48px minmax(0, 1fr); padding-inline: 10px; }
+  .match-timeline .match-minute { grid-column: 1; }
+  .match-timeline li > div, .match-timeline [data-side='home'] > div { grid-column: 2; flex-direction: row; text-align: left; }
+  .match-timeline li p { flex: 1; }
+  .match-timeline-crest { display: inline-flex; }
+  .match-timeline-crest .match-crest { width: 20px; }
+  .match-lineups { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .match-info dl > div { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; font-size: 0.875rem; }
+  .match-panel { padding: 16px 14px; }
+  .match-timeline { padding-inline: 0; }
+  .match-timeline h2 { margin-inline: 14px; }
+  .match-versus--large .match-crest { width: 52px; }
+}

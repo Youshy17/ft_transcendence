@@ -254,6 +254,61 @@
 
 .nav-signup { white-space: nowrap; }
 .nav-profile { gap: 8px; color: var(--ink); }
+.nav-logout { gap: 7px; }
+
+/* a person's round picture (PlayerPicture.tsx) */
+.player-picture {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #dce7d8;
+  color: var(--green);
+  font-weight: 800;
+  line-height: 1;
+}
+.player-picture img { width: 100%; height: 100%; object-fit: cover; }
+
+/* tabs under the header of the match and tournament pages (PageTabs.tsx) */
+.page-tabs {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 5;
+  border-bottom: 1px solid var(--border);
+  background: var(--white);
+}
+.page-tabs-inner { display: flex; gap: clamp(4px, 2vw, 28px); overflow-x: auto; scrollbar-width: none; }
+.page-tabs-inner::-webkit-scrollbar { display: none; }
+.page-tabs button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 50px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.page-tabs button:hover { color: var(--ink); }
+.page-tabs button[aria-selected='true'] { border-bottom-color: var(--green); color: var(--green); }
+.page-tabs button:focus-visible { outline: 3px solid var(--green); outline-offset: -3px; }
+.page-tab-count { padding: 1px 7px; border-radius: 999px; background: var(--sage); color: var(--green); font-size: 0.75rem; }
+@media (max-width: 760px) {
+  .page-tabs-inner { gap: 2px; }
+  .page-tabs button { min-height: 46px; padding-inline: 7px; font-size: 0.875rem; }
+}
+@media (max-width: 420px) {
+  .page-tab-count { display: none; }
+}
+.nav-links .nav-menu-logout { display: none; }
 
 .nav-avatar {
   display: grid;
@@ -644,6 +699,16 @@
   .nav-account { gap: 8px; }
   .nav-signup { padding: 10px 12px; }
   .nav-profile-label { display: none; }
+  /* log out moves into the menu, with a line above it */
+  .nav-account .nav-logout { display: none; }
+  .nav-links .nav-menu-logout {
+    display: inline-flex;
+    gap: 9px;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    color: var(--color-danger);
+  }
 
   .menu-toggle {
     display: grid;

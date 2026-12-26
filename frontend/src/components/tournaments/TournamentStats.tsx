@@ -3,8 +3,9 @@ import { useMatchPlayers } from '../../api/matchQueries';
 import { useTournamentStats } from '../../api/statsQueries';
 import type { LeaderboardRow } from '../../api/statsTypes';
 import { publicName } from '../../api/userQueries';
-import { Crest } from '../matches/MatchParts';
-import { crestOf } from '../matches/matchModel';
+import type { PublicUser } from '../../api/userTypes';
+import { teamColor } from '../matches/matchModel';
+import { PlayerPicture } from '../PlayerPicture';
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
@@ -18,12 +19,13 @@ function Cards({ yellow, red }: { yellow: number; red: number }) {
   );
 }
 
-function Leaders({ id, title, rows, empty, nameOf, value }: {
+function Leaders({ id, title, rows, empty, nameOf, userOf, value }: {
   id: string;
   title: string;
   rows: readonly LeaderboardRow[];
   empty: string;
   nameOf: (userId: string) => string;
+  userOf: (userId: string) => PublicUser | undefined;
   value: (row: LeaderboardRow) => ReactNode;
 }) {
   return (
@@ -34,7 +36,7 @@ function Leaders({ id, title, rows, empty, nameOf, value }: {
           {rows.map((row) => (
             <li key={row.userId} className={row.rank === 1 ? 'tour-leader--first' : undefined}>
               <span className="tour-rank">{row.rank}</span>
-              {row.teamId && <Crest team={crestOf({ id: row.teamId, name: row.teamName ?? '', logoUrl: null })} />}
+              <PlayerPicture user={userOf(row.userId)} name={nameOf(row.userId)} color={row.teamId ? teamColor(row.teamId) : undefined} size={34} />
               <span className="tour-leader-name"><strong>{nameOf(row.userId)}</strong>{row.teamName && <small>{row.teamName}</small>}</span>
               <span className="tour-leader-value">{value(row)}</span>
             </li>
@@ -51,6 +53,7 @@ export function TournamentStats({ tournamentId }: { tournamentId: string }) {
   const rows = stats.data ? [...stats.data.scorers, ...stats.data.assists, ...stats.data.discipline] : [];
   const players = useMatchPlayers(rows.map((row) => row.userId));
   const nameOf = (userId: string) => publicName(players.data?.get(userId), 'Player');
+  const userOf = (userId: string) => players.data?.get(userId);
   const summary = stats.data?.summary;
 
   let content: ReactNode;
@@ -76,11 +79,11 @@ export function TournamentStats({ tournamentId }: { tournamentId: string }) {
           {tiles.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
         </dl>
         <div className="tour-leaders">
-          <Leaders id="scorers-title" title="Top scorers" rows={stats.data?.scorers ?? []} empty="No goals yet." nameOf={nameOf}
+          <Leaders id="scorers-title" title="Top scorers" rows={stats.data?.scorers ?? []} empty="No goals yet." nameOf={nameOf} userOf={userOf}
             value={(row) => <>{row.goals}<span className="visually-hidden">{row.goals === 1 ? ' goal' : ' goals'}</span></>} />
-          <Leaders id="assists-title" title="Top assists" rows={stats.data?.assists ?? []} empty="No assists yet." nameOf={nameOf}
+          <Leaders id="assists-title" title="Top assists" rows={stats.data?.assists ?? []} empty="No assists yet." nameOf={nameOf} userOf={userOf}
             value={(row) => <>{row.assists}<span className="visually-hidden">{row.assists === 1 ? ' assist' : ' assists'}</span></>} />
-          <Leaders id="discipline-title" title="Most cards" rows={stats.data?.discipline ?? []} empty="No cards yet: a clean tournament so far." nameOf={nameOf}
+          <Leaders id="discipline-title" title="Most cards" rows={stats.data?.discipline ?? []} empty="No cards yet: a clean tournament so far." nameOf={nameOf} userOf={userOf}
             value={(row) => <Cards yellow={row.yellowCards} red={row.redCards} />} />
         </div>
       </>

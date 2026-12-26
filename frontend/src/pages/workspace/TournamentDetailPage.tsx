@@ -24,6 +24,8 @@ import {
 } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
+import { Crest } from '../../components/matches/MatchParts';
+import { crestOf } from '../../components/matches/matchModel';
 import { GenderField } from './GenderField';
 import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
 
@@ -297,10 +299,13 @@ function TeamRow({ team, canJoin, requested, canReview }: { team: TeamSummary; c
     // narrow side column at any width
     <li className="workspace-list-row workspace-team-row">
       <div className="workspace-team-top">
-        <div className="workspace-list-copy">
-          <strong>{team.name}{team.shortName ? ` (${team.shortName})` : ''}</strong>
-          <span>{team.memberCount}/{team.maxPlayers} players{team.acceptsPlayers ? ' · Looking for players' : ''}</span>
-          {team.rejectionReason && <span>Reason: {team.rejectionReason}</span>}
+        <div className="workspace-person workspace-team-crest">
+          <Crest team={crestOf(team)} letter />
+          <div className="workspace-list-copy">
+            <strong>{team.name}{team.shortName ? ` (${team.shortName})` : ''}</strong>
+            <span>{team.memberCount}/{team.maxPlayers} players{team.acceptsPlayers ? ' · Looking for players' : ''}</span>
+            {team.rejectionReason && <span>Reason: {team.rejectionReason}</span>}
+          </div>
         </div>
         <div className="workspace-row-actions">
           <Badge tone={teamTone[team.status]}>{teamStatusLabels[team.status]}</Badge>

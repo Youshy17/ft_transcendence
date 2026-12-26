@@ -25,7 +25,17 @@
 .tour-table abbr { text-decoration: none; }
 .tour-table :is(th, td):nth-child(2) { width: 100%; text-align: left; }
 .tour-table tbody th span { display: flex; align-items: center; gap: 10px; min-width: 110px; overflow-wrap: anywhere; }
-.tour-table tbody tr:first-child { background: #f7faee; }
+.tour-table table:not([data-highlight]) tbody tr:first-child, .tour-table tr[data-highlight] { background: #f0f8d8; }
+.tour-table tr[data-highlight] th { font-weight: 800; }
+.tour-pos { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 6px; font-weight: 700; }
+.tour-table tbody tr:first-child .tour-pos { background: var(--green); color: var(--white); }
+.tour-table td:last-child strong { font-size: 1rem; }
+@media (max-width: 760px) {
+  .tour-goals { display: none; }
+  .tour-table :is(th, td) { padding: 9px 4px; font-size: 0.875rem; }
+  .tour-table tbody th span { gap: 7px; min-width: 0; }
+  .tour-table tbody th .match-crest { width: 18px; }
+}
 
 .tour-rounds-section > h2 { margin-bottom: 14px; font-size: 2rem; line-height: 1; text-transform: uppercase; }
 .tour-rounds { display: flex; flex-direction: column; gap: 16px; }
@@ -53,10 +63,6 @@
 .tour-section-head > span { color: var(--muted); font-size: 0.875rem; font-weight: 600; }
 
 /* Jump to a section of a long page */
-.tour-jump { display: flex; flex-wrap: wrap; gap: 8px; }
-.tour-jump a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font-size: 0.9375rem; font-weight: 700; text-decoration: none; }
-.tour-jump a:hover { border-color: var(--green); color: var(--green); }
-.tour-jump a:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 /* the page already keeps the top bar's height clear (index.css): this adds a little air */
 :is(#table, #statistics, #matches, #teams) { scroll-margin-top: 12px; }
 
@@ -92,4 +98,27 @@
   .tour-stat-tiles div { padding: 12px; }
   .tour-stat-tiles dt { font-size: 0.8125rem; }
   .tour-stat-tiles dd { font-size: 2.125rem; }
+}
+
+/* the tabs of the tournament page (TournamentPage.tsx) */
+.tour-tab { padding-block: 24px 64px; }
+.tour-overview { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+.tour-overview-main, .tour-overview-side { display: grid; gap: 20px; min-width: 0; }
+.tour-overview .match-group li { flex-basis: 100%; }
+.tour-more { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer; }
+.tour-more:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tour-more:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; border-radius: 4px; }
+.tour-empty { padding: 22px 20px; color: var(--muted); }
+.tour-round-picker { align-items: center; justify-content: center; gap: 10px; padding-block: 10px; }
+.tour-round-picker button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--white); color: var(--green); cursor: pointer; }
+.tour-round-picker button:disabled { opacity: 0.35; cursor: default; }
+.tour-round-picker button:not(:disabled):hover { border-color: var(--green); }
+.tour-round-picker select { min-height: 40px; padding: 0 34px 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-weight: 800; text-transform: uppercase; }
+.tour-round-picker :is(button, select):focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+
+@media (max-width: 1050px) {
+  .tour-overview { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .tour-tab { padding-block: 16px 48px; }
 }
