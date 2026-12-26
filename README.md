@@ -27,7 +27,7 @@
 | Docker with Docker Compose v2 | Regular or rootless. On Windows, use WSL 2 |
 | GNU Make, Bash, OpenSSL | Used by `make init` |
 | Google Chrome | Latest stable version |
-| Memory | `make up` runs 11 containers. `make up-all` runs 22, including Elasticsearch, and needs much more RAM |
+| Memory | `make up` runs 10 containers. `make up-all` runs 21, including Elasticsearch, and needs much more RAM |
 
 Node.js is not needed on your machine: it runs inside the containers.
 
@@ -69,6 +69,8 @@ These must be filled in by hand:
 |---|---|
 | `make` | Lists every command |
 | `make ps` | Containers and their health |
+| `make up` again | Rebuilds the front end after a change in `frontend/` |
+| `make restart s=auth-service` | Restarts one service after a change in its code |
 | `make logs s=auth-service` | Follows the logs of one container |
 | `make down` | Stops everything and keeps the data |
 | `make backup-now`, `make backup-test` | Makes a backup, checks that the latest one restores |
@@ -131,7 +133,7 @@ These must be filled in by hand:
 ```mermaid
 flowchart LR
   B[Browser] -->|HTTPS, WSS| C[Caddy]
-  C --> F[frontend]
+  C --> F[built React files]
   C --> A[auth-service]
   C --> U[user-service]
   C --> K[competition-service]

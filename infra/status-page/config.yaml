@@ -6,7 +6,7 @@ ui:
 endpoints:
   # Web entrance and front-end
   - { name: caddy, group: web, url: "http://caddy/healthz", interval: 30s, conditions: ["[STATUS] == 200"] }
-  - { name: frontend, group: web, url: "tcp://frontend:4200", interval: 30s, conditions: ["[CONNECTED] == true"] }
+  - { name: frontend, group: web, url: "https://caddy/", client: { insecure: true }, interval: 30s, conditions: ["[STATUS] == 200"] }
 
   # Back-end services: /health answers 200 only when their database (and Redis/RabbitMQ) work
   - { name: auth-service, group: services, url: "http://auth-service:3001/health", interval: 30s, conditions: ["[STATUS] == 200"] }

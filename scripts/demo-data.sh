@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 
 # demo accounts end with @demo.example; demo tournaments belong to organizer@demo.example
 sql() { docker compose exec -T postgres sh -c 'psql -qtA -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
-js() { docker compose exec -T auth-service node - "$1" < scripts/demo-data.js; }
+# demo-data.js refuses to run in production: only this command is told "development", the services stay in production
+js() { docker compose exec -T -e NODE_ENV=development auth-service node - "$1" < scripts/demo-data.js; }
 
 add() {
   if [ "$(sql <<< "SELECT to_regclass('matches.outbox') IS NULL")" = t ]; then

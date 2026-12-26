@@ -21,7 +21,6 @@ x-node-service: &node-service      # settings shared by the 6 back-end services
   init: true
   networks: [ft-net]
   logging: *logging
-  # Development: restart automatically when a file in src/ changes
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PORT}/health >/dev/null || exit 1"]
     interval: 10s
@@ -45,7 +44,6 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
-  frontend_node_modules:
   auth-service_node_modules:
   user-service_node_modules:
   user-avatars:
@@ -56,10 +54,12 @@ volumes:
 
 services:
   # ===============================================================
-  #  THE FRONT DOOR
+  #  THE FRONT DOOR (also serves the React front-end)
   # ===============================================================
   caddy:
-    image: caddy:2.11-alpine
+    build:                               # Caddy + the built React front-end (in /srv)
+      context: .
+      dockerfile: infra/caddy/Dockerfile
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
@@ -79,25 +79,7 @@ services:
       retries: 5
 
   # ===============================================================
-  #  FRONT-END (React + Vite dev server)
-  # ===============================================================
-  frontend:
-    build: ./infra/node-service
-    restart: unless-stopped
-    volumes:
-      - ./frontend:/app                            # your code (shared with the container)
-      - frontend_node_modules:/app/node_modules    # libraries stay inside Docker
-    networks: [ft-net]
-    logging: *logging
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4200/ >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 180s       # first npm install + Vite start can be slow
-
-  # ===============================================================
-  #  BACK-END SERVICES (Express.js), one container each
+  #  BACK-END SERVICES (NestJS and Express), one container each
   # ===============================================================
   auth-service:
     <<: *node-service
@@ -105,7 +87,7 @@ services:
     volumes: ["./services/auth-service:/app", "auth-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro", "./infra/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro"]
     environment:
       <<: *service-urls
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: auth-service
       PORT: "3001"
       ROUTE_PREFIX: /api/auth
@@ -135,7 +117,7 @@ services:
     volumes: ["./services/user-service:/app", "user-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro", "user-avatars:/data/avatars"]
     environment:
       <<: *service-urls
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: user-service
       PORT: "3002"
       ROUTE_PREFIX: /api/users
@@ -155,7 +137,7 @@ services:
     volumes: ["./services/competition-service:/app", "competition-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: competition-service
       PORT: "3003"
       ROUTE_PREFIX: /api/competitions
@@ -173,7 +155,7 @@ services:
     volumes: ["./services/match-service:/app", "match-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: match-service
       PORT: "3004"
       ROUTE_PREFIX: /api/matches
@@ -193,7 +175,7 @@ services:
     volumes: ["./services/stats-service:/app", "stats-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
       <<: *service-urls
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: stats-service
       PORT: "3005"
       ROUTE_PREFIX: /api/stats
@@ -212,7 +194,7 @@ services:
     build: ./infra/node-service
     volumes: ["./services/notification-service:/app", "notification-service_node_modules:/app/node_modules", "./infra/keys/jwt_public.pem:/run/keys/jwt_public.pem:ro"]
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       SERVICE_NAME: notification-service
       PORT: "3006"
       ROUTE_PREFIX: /api/notifications

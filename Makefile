@@ -19,7 +19,7 @@ init: ## First-time setup: .env with random passwords, JWT keys
 	@./scripts/gen-env.sh
 	@./scripts/gen-keys.sh
 
-up: ## Start the 11 core containers (website, services, database...)
+up: ## Start the 10 core containers (website, services, database...)
 	$(CORE) up -d --build --wait --wait-timeout 600
 
 up-all: ## Start core + monitoring + logging + status page and backups
