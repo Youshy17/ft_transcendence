@@ -1,7 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../session/sessionContext';
 import type { Bracket, CreateTeam, CreateTournament, Fixture, Moderator, MyTeam, Paged, StandingRow, TeamDetail, TeamRequest, TeamSummary, Tournament, UpdateTeam, UpdateTournament } from './competitionTypes';
-import { apiStatus } from './errors';
 import { dataOf, queryString, useAccountId, useCanOrganize, useIsAdmin } from './queryHelpers';
 import type { ApiPath } from './request';
 
@@ -17,7 +16,7 @@ function useCompetitionRead() {
   return { request, accountId, base: competitionKey(accountId), enabled: accountId !== null };
 }
 
-const MAX_ORGANIZED_PAGES = 10;
+const MAX_LIST_PAGES = 10;
 
 // The tournaments the caller runs, drafts included, newest first: all of them for an admin, their own for an organizer.
 // competition-service cannot filter by creator, so this reads its pages (50 each, at most 500) and filters here.
@@ -31,7 +30,7 @@ export function useOrganizedTournaments() {
     queryFn: async ({ signal }) => {
       // by id: a tournament created between two reads moves the others to the next page
       const found = new Map<string, Tournament>();
-      for (let page = 1; page <= MAX_ORGANIZED_PAGES; page++) {
+      for (let page = 1; page <= MAX_LIST_PAGES; page++) {
         const { items, total, limit } = dataOf(await request<Paged<Tournament>>(
           `${BASE}/tournaments${queryString({ limit: 50, sort: 'createdAt', order: 'desc', page })}`,
           { signal },
@@ -63,15 +62,10 @@ export function useIsListedModerator(tournamentId: string | undefined, enabledWh
   });
 }
 
-// Tournaments checked at most for "am I a moderator?", newest first, and how many questions go at once.
-const MODERATION_CHECKS = 50;
-const CHECKS_AT_ONCE = 6;
-
-// The tournaments the caller is on the moderator list of. competition-service has no route for that list yet, so this
-// asks "am I a moderator?" about each of the 50 newest tournaments the caller didn't make. Not for admins: they run
-// every tournament already.
+// The tournaments the caller is on the moderator list of, newest first (competition-service's GET tournaments/moderated,
+// drafts left out), at most 500. Not for admins: they run every tournament already.
 export function useModeratedTournaments() {
-  const { request, accountId, base, enabled } = useCompetitionRead();
+  const { request, base, enabled } = useCompetitionRead();
   const isAdmin = useIsAdmin();
   const queryClient = useQueryClient();
   return useQuery({
@@ -79,29 +73,18 @@ export function useModeratedTournaments() {
     enabled: enabled && !isAdmin,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
-      const { items } = dataOf(await request<Paged<Tournament>>(
-        `${BASE}/tournaments${queryString({ limit: MODERATION_CHECKS, sort: 'createdAt', order: 'desc' })}`,
-        { signal },
-      ));
-      const candidates = items.filter((t) => t.createdById !== accountId && t.status !== 'draft');
-      const found: Tournament[] = [];
-      for (let start = 0; start < candidates.length; start += CHECKS_AT_ONCE) {
-        const batch = candidates.slice(start, start + CHECKS_AT_ONCE);
-        const answers = await Promise.all(batch.map(async (t) => {
-          try {
-            return dataOf(await request<{ isModerator: boolean }>(`${BASE}/tournaments/${t.id}/moderators/me`, { signal })).isModerator;
-          } catch (error) {
-            if (apiStatus(error) === 404) return false; // hidden in the meantime
-            throw error;
-          }
-        }));
-        batch.forEach((t, index) => {
-          // the tournament page then knows without asking again
-          queryClient.setQueryData([...base, 'tournament', t.id, 'moderators', 'me'], answers[index]);
-          if (answers[index]) found.push(t);
-        });
+      const found = new Map<string, Tournament>();
+      for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+        const { items, total, limit } = dataOf(await request<Paged<Tournament>>(
+          `${BASE}/tournaments/moderated${queryString({ limit: 50, sort: 'createdAt', order: 'desc', page })}`,
+          { signal },
+        ));
+        for (const t of items) found.set(t.id, t);
+        if (page * limit >= total) break;
       }
-      return found;
+      // the tournament page then knows without asking again
+      for (const id of found.keys()) queryClient.setQueryData([...base, 'tournament', id, 'moderators', 'me'], true);
+      return [...found.values()];
     },
   });
 }
