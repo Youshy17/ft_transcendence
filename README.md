@@ -127,6 +127,8 @@ These must be filled in by hand:
 
 ### Architecture
 
+**The application** (`make up`, 10 containers)
+
 ```mermaid
 flowchart LR
   B[Browser] -->|HTTPS, WSS| C[Caddy]
@@ -143,6 +145,41 @@ flowchart LR
 ```
 
 The browser only talks to Caddy. Services call each other on the private Docker network or exchange events.
+
+**The DevOps tools** (added by `make up-all`, 11 more containers)
+
+```mermaid
+flowchart LR
+  APP[Application containers]
+  P[(PostgreSQL)]
+  AV[Uploaded avatars]
+  HOST[Host machine]
+
+  subgraph LOG[Logging]
+    FB[Filebeat] --> LS[Logstash] --> ES[(Elasticsearch)] --> KB[Kibana]
+  end
+  subgraph MON[Monitoring]
+    NE[node-exporter] --> PR[Prometheus]
+    CA[cAdvisor] --> PR
+    PE[postgres-exporter] --> PR
+    PR --> GR[Grafana]
+  end
+  subgraph OPS[Status page and backups]
+    GA[Gatus]
+    BK[backup] --> BF[backups folder]
+  end
+
+  APP -->|logs| FB
+  APP -->|metrics of the 6 services| PR
+  APP -->|container usage| CA
+  APP -->|health checks| GA
+  HOST -->|CPU, memory, disk| NE
+  P --> PE
+  P -->|dump every 24 h| BK
+  AV --> BK
+```
+
+Arrows follow the data: the tools read from the application, which works the same without them. Filebeat, cAdvisor and Gatus also cover PostgreSQL, Redis and RabbitMQ, and the first two read the DevOps containers as well. The web pages of these tools do not go through Caddy: they open only on the machine that runs the project (`make urls`).
 
 ## Database Schema
 
