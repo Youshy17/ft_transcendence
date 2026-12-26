@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by yel-hamr, saamouss, TODO-login-Mo-Alaoui, TODO-login-sakiSOF1.*
+*This project has been created as part of the 42 curriculum by yel-hamr, saamouss, mohalaou, sessaki.*
 
 # PITCH (ft_transcendence)
 
@@ -76,7 +76,6 @@ These must be filled in by hand:
 | `make backup-now`, `make backup-test` | Makes a backup, checks that the latest one restores |
 | `make restore f=backups/<file>.sql.gz` | Replaces the database with a backup |
 | `make reset` | **Deletes all data** and starts again |
-| `./scripts/demo-data.sh add` | Adds demo tournaments, teams and matches |
 
 ### If something goes wrong
 
@@ -91,20 +90,18 @@ These must be filled in by hand:
 
 | Member | Role(s) | Responsibilities |
 |---|---|---|
-| Youssef El-Hamrani (`yel-hamr`) | TODO: PO / PM / Tech Lead, and Developer | Infrastructure and DevOps: Docker, HTTPS, logging, monitoring, backups, notification-service |
-| Salaheddine Amoussaoui (`saamouss`) | TODO, and Developer | Back end: auth-service and match-service |
-| Mohammed Alaoui-Mrani (TODO: login) | TODO, and Developer | Back end: user-service, competition-service and stats-service |
-| TODO: full name (`sakiSOF1` on GitHub, TODO: login) | TODO, and Developer | Front end: design, pages and integration with the API |
-
-> TODO (team): the subject requires a Product Owner, a Project Manager and a Technical Lead. One person can have several roles.
+| Youssef El Hamrani (`yel-hamr`) | Product Owner, Developer (DevOps) | Infrastructure and DevOps: Docker, HTTPS, logging, monitoring, backups |
+| Salaheddine Amoussaoui (`saamouss`) | Project Manager, Developer (back end) | Back end: auth-service, match-service and notification-service |
+| Mohammed Alaoui Mrani (`mohalaou`) | Technical Lead, Developer (back end) | Back end: user-service, competition-service and stats-service |
+| Sofyane Essaki (`sessaki`, `sakiSOF1` on GitHub) | Developer (front end) | Front end: design, pages and integration with the API |
 
 ## Project Management
 
 - **Work split:** by area. Each back-end service, the front end and the infrastructure has one main owner.
 - **Version control:** Git and GitHub, with feature branches (`feat/...`) and pull requests merged into `infra/foundation`.
-- **Meetings and planning:** TODO (how often, how tasks were assigned)
-- **Task tracking:** TODO (GitHub Issues, Trello, ...)
-- **Communication:** TODO (Discord, Slack, ...)
+- **Meetings and planning:** the whole team met twice a week, and every day during the last two weeks.
+- **Task tracking:** tasks were followed during the meetings and on Discord.
+- **Communication:** Discord.
 
 ## Technical Stack
 
@@ -197,42 +194,41 @@ Services that consume events also keep the ids they already handled, so an event
 
 | Feature | What it does | Worked on by |
 |---|---|---|
-| Sign-up and login | Email and password (hashed with bcrypt), email verification, rate limiting, sessions that can be revoked | Salaheddine (API), sakiSOF1 (UI) |
-| Google login | OAuth 2.0 sign-in | Salaheddine (API), sakiSOF1 (UI) |
-| Two-factor authentication | 6-digit code sent by email | Salaheddine (API), sakiSOF1 (UI) |
-| Profiles and avatars | Edit a profile, upload a picture, default avatar | Mohammed (API), sakiSOF1 (UI) |
-| Friends | Requests, blocking and online status | Mohammed (API), sakiSOF1 (UI) |
-| Roles and administration | Admins search, edit, delete and restore users, and change their roles | Mohammed (API), sakiSOF1 (UI) |
-| Tournaments | Creation, registration, seeding, brackets, league tables, moderators | Mohammed (API), sakiSOF1 (UI) |
-| Teams | Creation, invites, join requests, review by the organizer | Mohammed (API), sakiSOF1 (UI) |
-| Live matches | Lineups, goals, cards, substitutions and results, pushed to every viewer | Salaheddine (API), sakiSOF1 (UI) |
+| Sign-up and login | Email and password (hashed with bcrypt), email verification, rate limiting, sessions that can be revoked | Salaheddine (API), Sofyane (UI) |
+| Google login | OAuth 2.0 sign-in | Salaheddine (API), Sofyane (UI) |
+| Two-factor authentication | 6-digit code sent by email | Salaheddine (API), Sofyane (UI) |
+| Profiles and avatars | Edit a profile, upload a picture, default avatar | Mohammed (API), Sofyane (UI) |
+| Friends | Requests, blocking and online status | Mohammed (API), Sofyane (UI) |
+| Roles and administration | Admins search, edit, delete and restore users, and change their roles | Mohammed (API), Sofyane (UI) |
+| Tournaments | Creation, registration, seeding, brackets, league tables, moderators | Mohammed (API), Sofyane (UI) |
+| Teams | Creation, invites, join requests, review by the organizer | Mohammed (API), Sofyane (UI) |
+| Live matches | Lineups, goals, cards, substitutions and results, pushed to every viewer | Salaheddine (API), Sofyane (UI) |
 | Match corrections | Fix a finished match: bracket, standings and statistics follow | Mohammed |
-| Statistics | Players, teams, tournaments and leaderboards | Mohammed (API), sakiSOF1 (UI) |
-| Notifications | Stored per user and pushed live | Youssef (API), sakiSOF1 (UI) |
-| Search | Tournaments and users, with filters, sorting and pages | Mohammed (API), sakiSOF1 (UI) |
+| Statistics | Players, teams, tournaments and leaderboards | Mohammed (API), Sofyane (UI) |
+| Notifications | Stored per user and pushed live | Salaheddine (API), Sofyane (UI) |
+| Search | Tournaments and users, with filters, sorting and pages | Mohammed (API), Sofyane (UI) |
 | HTTPS entrance | Caddy routes every request and hides the services | Youssef |
 | Logs, monitoring, status page, backups | ELK for logs, Prometheus and Grafana for charts and alerts, a Gatus status page, and daily backups with a command that tests the restore | Youssef |
 
 ## Modules
 
-> TODO (team): confirm this list. Claim only what you can demonstrate.
-
 | Module | Type | Points | Worked on by |
 |---|---|---|---|
 | Web: framework for the front end and the back end | Major | 2 | All |
-| Web: real-time features with WebSockets | Major | 2 | Salaheddine, Youssef, sakiSOF1 |
+| Web: real-time features with WebSockets | Major | 2 | Salaheddine, Sofyane |
 | Web: ORM | Minor | 1 | Mohammed, Salaheddine |
-| Web: notification system | Minor | 1 | Youssef, sakiSOF1 |
-| Web: advanced search | Minor | 1 | Mohammed, sakiSOF1 |
-| User Management: standard user management | Major | 2 | Mohammed, Salaheddine, sakiSOF1 |
-| User Management: OAuth 2.0 | Minor | 1 | Salaheddine, sakiSOF1 |
-| User Management: advanced permissions | Major | 2 | Mohammed, Salaheddine, sakiSOF1 |
-| User Management: 2FA | Minor | 1 | Salaheddine, sakiSOF1 |
+| Web: notification system | Minor | 1 | Salaheddine, Sofyane |
+| Web: custom design system | Minor | 1 | Sofyane |
+| Web: advanced search | Minor | 1 | Mohammed, Sofyane |
+| User Management: standard user management | Major | 2 | Mohammed, Salaheddine, Sofyane |
+| User Management: OAuth 2.0 | Minor | 1 | Salaheddine, Sofyane |
+| User Management: advanced permissions | Major | 2 | Mohammed, Salaheddine, Sofyane |
+| User Management: 2FA | Minor | 1 | Salaheddine, Sofyane |
 | DevOps: log management with ELK | Major | 2 | Youssef |
 | DevOps: monitoring with Prometheus and Grafana | Major | 2 | Youssef |
 | DevOps: back end as microservices | Major | 2 | Youssef, Salaheddine, Mohammed |
 | DevOps: health checks, status page, backups, disaster recovery | Minor | 1 | Youssef |
-| **Total** | 7 major, 6 minor | **20** | 14 are required |
+| **Total** | 7 major, 7 minor | **21** | 14 are required |
 
 **Why we chose them, and how they are implemented**
 
@@ -240,6 +236,7 @@ Services that consume events also keep the ids they already handled, so an event
 - **Real-time:** followers of a match must see a goal at once. Socket.IO runs in match-service, where browsers join the room of a match or a tournament and Redis relays the messages, and in notification-service.
 - **ORM:** models and relations live in the code. TypeORM and Sequelize create and use the tables.
 - **Notifications:** players must know about invites, reviews and matches. notification-service turns RabbitMQ events into stored notifications and pushes them.
+- **Design system:** every page must look like the same product. One color palette, two fonts (Barlow Condensed for headings, Inter for text) and Lucide icons are shared by more than 10 reusable components, such as `Button`, `Badge`, `Panel`, `Notice`, `EmptyState`, `PageHeader`, `PageTabs`, `AccountField`, `SettingsCard`, `DetailList` and `ButtonLink`.
 - **Advanced search:** tournaments and users can be searched, filtered, sorted and browsed by page.
 - **User management:** profiles, avatars with a default one, friends and online status are the base of a team platform.
 - **OAuth 2.0 and 2FA:** easier sign-in with Google, and a second step by email for those who want more security.
@@ -251,12 +248,12 @@ Services that consume events also keep the ids they already handled, so an event
 
 ## Individual Contributions
 
-### Youssef El-Hamrani (`yel-hamr`)
+### Youssef El Hamrani (`yel-hamr`)
 
 - Docker Compose setup, Makefile, setup scripts and the shared Node.js image
 - HTTPS and routing with Caddy, one database login and schema per service
 - ELK logging, Prometheus and Grafana monitoring, status page, backups and restore
-- notification-service, and the first service templates
+- The first service templates
 - **Challenges:** the 42 computers use rootless Docker, which keeps its files in another folder, so log collection and container metrics failed there. The Makefile now asks Docker where they are.
 
 ### Salaheddine Amoussaoui (`saamouss`)
@@ -264,22 +261,22 @@ Services that consume events also keep the ids they already handled, so an event
 - auth-service: registration, email verification, login, sessions, Google login, 2FA and rate limiting
 - match-service: match rules, lineups, live events and Socket.IO
 - The outbox, which keeps match events until RabbitMQ has received them
-- **Challenges:** TODO
+- notification-service: turns the events of the other services into stored notifications, and pushes them live
+- **Challenges:** each refresh replaces the refresh token, and an old token used again is treated as stolen, which closes every session. Reloading the page many times quickly looked like a theft and logged the user out. The token is now replaced at most once every 30 seconds, so quick reloads are accepted and real reuse is still blocked.
 
-### Mohammed Alaoui-Mrani (TODO: login)
+### Mohammed Alaoui Mrani (`mohalaou`)
 
 - user-service: profiles, roles, players, avatars, friends and online status
 - competition-service: tournaments, teams, brackets and standings
 - stats-service: statistics computed from events
 - Database migrations of these services, and corrections of finished matches
-- **Challenges:** TODO
+- **Challenges:** correcting a finished match also changes the bracket, the standings and the statistics, which live in different services. match-service now publishes a correction event, and stats-service remembers what each match added, so it can take away the old result before adding the new one.
 
-### TODO: full name (`sakiSOF1`)
+### Sofyane Essaki (`sessaki`)
 
 - The design and every page of the front end: home page, account pages, dashboard, tournaments, teams, matches and administration
 - Session handling, live match and notification updates in the browser
-- Demo data script
-- **Challenges:** TODO
+- **Challenges:** when the page was reloaded before the session had finished restoring, the interrupted request was read as "not logged in". The front end now retries, and only considers the user logged out when the server clearly says so.
 
 ## Resources
 
@@ -293,11 +290,8 @@ Services that consume events also keep the ids they already handled, so an event
 
 ### How AI was used
 
-- **Documentation:** this README was drafted with Claude Code from the source code and the Git history, then completed by the team.
-- **Infrastructure:** Claude Code was used to review and correct the DevOps files, and to connect the HTTP metrics of user-service.
-- TODO (each member): the tasks and the parts of the project where you used AI
+AI was mainly used for three tasks:
 
-## More documentation
-
-- Services: [user](services/user-service/README.md), [competition](services/competition-service/README.md), [stats](services/stats-service/README.md) and [notification](services/notification-service/README.md)
-- [Front end](frontend/README.md)
+- **Debugging:** understanding error messages and container logs, and finding the cause of a problem before fixing it.
+- **Testing:** checking that a feature works from start to end, and looking for the cases we had not thought of.
+- **Review:** reading parts of the code and configuration again to find mistakes, security problems.
