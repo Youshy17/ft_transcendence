@@ -299,7 +299,7 @@ Services that consume events also keep the ids they already handled, so an event
 - match-service: match rules, lineups, live events and Socket.IO
 - The outbox, which keeps match events until RabbitMQ has received them
 - notification-service: turns the events of the other services into stored notifications, and pushes them live
-- **Challenges:** each refresh replaces the refresh token, and an old token used again is treated as stolen, which closes every session. Reloading the page many times quickly looked like a theft and logged the user out. The token is now replaced at most once every 30 seconds, so quick reloads are accepted and real reuse is still blocked.
+- **Challenges:** Keeping microservices in sync. When a match finished, the result was saved, but the RabbitMQ message could be lost if RabbitMQ was down. We now save the message in an outbox table, and a job retries every 5 seconds until it is sent.
 
 ### Mohammed Alaoui Mrani (`mohalaou`)
 
