@@ -73,7 +73,7 @@ These must be filled in by hand:
 | `make restart s=auth-service` | Restarts one service after a change in its code |
 | `make logs s=auth-service` | Follows the logs of one container |
 | `make down` | Stops everything and keeps the data |
-| `make backup-now`, `make backup-test` | Makes a backup, checks that the latest one restores |
+| `make backup-now` | Makes a backup now |
 | `make restore f=backups/<file>.sql.gz` | Replaces the database with a backup |
 | `make reset` | **Deletes all data** and starts again |
 
@@ -245,7 +245,7 @@ Services that consume events also keep the ids they already handled, so an event
 | Notifications | Stored per user and pushed live | Salaheddine (API), Sofyane (UI) |
 | Search | Tournaments and users, with filters, sorting and pages | Mohammed (API), Sofyane (UI) |
 | HTTPS entrance | Caddy routes every request and hides the services | Youssef |
-| Logs, monitoring, status page, backups | ELK for logs, Prometheus and Grafana for charts and alerts, a Gatus status page, and daily backups with a command that tests the restore | Youssef |
+| Logs, monitoring, status page, backups | ELK for logs, Prometheus and Grafana for charts and alerts, a Gatus status page, and daily backups with a command that restores one | Youssef |
 
 ## Modules
 
@@ -281,7 +281,7 @@ Services that consume events also keep the ids they already handled, so an event
 - **ELK:** with this many containers, logs must be in one place. Filebeat collects them, Logstash structures them, Elasticsearch stores them and Kibana shows a dashboard. Logs are archived in daily snapshots kept 90 days, and deleted from the live index after 14 days. Every access needs a password.
 - **Prometheus and Grafana:** metrics of the services, containers, host and database, two custom dashboards, and six alert rules. Grafana needs a login.
 - **Microservices:** six services with their own data, talking through REST and RabbitMQ.
-- **Health and backups:** Docker health checks, a status page, a backup every 24 hours, and commands to check and restore one.
+- **Health and backups:** Docker health checks, a status page, a backup every 24 hours, and a command that checks a backup before restoring it.
 
 ## Individual Contributions
 

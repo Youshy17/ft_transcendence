@@ -9,7 +9,7 @@ ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
                        -f docker-compose.logging.yml -f docker-compose.ops.yml
 
 .PHONY: help init up up-all down ps logs restart build reset fclean \
-        psql redis-cli backup-now backup-test restore urls
+        psql redis-cli backup-now restore urls
 
 help:
 	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
@@ -54,9 +54,6 @@ redis-cli: ## Open a Redis shell (already logged in)
 
 backup-now: ## Make a database backup now (restarting the backup container dumps immediately)
 	$(ALL) restart backup
-
-backup-test: ## Restore the latest backup into a scratch database and check it
-	./scripts/backup-test.sh
 
 restore: ## DISASTER RECOVERY: make restore f=backups/<file>.sql.gz
 	./scripts/restore-backup.sh $(f)
