@@ -1,4 +1,4 @@
-# secrets and generated files
+
 .env
 *.key
 *.crt
@@ -8,16 +8,15 @@ services/match-service/migrations
 backups/*
 !backups/.gitkeep
 
-# dependencies and build output
+
 node_modules/
 dist/
 .angular/
 services/auth-service/test
 
-# OS / editor noise
+
 .DS_Store
 .idea/
 *.swp
 
-#local docker compose files
 compose.auth-local.yaml

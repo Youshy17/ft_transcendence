@@ -1,7 +1,6 @@
-# ft_transcendence - every command the team needs. Run "make" to list them.
 .DEFAULT_GOAL := help
 
-# Rootless Docker (42 machines) keeps its files elsewhere: ask Docker (filebeat and cadvisor mount them)
+# Rootless Docker keeps its files elsewhere: ask Docker (filebeat and cadvisor mount them)
 export DOCKER_ROOT_DIR ?= $(shell docker info -f '{{.DockerRootDir}}' 2>/dev/null)
 export DOCKER_SOCKET ?= $(shell docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null | sed -n 's|^unix://||p')
 
@@ -12,10 +11,10 @@ ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
 .PHONY: help init up up-all down ps logs restart build reset fclean \
         psql redis-cli backup-now backup-test restore urls
 
-help: ## Show this help
+help:
 	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
 
-init: ## First-time setup: .env with random passwords, JWT keys
+init:
 	@./scripts/gen-env.sh
 	@./scripts/gen-keys.sh
 

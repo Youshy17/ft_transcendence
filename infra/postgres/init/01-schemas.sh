@@ -1,8 +1,5 @@
 #!/bin/bash
-# Runs once, when the database is created (empty volume).
-# Each service gets its own login and its own schema, and can't touch the others'.
-# "exporter" (monitoring) and "backup" can only read.
-# Passwords come from .env.
+
 set -e
 psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<SQL
 REVOKE ALL ON SCHEMA public FROM PUBLIC;

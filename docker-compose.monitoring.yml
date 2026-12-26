@@ -1,4 +1,3 @@
-# Monitoring: Prometheus (metrics + alert rules) + Grafana + exporters.
 x-logging: &logging
   driver: json-file
   options:
@@ -12,8 +11,8 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=15d      # keep metrics 15 days...
-      - --storage.tsdb.retention.size=2GB      # ...or until 2 GB, whichever comes first
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
       - --web.enable-lifecycle
     volumes:
       - ./infra/prometheus:/etc/prometheus:ro
@@ -53,7 +52,7 @@ services:
       retries: 10
       start_period: 20s
 
-  node-exporter:                       # the machine: CPU, RAM, disk
+  node-exporter:
     image: prom/node-exporter:v1.8.2
     restart: unless-stopped
     command:
@@ -67,7 +66,7 @@ services:
     networks: [ft-net]
     logging: *logging
 
-  cadvisor:                            # every container: CPU, RAM, network
+  cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     restart: unless-stopped
     privileged: true
@@ -80,7 +79,7 @@ services:
     networks: [ft-net]
     logging: *logging
 
-  postgres-exporter:                   # the database (uses the read-only "exporter" role)
+  postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.15.0
     restart: unless-stopped
     environment:

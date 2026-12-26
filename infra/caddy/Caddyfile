@@ -1,5 +1,3 @@
-# Caddy: the only entrance to the website. HTTPS and routes to the services.
-# Docs: https://caddyserver.com/docs/caddyfile
 {
 	auto_https disable_redirects # we redirect HTTP ourselves (the public port is 8443, not 443)
 	default_sni localhost # clients that send no hostname get the localhost certificate
@@ -16,7 +14,6 @@
 }
 
 # JSON access logs on stdout -> Filebeat -> Logstash -> Elasticsearch.
-# Caddy already hides cookies and Authorization; we also hide Google login codes.
 (access_log) {
 	log_skip /healthz
 	log {

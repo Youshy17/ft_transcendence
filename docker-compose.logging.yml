@@ -1,4 +1,3 @@
-# Logging: Filebeat -> Logstash -> Elasticsearch -> Kibana (password protected).
 x-logging: &logging
   driver: json-file
   options:
@@ -9,8 +8,8 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
     restart: unless-stopped
-    user: root                                     # only to prepare /archive: Elasticsearch itself runs as user 1000
-    command:                                       # elk-setup.sh waits in the background, then creates users, retention...
+    user: root
+    command:
       - bash
       - -c
       - |
@@ -20,15 +19,15 @@ services:
         exec setpriv --reuid=1000 --regid=0 --clear-groups docker-entrypoint.sh eswrapper
     environment:
       discovery.type: single-node
-      xpack.security.enabled: "true"               # login required
-      xpack.security.http.ssl.enabled: "false"     # plain http inside the private network
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
       xpack.security.transport.ssl.enabled: "false"
-      node.store.allow_mmap: "false"               # works without changing kernel settings (no sudo needed)
+      node.store.allow_mmap: "false"
       ES_JAVA_OPTS: -Xms512m -Xmx512m
       path.repo: /archive
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
-      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}      # used by elk-setup.sh
-      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD}  # used by elk-setup.sh
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD}
     volumes:
       - es_data:/usr/share/elasticsearch/data
       - es_archive:/archive
@@ -37,7 +36,7 @@ services:
       - "127.0.0.1:9200:9200"
     networks: [ft-net]
     logging: *logging
-    healthcheck:                                   # healthy = the setup is done and the cluster works
+    healthcheck:
       test: ["CMD-SHELL", "test -f /tmp/ready && curl -s -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
       interval: 10s
       timeout: 5s
@@ -64,7 +63,7 @@ services:
       retries: 20
       start_period: 40s
 
-  filebeat:                             # reads the log file of every container
+  filebeat:
     image: docker.elastic.co/beats/filebeat:8.14.3
     restart: unless-stopped
     user: root

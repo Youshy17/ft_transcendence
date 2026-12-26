@@ -1,11 +1,6 @@
 #!/bin/sh
-# Backs up the database and the avatars now, then every 24 hours.
-# Connection settings come from PGHOST, PGUSER, PGPASSWORD and PGDATABASE
-# (set in docker-compose.ops.yml).
-#   <database>-<date>.sql.gz   a normal backup
-#   empty-<date>.sql.gz        the database had no account yet: never restore this one
-#   avatars-<date>.tar.gz      the uploaded pictures
-set -o pipefail   # make "pg_dump | gzip" fail if pg_dump fails
+
+set -o pipefail
 
 while true; do
   date=$(date +%Y%m%d-%H%M%S)

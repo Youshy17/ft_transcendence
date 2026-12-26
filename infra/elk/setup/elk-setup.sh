@@ -1,9 +1,5 @@
 #!/bin/bash
-# Prepares the log stack. Runs in the background of the elasticsearch container at every start
-# (see docker-compose.logging.yml), so it is safe to run again:
-#   1. passwords and users: Kibana's account, and a Logstash user that may only write ft-logs-*
-#   2. retention: logs become read-only after 2 days and are deleted after 14 days
-#   3. the "ft-logs" data view in Kibana, so logs are visible right away
+
 set -e
 
 # Every call logs in as the "elastic" admin; --fail stops the script on an error
@@ -21,7 +17,7 @@ $ES/_security/role/ft_log_writer -X PUT -d '{
 
 $ES/_security/user/logstash_writer -X PUT -d "{\"password\": \"$LOGSTASH_WRITER_PASSWORD\", \"roles\": [\"ft_log_writer\"]}"
 
-# Archive: a copy of the logs every day in /archive (the es_archive volume), kept 90 days
+# Archive: a copy of the logs every day in /archive (the es_archive volume) kept 90 days
 $ES/_snapshot/ft-archive -X PUT -d '{ "type": "fs", "settings": { "location": "/archive" } }'
 $ES/_slm/policy/ft-logs-archive -X PUT -d '{
   "schedule": "0 0 12 * * ?", "name": "<ft-logs-{now/d}>", "repository": "ft-archive",
@@ -43,7 +39,7 @@ $ES/_index_template/ft-logs -X PUT -d '{
 echo "[elk-setup] users, roles and retention are ready"
 touch /tmp/ready   # healthcheck: Logstash and Kibana may start now
 
-# Kibana starts after us: wait for it, then load the data view and the dashboard
+# Kibana starts
 until curl -s http://kibana:5601/api/status | grep -q '"level":"available"'; do sleep 5; done
 curl -sS -u "elastic:$ELASTIC_PASSWORD" -H kbn-xsrf:true \
   -X POST "http://kibana:5601/api/saved_objects/_import?overwrite=true" \
