@@ -4,6 +4,7 @@ import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BracketsModule } from './brackets/brackets.module.js';
 import { openDatabase } from './database/open-database.js';
+import { ImagesModule } from './images/images.module.js';
 import { InternalModule } from './internal/internal.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { MIGRATIONS } from './migrations/index.js';
@@ -31,6 +32,7 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
     TeamsModule,
     BracketsModule,
     InternalModule,
+    ImagesModule,
   ],
   controllers: [AppController],
 })

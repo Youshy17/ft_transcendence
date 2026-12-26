@@ -8,6 +8,7 @@ import { UserRole } from '../common/enums/user-role.enum.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
 import { Fixture } from '../brackets/entities/fixture.entity.js';
 import { FixtureStatus } from '../brackets/fixture.types.js';
+import { ImagesService } from '../images/images.service.js';
 import { EventsService } from '../messaging/events.service.js';
 import { TournamentModerator } from '../moderators/entities/tournament-moderator.entity.js';
 import type { Emit } from '../messaging/events.service.js';
@@ -48,6 +49,7 @@ export class TournamentsService {
     @InjectRepository(Tournament) private readonly tournaments: Repository<Tournament>,
     private readonly dataSource: DataSource,
     private readonly events: EventsService,
+    private readonly images: ImagesService,
   ) {}
 
   /** saves the creator in createdById; organizers only run their own tournaments */
@@ -103,6 +105,19 @@ export class TournamentsService {
       page,
       limit,
     };
+  }
+
+  /** an uploaded cover, or none (data null). Allowed in every status: it is only a picture */
+  async setCover(id: string, caller: JwtUser, data: Buffer | null) {
+    await this.locked(id, async (m, t) => {
+      assertCanManage(t, caller);
+      const old = t.coverUrl;
+      if (!data && !old) return;
+      t.coverUrl = data ? await this.images.save(m, t.id, data) : null;
+      await m.save(t);
+      await this.images.removeByUrl(m, old);
+    });
+    return this.findOne(id, caller);
   }
 
   async findOne(id: string, caller?: JwtUser) {
@@ -348,6 +363,7 @@ export class TournamentsService {
       id: t.id,
       name: t.name,
       description: t.description,
+      coverUrl: t.coverUrl,
       format: t.format,
       gender: t.gender,
       status: t.status,

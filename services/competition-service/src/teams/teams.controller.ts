@@ -3,15 +3,17 @@ import {
   Controller,
   Delete,
   Get,
- 
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -20,6 +22,7 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { UserRole } from '../common/enums/user-role.enum.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { ImageUpload, imageMissing, LOGO_MAX_BYTES } from '../images/image-upload.js';
 import { CreateTeamDto } from './dto/create-team.dto.js';
 import { RejectTeamDto } from './dto/reject-team.dto.js';
 import { TeamQueryDto } from './dto/team-query.dto.js';
@@ -70,6 +73,20 @@ export class TeamsController {
   @Patch('teams/:id')
   update(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser, @Body() dto: UpdateTeamDto) {
     return this.teamsService.update(id, user, dto);
+  }
+
+  /** multipart form data, the picture in a field named "file" */
+  @Put('teams/:id/logo')
+  @UseInterceptors(new ImageUpload(LOGO_MAX_BYTES))
+  setLogo(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser, @UploadedFile() file?: { buffer: Buffer }) {
+    if (!file) throw imageMissing();
+    return this.teamsService.setLogo(id, user, file.buffer);
+  }
+
+  @Delete('teams/:id/logo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeLogo(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    await this.teamsService.setLogo(id, user, null);
   }
 
   @Delete('teams/:id')

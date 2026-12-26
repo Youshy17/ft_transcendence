@@ -46,6 +46,10 @@ export class Tournament {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
+  /** an uploaded picture (`/api/competitions/images/<id>`), set by PUT /tournaments/:id/cover */
+  @Column({ name: 'cover_url', type: 'varchar', length: 500, nullable: true })
+  coverUrl: string | null;
+
   @Column({ type: 'enum', enum: TournamentFormat })
   format: TournamentFormat;
 

@@ -9,8 +9,11 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -19,6 +22,7 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { UserRole } from '../common/enums/user-role.enum.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { COVER_MAX_BYTES, ImageUpload, imageMissing } from '../images/image-upload.js';
 import { CreateTournamentDto } from './dto/create-tournament.dto.js';
 import { TournamentQueryDto } from './dto/tournament-query.dto.js';
 import { UpdateTournamentDto } from './dto/update-tournament.dto.js';
@@ -65,6 +69,22 @@ export class TournamentsController {
     @CurrentUser() user: JwtUser,
   ) {
     return this.tournamentsService.update(id, dto, user);
+  }
+
+  /** multipart form data, the picture in a field named "file" */
+  @Put(':id/cover')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @UseInterceptors(new ImageUpload(COVER_MAX_BYTES))
+  setCover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser, @UploadedFile() file?: { buffer: Buffer }) {
+    if (!file) throw imageMissing();
+    return this.tournamentsService.setCover(id, user, file.buffer);
+  }
+
+  @Delete(':id/cover')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeCover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    await this.tournamentsService.setCover(id, user, null);
   }
 
   @Delete(':id')

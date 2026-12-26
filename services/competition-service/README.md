@@ -65,6 +65,23 @@ It's checked each time a player would join a team: the leader creating it, the p
 
 Accepting an invite or a join request doesn't check again: the player was checked when it was sent, and only an admin can change a player's gender.
 
+### Pictures
+
+Team logos and tournament covers can be uploaded as PNG, JPEG or WebP, in a multipart form with one field named `file`. The type is read from the file's first bytes, so the name and Content-Type can't lie, and SVG is refused (it can hold scripts).
+
+| What | Route | Who | Size | When |
+|---|---|---|---|---|
+| Team logo | `PUT` / `DELETE /teams/:id/logo` | leader, admin | 2 MB | Like changing `logoUrl`: while the team is forming (an admin any time), not in a completed or cancelled tournament |
+| Tournament cover | `PUT` / `DELETE /tournaments/:id/cover` | runs it | 4 MB | Any time: it is only a picture |
+
+An upload answers the team or tournament, with `logoUrl` or `coverUrl` set to `/api/competitions/images/<id>`. `DELETE` sets it to `null` (204). A new upload deletes the picture it replaces, and so does a typed `logoUrl` sent with `PATCH`, which still works.
+
+`GET /images/:id` serves a picture to everyone, guests too, since `<img>` tags send no token. Each upload gets a new id, so browsers keep pictures for a year (`immutable`).
+
+The pictures live in the database (`images` table), so backups have them and no volume is needed. Deleting a tournament deletes its pictures, and disbanding a team deletes its logo.
+
+Errors: 400 `image_missing` (no file, or another field name), 413 `image_too_large` (`details.maxBytes`), 415 `image_type_not_allowed`. Caddy takes at most 5 MB per request.
+
 ## Setup
 
 competition-service runs with the rest of the stack:
@@ -118,6 +135,8 @@ Every route below is under `/api/competitions`. "Logged in" means a valid token.
 | GET | `/tournaments/:id` | everyone | One tournament, with its team counts |
 | PATCH | `/tournaments/:id` | runs it | Edits it (see "What can still change") |
 | DELETE | `/tournaments/:id` | runs it | Deletes a draft; 204. Later ones are cancelled instead |
+| PUT | `/tournaments/:id/cover` | runs it | Uploads its cover (see [Pictures](#pictures)) |
+| DELETE | `/tournaments/:id/cover` | runs it | Removes it; 204 |
 | POST | `/tournaments/:id/open` | runs it | Opens registration, from a draft or from `registration_closed` |
 | POST | `/tournaments/:id/close-registration` | runs it | Closes registration |
 | POST | `/tournaments/:id/cancel` | runs it | Cancels it, with its unfinished matches and open requests |
@@ -155,6 +174,8 @@ A fixture answer also has `awarded`, `correctedAt` and `correctionReason`, set w
 | GET | `/teams/mine` | logged in | Every team you're in, across tournaments |
 | GET | `/teams/:id` | everyone | One team with its members. The rejection reason is only shown to its members and whoever runs the tournament |
 | PATCH | `/teams/:id` | leader, admin | Edits it. `null` clears `shortName`, `logoUrl` or `captainId` |
+| PUT | `/teams/:id/logo` | leader, admin | Uploads its logo (see [Pictures](#pictures)) |
+| DELETE | `/teams/:id/logo` | leader, admin | Removes it; 204 |
 | DELETE | `/teams/:id` | leader, admin | Disbands it, until the tournament starts; 204 |
 | POST | `/teams/:id/submit` | leader | Sends it for review and locks the roster |
 | POST | `/teams/:id/withdraw` | leader | Back to `forming`, before the start |
@@ -260,7 +281,7 @@ Tables change only through migrations, in `src/migrations/`. `synchronize` is of
 
 To change an entity:
 
-1. Change the entity. If you deleted or renamed an entity file, restart competition-service first, so `dist/` keeps no old copy.
+1. Change the entity. If you deleted or renamed an entity file, or added a new folder (the watch mode doesn't see one), restart competition-service first, so `dist/` matches `src/`.
 2. Generate the migration from the difference with the database:
 
    ```bash
@@ -280,6 +301,7 @@ A database from before migrations has no `migrations` table. On its first start 
 | `tournaments/` | Settings and status. `tournament-rules.ts` lists every allowed status change |
 | `teams/` | Teams, members, invites and join requests. `gender-rule.ts` decides who may join, by gender |
 | `moderators/` | Who may schedule and run the matches of a tournament |
+| `images/` | Uploaded team logos and tournament covers, and the route that serves them |
 | `brackets/` | Start, fixtures, results, standings. `generators/` and `standings.ts` are pure functions |
 | `messaging/` | RabbitMQ: `events.service.ts` publishes after the commit, `consumers/` reads match events |
 | `internal/` | Routes for other services |
@@ -300,7 +322,7 @@ Unit tests (generators, standings, result rules):
 docker compose exec -T competition-service npx vitest run
 ```
 
-End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `gender`, `corrections`.
+End to end, with the stack running. One script per area: `platform`, `teams`, `moderators`, `organizers`, `brackets`, `events`, `gender`, `corrections`, `images`.
 
 ```bash
 node services/competition-service/scripts/e2e-teams.mjs

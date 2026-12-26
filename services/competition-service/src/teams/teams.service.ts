@@ -4,6 +4,7 @@ import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { conflict, forbidden, isUniqueViolation, notFound, unprocessable } from '../common/errors.js';
 import { assertCanManage, canManage, isAdmin } from '../common/roles.js';
 import type { JwtUser } from '../common/interfaces/jwt-user.interface.js';
+import { ImagesService } from '../images/images.service.js';
 import { UsersClient } from '../integrations/users-client.service.js';
 import type { Emit } from '../messaging/events.service.js';
 import { TournamentModerator } from '../moderators/entities/tournament-moderator.entity.js';
@@ -29,6 +30,7 @@ export class TeamsService {
     @InjectRepository(TeamMember) private readonly members: Repository<TeamMember>,
     private readonly tournaments: TournamentsService,
     private readonly users: UsersClient,
+    private readonly images: ImagesService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -172,19 +174,16 @@ export class TeamsService {
   async update(id: string, caller: JwtUser, dto: UpdateTeamDto) {
     await this.lockedTeam(id, async (m, t, team, emit) => {
       this.assertLeader(team, caller, true);
-      if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
-        throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
-      }
-
+      this.assertTournamentOpen(t);
       const identityChange = dto.name !== undefined || dto.shortName !== undefined || dto.logoUrl !== undefined;
-      if (identityChange && !rosterOpen(team) && !isAdmin(caller)) {
-        throw conflict('team_locked', 'Name, short name and logo can only change while the team is forming. Withdraw it first.', {
-          status: team.status,
-        });
-      }
+      if (identityChange) this.assertIdentityOpen(team, caller);
+
       if (dto.name !== undefined) team.name = dto.name;
       if (dto.shortName !== undefined) team.shortName = dto.shortName;
-      if (dto.logoUrl !== undefined) team.logoUrl = dto.logoUrl;
+      if (dto.logoUrl !== undefined && dto.logoUrl !== team.logoUrl) {
+        await this.images.removeByUrl(m, team.logoUrl);
+        team.logoUrl = dto.logoUrl;
+      }
 
       if (dto.captainId === null) {
         team.captainId = null;
@@ -195,21 +194,56 @@ export class TeamsService {
         team.captainId = dto.captainId;
       }
       await m.save(team);
-      emit('competition.team_updated', {
-        actorId: caller.sub,
-        notify: await memberIds(m, team.id),
-        data: {
-          teamId: team.id,
-          tournamentId: t.id,
-          name: team.name,
-          leaderId: team.leaderId,
-          captainId: team.captainId,
-        },
-      });
+      await this.emitUpdated(m, emit, t, team, caller);
     }).catch((err) => {
       throw this.mapUnique(err, dto.name);
     });
     return this.findOne(id, caller);
+  }
+
+  /** an uploaded logo, or none (data null). The same rules as changing logoUrl with PATCH */
+  async setLogo(id: string, caller: JwtUser, data: Buffer | null) {
+    await this.lockedTeam(id, async (m, t, team, emit) => {
+      this.assertLeader(team, caller, true);
+      this.assertTournamentOpen(t);
+      this.assertIdentityOpen(team, caller);
+      const old = team.logoUrl;
+      if (!data && !old) return;
+      team.logoUrl = data ? await this.images.save(m, t.id, data) : null;
+      await m.save(team);
+      await this.images.removeByUrl(m, old);
+      await this.emitUpdated(m, emit, t, team, caller);
+    });
+    return this.findOne(id, caller);
+  }
+
+  private assertTournamentOpen(t: Tournament) {
+    if (t.status === TournamentStatus.COMPLETED || t.status === TournamentStatus.CANCELLED) {
+      throw conflict('tournament_locked', `The tournament is ${t.status}.`, { status: t.status });
+    }
+  }
+
+  /** name, short name and logo: only while the team is forming, except for an admin */
+  private assertIdentityOpen(team: Team, caller: JwtUser) {
+    if (!rosterOpen(team) && !isAdmin(caller)) {
+      throw conflict('team_locked', 'Name, short name and logo can only change while the team is forming. Withdraw it first.', {
+        status: team.status,
+      });
+    }
+  }
+
+  private async emitUpdated(m: EntityManager, emit: Emit, t: Tournament, team: Team, caller: JwtUser) {
+    emit('competition.team_updated', {
+      actorId: caller.sub,
+      notify: await memberIds(m, team.id),
+      data: {
+        teamId: team.id,
+        tournamentId: t.id,
+        name: team.name,
+        leaderId: team.leaderId,
+        captainId: team.captainId,
+      },
+    });
   }
 
   /** disband: frees every member, cancels open requests; allowed until the tournament starts */
@@ -223,6 +257,7 @@ export class TeamsService {
       const members = await memberIds(m, team.id);
       await m.delete(TeamMember, { teamId: team.id });
       await m.softDelete(Team, { id: team.id });
+      await this.images.removeByUrl(m, team.logoUrl);
       emit('competition.team_deleted', {
         actorId: caller.sub,
         notify: members,
