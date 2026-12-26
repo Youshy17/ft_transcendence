@@ -145,6 +145,9 @@ export type Fixture = {
   awayScore: number | null;
   winnerTeamId: string | null;
   decidedBy: 'regular' | 'extra_time' | 'penalties' | null;
+  // set when the finished match was corrected; awarded: the win was given whatever the score
+  awarded?: boolean;
+  correctedAt?: string | null;
 };
 
 export type Bracket = {

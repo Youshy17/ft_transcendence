@@ -1,19 +1,25 @@
-import { useParams } from 'react-router';
+import { useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
 import { ExternalLink, ShieldAlert } from 'lucide-react';
 import { useCanRunMatches, useTeam, useTournament } from '../../api/competitionQueries';
 import { apiStatus } from '../../api/errors';
+import { useCanManage } from '../../api/queryHelpers';
 import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTournaments } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
 import { publicName } from '../../api/userQueries';
 import { roundName, sidesOf } from '../../components/matches/matchModel';
-import { ButtonLink, EmptyState, ErrorText, PageHeader, PageSkeleton } from '../../components/dashboard/WorkspaceUi';
+import { ButtonLink, EmptyState, ErrorText, Notice, PageHeader, PageSkeleton } from '../../components/dashboard/WorkspaceUi';
+import { CorrectionStage } from './MatchCorrection';
 import { LineupStage } from './MatchLineups';
 import { FinishedStage, LiveStage } from './MatchLive';
 import type { ControlData } from './matchControl';
 
-// Run one match: lineups before kick-off, then goals, cards and substitutions, then full time.
+// Run one match: lineups before kick-off, then goals, cards and substitutions, then full time. ?correct opens the
+// correction of a finished match.
 export default function MatchControlPage() {
   const { matchId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const [saved, setSaved] = useState(false);
   useLiveMatches({ matchId });
   const match = useMatch(matchId);
   const events = useMatchEvents(matchId);
@@ -22,6 +28,8 @@ export default function MatchControlPage() {
   const tournament = useTournament(current?.tournamentId);
   // an admin, the tournament's creator or one of its moderators: the same rule as match-service
   const canRun = useCanRunMatches(tournament.data);
+  // corrections: an admin, or the organizer who created the tournament (match-service's assertCanCorrect)
+  const canCorrect = useCanManage(tournament.data);
   const info = useMatchTournaments(current ? [current.tournamentId] : []).get(current?.tournamentId ?? '');
   const home = useTeam(current?.homeTeamId);
   const away = useTeam(current?.awayTeamId);
@@ -45,6 +53,9 @@ export default function MatchControlPage() {
   const sides = sidesOf(current, info);
   const title = `${sides.home.name} vs ${sides.away.name}`;
   const round = roundName(current, info);
+  const wantsCorrection = params.has('correct') && current.status === 'finished';
+  const correcting = wantsCorrection && canCorrect;
+  const stopCorrecting = () => setParams((value) => { value.delete('correct'); return value; }, { replace: true });
   const publicLink = (
     <ButtonLink variant="ghost" to={`/matches/${current.id}`}><ExternalLink size={14} aria-hidden="true" />Public page</ButtonLink>
   );
@@ -80,10 +91,16 @@ export default function MatchControlPage() {
 
   return (
     <>
-      <PageHeader eyebrow={[tournament.data.name, round, 'Match control'].filter(Boolean).join(' · ')} title={title} back={back} actions={publicLink} />
+      <PageHeader eyebrow={[tournament.data.name, round, correcting ? 'Correct result' : 'Match control'].filter(Boolean).join(' · ')} title={title} back={back} actions={publicLink} />
       {current.status === 'scheduled' && <LineupStage key={current.id} data={data} />}
       {current.status === 'live' && <LiveStage key={current.id} data={data} />}
-      {current.status === 'finished' && <FinishedStage data={data} />}
+      {wantsCorrection && !canCorrect && (
+        <Notice tone="warning" icon={ShieldAlert}>Only an admin or the organizer who created this tournament can correct a finished match.</Notice>
+      )}
+      {correcting && <CorrectionStage key={current.id} data={data} onCancel={stopCorrecting} onDone={() => { setSaved(true); stopCorrecting(); }} />}
+      {current.status === 'finished' && !correcting && (
+        <FinishedStage data={data} saved={saved} onCorrect={canCorrect ? () => { setSaved(false); setParams({ correct: '' }); } : undefined} />
+      )}
       {current.status === 'cancelled' && <EmptyState icon={ShieldAlert}>This match was cancelled.</EmptyState>}
     </>
   );

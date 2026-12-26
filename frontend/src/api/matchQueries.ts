@@ -190,3 +190,36 @@ export function useRemoveEvent(matchId: string) {
 export function useFinishMatch(matchId: string) {
   return useMatchWrite((send, body: FinishInput) => send<Match>(`${BASE}/${matchId}/finish`, body));
 }
+
+// ---------- corrections: a finished match, by an admin or the organizer who created the tournament ----------
+
+export type CorrectionInput = {
+  reason: string;
+  removeEventIds: string[];
+  addGoals: GoalInput[];
+  addCards: CardInput[];
+  decidedBy?: 'regular' | 'extra_time' | 'penalties';
+  penaltiesHome?: number | null;
+  penaltiesAway?: number | null;
+  // a team id gives that team the win whatever the score; null takes an earlier award back
+  awardedTo?: string | null;
+};
+
+// competition-service and stats-service follow from match-service's messages, a moment later.
+const FOLLOW_UP_MS = 2_000;
+
+export function useCorrectMatch(matchId: string) {
+  const { request } = useSession();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CorrectionInput) => dataOf(await request<Match, CorrectionInput>(`${BASE}/${matchId}/corrections`, { method: 'POST', body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: matchKeys.all }),
+    onSuccess: () => {
+      // the table, the bracket and the player statistics
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['public'] });
+        void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'private' && queryKey[2] === 'competitions' });
+      }, FOLLOW_UP_MS);
+    },
+  });
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { Check, Trophy } from 'lucide-react';
+import { Check, PencilLine, Trophy } from 'lucide-react';
 import { useFinishMatch, useRecordEvent, useRemoveEvent } from '../../api/matchQueries';
 import type { FinishInput, MatchEventInput } from '../../api/matchQueries';
 import type { MatchEvent } from '../../api/matchTypes';
@@ -9,6 +9,7 @@ import { Button, ButtonLink, Notice } from '../../components/dashboard/Workspace
 import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { ui } from '../../components/dashboard/uiClasses';
 import { EventIcon, PlayerChip, Scoreboard, ScoreLine, Timeline } from './MatchControlParts';
+import { describeResult } from './matchCorrection';
 import {
   clockOf, describeEvent, eventLabels, matchErrorText, maxMinute, otherSide, periodLabels, pitchOf, readPeriods, savePeriods, sideKeys,
 } from './matchControl';
@@ -343,23 +344,33 @@ export function LiveStage({ data }: { data: ControlData }) {
   );
 }
 
-// After the final whistle: the result and the timeline, read only.
-export function FinishedStage({ data }: { data: ControlData }) {
+const correctedDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+// After the final whistle: the result and the timeline, read only. An admin or the tournament's creator can correct it.
+export function FinishedStage({ data, onCorrect, saved = false }: { data: ControlData; onCorrect?: () => void; saved?: boolean }) {
   const { match, sides, events, nameOf, tournamentPath } = data;
-  const winner = match.winnerTeamId === match.homeTeamId ? sides.home.name : match.winnerTeamId === match.awayTeamId ? sides.away.name : null;
-  const result = match.decidedBy === 'penalties' && winner
-    ? `${winner} win ${Math.max(match.penaltiesHome ?? 0, match.penaltiesAway ?? 0)}–${Math.min(match.penaltiesHome ?? 0, match.penaltiesAway ?? 0)} on penalties.`
-    : winner ? `${winner} win${match.decidedBy === 'extra_time' ? ' after extra time' : ''}.` : 'A draw.';
 
   return (
     <>
       <Scoreboard sides={sides}>
-        <span className="text-xs font-bold text-lime">Full time</span>
+        <span className="text-xs font-bold text-lime">{match.awarded ? 'Full time · awarded' : 'Full time'}</span>
         <ScoreLine sides={sides} />
       </Scoreboard>
-      <Notice icon={Trophy}>{`Full time. ${result} Standings and the bracket are up to date.`}</Notice>
+      {saved
+        ? <Notice icon={PencilLine}>Correction saved. The table, the bracket and the statistics update in a moment, and the players of both teams are told.</Notice>
+        : <Notice icon={Trophy}>{`Full time. ${describeResult(match, sides)}. Standings and the bracket are up to date.`}</Notice>}
+      {match.correctedAt && (
+        <div className={`${ui.card} mb-4 flex items-start gap-3 px-4 py-3`}>
+          <PencilLine size={18} aria-hidden="true" className="mt-0.5 flex-none text-green" />
+          <p className="min-w-0 text-sm leading-[1.5] wrap-anywhere">
+            <strong>{`Result corrected on ${correctedDate.format(new Date(match.correctedAt))}.`}</strong>
+            {match.correctionReason && <span className="text-ink-soft">{` Reason: ${match.correctionReason}`}</span>}
+          </p>
+        </div>
+      )}
       <div className={`${ui.buttonRow} mb-4`}>
         <ButtonLink variant="primary" to={tournamentPath}>Back to the tournament</ButtonLink>
+        {onCorrect && <Button onClick={onCorrect}><PencilLine size={15} aria-hidden="true" />Correct result</Button>}
         <ButtonLink variant="ghost" to={`/matches/${match.id}`}>Public match page</ButtonLink>
       </div>
       <Timeline events={events} homeTeamId={match.homeTeamId} nameOf={nameOf} />

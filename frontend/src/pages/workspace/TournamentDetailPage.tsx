@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarClock, CalendarDays, ChartNoAxesColumn, ListOrdered, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChartNoAxesColumn, ListOrdered, PencilLine, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
@@ -389,7 +389,7 @@ function ScheduleForm({ fixture, onDone }: { fixture: Fixture; onDone: () => voi
 }
 
 // canRun: may run the match. canSchedule: may change its date. Both: an admin, the organizer or a moderator.
-function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun: boolean; canSchedule: boolean }) {
+function FixtureRow({ fixture, canRun, canSchedule, canCorrect }: { fixture: Fixture; canRun: boolean; canSchedule: boolean; canCorrect: boolean }) {
   const [mode, setMode] = useState<'view' | 'date'>('view');
   const played = fixture.homeScore !== null && fixture.awayScore !== null;
   const canScore = canRun && (fixture.status === 'scheduled' || fixture.status === 'live');
@@ -398,6 +398,13 @@ function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun
   // match-service has the match, with the same id, once both teams are known
   const hasMatch = ['scheduled', 'live', 'finished'].includes(fixture.status);
   const awaitingResult = canScore && mode === 'view';
+  const correctable = canCorrect && fixture.status === 'finished';
+  const notes = [
+    fixtureStatusLabels[fixture.status],
+    fixture.scheduledAt && fixture.status !== 'finished' ? formatDateTime(fixture.scheduledAt) : '',
+    fixture.decidedBy === 'penalties' ? 'Penalties' : '',
+    fixture.awarded ? 'Awarded' : fixture.correctedAt ? 'Corrected' : '',
+  ];
 
   return (
     <li className={`workspace-fixture${awaitingResult ? ' workspace-fixture--open' : ''}`}>
@@ -408,11 +415,12 @@ function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun
       <span className={fixture.winnerTeamId && fixture.winnerTeamId === fixture.awayTeamId ? 'workspace-fixture-winner' : undefined}>
         {fixture.awayTeam?.name ?? (fixture.status === 'bye' ? 'Bye' : 'To be decided')}
       </span>
-      <small>{fixtureStatusLabels[fixture.status]}{fixture.scheduledAt && fixture.status !== 'finished' ? ` · ${formatDateTime(fixture.scheduledAt)}` : ''}{fixture.decidedBy === 'penalties' ? ' · Penalties' : ''}</small>
+      <small>{notes.filter(Boolean).join(' · ')}</small>
       {mode === 'view' && (canScore || canDate || hasMatch) && (
         <div className="workspace-fixture-actions">
           {canScore && <ButtonLink variant="primary" to={`/account/matches/${fixture.id}/control`}>{fixture.status === 'live' ? 'Run live match' : 'Run match'}</ButtonLink>}
           {canDate && <Button variant="ghost" onClick={() => setMode('date')}><CalendarClock size={14} aria-hidden="true" />{fixture.scheduledAt ? 'Change date' : 'Set date'}</Button>}
+          {correctable && <ButtonLink to={`/account/matches/${fixture.id}/control?correct`}><PencilLine size={14} aria-hidden="true" />Correct result</ButtonLink>}
           {hasMatch && <ButtonLink variant="ghost" to={`/matches/${fixture.id}`}>View match</ButtonLink>}
         </div>
       )}
@@ -421,7 +429,7 @@ function FixtureRow({ fixture, canRun, canSchedule }: { fixture: Fixture; canRun
   );
 }
 
-function CompetitionPanel({ tournament, canRun, canSchedule }: { tournament: Tournament; canRun: boolean; canSchedule: boolean }) {
+function CompetitionPanel({ tournament, canRun, canSchedule, canCorrect }: { tournament: Tournament; canRun: boolean; canSchedule: boolean; canCorrect: boolean }) {
   const started = tournament.status === 'in_progress' || tournament.status === 'completed';
   const league = tournament.format === 'round_robin';
   const bracket = useBracket(tournament.id, started);
@@ -469,7 +477,8 @@ function CompetitionPanel({ tournament, canRun, canSchedule }: { tournament: Tou
                 <ul role="list">
                   {round.fixtures.map((fixture) => (
                     <FixtureRow key={fixture.id} fixture={fixture} canRun={canRun && tournament.status === 'in_progress'}
-                      canSchedule={canSchedule && tournament.status === 'in_progress'} />
+                      canSchedule={canSchedule && tournament.status === 'in_progress'}
+                      canCorrect={canCorrect && tournament.status !== 'cancelled'} />
                   ))}
                 </ul>
               </section>
@@ -606,7 +615,7 @@ export default function TournamentDetailPage() {
               <p>You moderate this tournament: run its matches and set their dates from the fixtures below. The organizer handles the teams.</p>
             </Notice>
           )}
-          <CompetitionPanel tournament={t} canRun={canRun} canSchedule={canManage || moderating} />
+          <CompetitionPanel tournament={t} canRun={canRun} canSchedule={canManage || moderating} canCorrect={canManage} />
           {STARTED.includes(t.status) && <StatisticsPanel tournament={t} />}
         </div>
         <div className="workspace-right-stack">

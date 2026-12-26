@@ -21,6 +21,11 @@ export type Match = {
   penaltiesHome: number | null;
   penaltiesAway: number | null;
   winnerTeamId: string | null;
+  // set by a correction (POST /:id/corrections). awarded: the win was given to winnerTeamId whatever the score
+  awarded: boolean;
+  correctedAt: string | null;
+  correctedById: string | null;
+  correctionReason: string | null;
 };
 
 export type MatchEvent = {

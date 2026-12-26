@@ -82,6 +82,7 @@ export function statusTag(match: Match, minute?: number): string {
 // How a match was decided, when the score does not say it.
 export function resultNote(match: Match, { home, away }: Sides): string {
   if (match.status !== 'finished') return '';
+  if (match.awarded && match.winnerTeamId) return `${match.winnerTeamId === home.id ? home.name : away.name} awarded the win`;
   if (match.decidedBy === 'extra_time') return 'After extra time';
   if (match.decidedBy !== 'penalties') return '';
   const homeWon = match.winnerTeamId === home.id;

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Play, Radio } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, PencilLine, Play, Radio } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useCanRunMatches, useTournament } from '../../api/competitionQueries';
 import { apiStatus } from '../../api/errors';
+import { useCanManage } from '../../api/queryHelpers';
 import { useMatch, useMatchEvents, useMatchLineups, useMatchPlayers, useMatchTournaments } from '../../api/matchQueries';
 import type { MatchTournament } from '../../api/matchQueries';
 import { useLiveMatches } from '../../api/matchSocket';
@@ -61,11 +62,20 @@ function Scorers({ events, team, nameOf }: { events: readonly MatchEvent[]; team
   );
 }
 
-// For an admin, the tournament's organizer or one of its moderators: the way into the match screen.
+// For an admin, the tournament's organizer or one of its moderators: the way into the match screen. Once it is
+// finished, an admin or the organizer who created the tournament can correct it there.
 function RunMatchLink({ match }: { match: Match }) {
   // read only for a signed-in visitor
   const tournament = useTournament(match.tournamentId);
   const canRun = useCanRunMatches(tournament.data);
+  const canCorrect = useCanManage(tournament.data) && tournament.data?.status !== 'cancelled';
+  if (match.status === 'finished' && canCorrect) {
+    return (
+      <Link className="button button--lime match-run" to={`/account/matches/${match.id}/control?correct`}>
+        <PencilLine size={16} aria-hidden="true" />Correct result
+      </Link>
+    );
+  }
   if (!canRun || (match.status !== 'scheduled' && match.status !== 'live')) return null;
   const Icon = match.status === 'live' ? Radio : Play;
   return (
@@ -103,6 +113,12 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
           <span className="match-versus-team"><Crest team={sides.away} letter /><span>{sides.away.name}</span></span>
         </h1>
         {(note || !played) && <p className="match-board-note">{note || formatKickOff(matchDate(match))}</p>}
+        {match.status === 'finished' && match.correctedAt && (
+          <p className="match-board-corrected">
+            <PencilLine size={14} aria-hidden="true" />
+            <span>Result corrected{match.correctionReason ? `: ${match.correctionReason}` : ''}</span>
+          </p>
+        )}
         {match.homeScore + match.awayScore > 0 && (
           <div className="match-scorers">
             <Scorers events={events} team={sides.home} nameOf={nameOf} /><Scorers events={events} team={sides.away} nameOf={nameOf} />

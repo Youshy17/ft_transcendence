@@ -33,6 +33,7 @@ function matchOf(fixture: Fixture, matches: Map<string, Match>, knockout: boolea
     scheduledAt: fixture.scheduledAt, startedAt: match?.startedAt ?? null, finishedAt: null,
     homeScore: fixture.homeScore ?? 0, awayScore: fixture.awayScore ?? 0, decidedBy: fixture.decidedBy,
     penaltiesHome: match?.penaltiesHome ?? null, penaltiesAway: match?.penaltiesAway ?? null, winnerTeamId: fixture.winnerTeamId,
+    awarded: fixture.awarded ?? false, correctedAt: fixture.correctedAt ?? null, correctedById: null, correctionReason: null,
   };
 }
 
