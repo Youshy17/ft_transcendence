@@ -114,7 +114,7 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
           <RunMatchLink match={match} />
         </div>
         <p className="match-board-meta">
-          {match.status === 'live' ? <LiveTag>{statusTag(match, events.at(-1)?.minute)}</LiveTag>
+          {match.status === 'live' ? <LiveTag>{statusTag(match)}</LiveTag>
             : <span className="match-tag">{{ finished: 'Full time', cancelled: 'Cancelled', scheduled: 'Not started' }[match.status]}</span>}
           <span><Link to={`/tournaments/${match.tournamentId}`}>{tournament?.name ?? 'Tournament'}</Link>{match.round !== null && `, ${roundName(match, tournament)}`}</span>
         </p>

@@ -48,7 +48,8 @@ function RecordForm({ data, active, pitches, clock, onSaved, onCancel }: {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
-  const last = maxMinute(match);
+  // no event in a minute the clock has not reached yet (and never past the match's last minute)
+  const last = Math.min(maxMinute(match), clock.minute);
   const mine = pitches[side];
   const pick = (value: string | null, id: string) => (value === id ? null : id);
   const groups: { label: string; ids: string[]; value: string | null; set: (id: string) => void }[] = [];
@@ -112,7 +113,7 @@ function RecordForm({ data, active, pitches, clock, onSaved, onCancel }: {
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
           <Button variant="primary" disabled={!ready} pending={record.isPending} onClick={save}>{`Save ${eventLabels[kind].toLowerCase()}`}</Button>
         </div>
-        {(minute < 0 || minute > last) && <p className="text-xs text-danger">The minute must be between 0 and {last} in this match.</p>}
+        {(minute < 0 || minute > last) && <p className="text-xs text-danger">The minute must be between 0 and {last}, the clock's minute now.</p>}
         {record.isError && <p className={ui.error} role="alert">{matchErrorText(record.error)}</p>}
       </div>
     </>
@@ -275,10 +276,15 @@ export function LiveStage({ data }: { data: ControlData }) {
 
   const clock = clockOf(match, periods, now);
   const pitches: Record<SideKey, Pitch> = { home: pitchOf(lineups.home, events), away: pitchOf(lineups.away, events) };
-  const periodAction: { label: string; key: keyof Periods } | null = clock.period === 'first' ? { label: 'Half-time', key: 'halfTimeAt' }
+  const half = match.halfDurationMinutes || 45;
+  // hint: why the button waits. Half-time and extra time can only start once the half's minutes are played.
+  const periodAction: { label: string; key: keyof Periods; hint?: string } | null = clock.period === 'first'
+    ? { label: 'Half-time', key: 'halfTimeAt', hint: `Half-time is available after ${half}'.` }
     : clock.period === 'half_time' ? { label: 'Start 2nd half', key: 'secondHalfAt' }
-      : clock.period === 'second' && match.knockout ? { label: 'Start extra time', key: 'extraTimeAt' }
+      : clock.period === 'second' && match.knockout ? { label: 'Start extra time', key: 'extraTimeAt', hint: `Extra time is available after ${2 * half}'.` }
         : null;
+  // the clock shows stoppage time (45+1') once the half's minutes are played
+  const periodReady = clock.period === 'half_time' || clock.label.includes('+');
   const startPeriod = (key: keyof Periods) => {
     const next = stamped(periods, key);
     setPeriods(next);
@@ -306,9 +312,15 @@ export function LiveStage({ data }: { data: ControlData }) {
         <LiveTag>{`Live · ${periodLabels[clock.period]} · ${clock.label}`}</LiveTag>
         <ScoreLine sides={sides} />
         <div className="mt-1 flex flex-wrap justify-center gap-2">
-          {periodAction && <button type="button" className={darkButton} onClick={() => startPeriod(periodAction.key)}>{periodAction.label}</button>}
+          {periodAction && (
+            <button type="button" className={`${darkButton} disabled:cursor-not-allowed disabled:opacity-50`} disabled={!periodReady}
+              aria-describedby={periodReady ? undefined : 'period-hint'} onClick={() => startPeriod(periodAction.key)}>
+              {periodAction.label}
+            </button>
+          )}
           <button type="button" className={lightButton} onClick={() => setFinishing(true)}>End match</button>
         </div>
+        {periodAction?.hint && !periodReady && <p id="period-hint" className="m-0 text-center text-xs text-white/75">{periodAction.hint}</p>}
       </Scoreboard>
 
       {last && (

@@ -71,8 +71,10 @@ export function dayKey(date: Date): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-export function statusTag(match: Match, minute?: number): string {
-  if (match.status === 'live') return minute === undefined ? 'Live' : `Live ${minute}'`;
+// A live match shows no minute to watchers: match-service only knows the kick-off, and the halves are kept on the
+// device of the person running the match (pages/workspace/matchControl.ts).
+export function statusTag(match: Match): string {
+  if (match.status === 'live') return 'Live';
   if (match.status === 'finished') return 'FT';
   if (match.status === 'cancelled') return 'Off';
   const date = matchDate(match);

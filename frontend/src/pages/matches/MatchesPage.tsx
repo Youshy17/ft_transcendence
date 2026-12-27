@@ -34,7 +34,7 @@ function FeaturedMatch({ match, tournament }: CardProps) {
     <Link className="match-featured match-pitch" to={`/matches/${match.id}`}>
       <PitchLines />
       <span className="match-card-top">
-        {live ? <LiveTag>{statusTag(match, events?.at(-1)?.minute)}</LiveTag> : <span className="match-tag">{played ? 'Full time' : 'Next match'}</span>}
+        {live ? <LiveTag>{statusTag(match)}</LiveTag> : <span className="match-tag">{played ? 'Full time' : 'Next match'}</span>}
         <span>{[tournament?.name, roundName(match, tournament)].filter(Boolean).join(', ')}</span>
       </span>
       <span className="match-versus">
