@@ -26,7 +26,7 @@ async function read<T>(path: ApiPath, signal: AbortSignal): Promise<T> {
 const PAGE_SIZE = 50;
 const MAX_PAGES = 4;
 
-type MatchFilters = { tournamentId?: string; status?: MatchStatus; sort: 'scheduledAt' | 'startedAt'; order: 'asc' | 'desc' };
+type MatchFilters = { tournamentId?: string; teamId?: string; status?: MatchStatus; sort: 'scheduledAt' | 'startedAt'; order: 'asc' | 'desc' };
 
 async function readMatches(filters: MatchFilters, signal: AbortSignal) {
   const items: Match[] = [];
@@ -67,6 +67,35 @@ export function useTournamentMatches(tournamentId: string | undefined) {
   });
 }
 
+// Every match of some teams (a player's teams, one per tournament), at most 200 each.
+export function useTeamMatches(teamIds: readonly string[]) {
+  const ids = [...new Set(teamIds)].sort();
+  return useQuery({
+    queryKey: [...matchKeys.all, 'teams', ids.join(',')],
+    enabled: ids.length > 0,
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const lists = await Promise.all(ids.map((teamId) => readMatches({ teamId, sort: 'scheduledAt', order: 'desc' }, signal)));
+      return [...new Map(lists.flat().map((match) => [match.id, match])).values()];
+    },
+  });
+}
+
+// The events and lineups of some matches, sharing the cache of the match pages.
+export function useMatchDetails(ids: readonly string[]) {
+  const unique = [...new Set(ids)];
+  return useQueries({
+    queries: unique.flatMap((id) => [
+      { queryKey: matchKeys.events(id), staleTime: 60_000, queryFn: ({ signal }: { signal: AbortSignal }) => read<MatchEvent[] | Lineups>(`${BASE}/${id}/events`, signal) },
+      { queryKey: matchKeys.lineups(id), staleTime: 60_000, queryFn: ({ signal }: { signal: AbortSignal }) => read<MatchEvent[] | Lineups>(`${BASE}/${id}/lineups`, signal) },
+    ]),
+    combine: (results) => new Map(unique.map((id, index) => [id, {
+      events: results[index * 2]?.data as MatchEvent[] | undefined,
+      lineups: results[index * 2 + 1]?.data as Lineups | undefined,
+    }])),
+  });
+}
+
 export function useMatch(id: string) {
   return useQuery({ queryKey: matchKeys.one(id), queryFn: ({ signal }) => read<Match>(`${BASE}/${encodeURIComponent(id)}`, signal) });
 }
@@ -88,7 +117,14 @@ export function useMatchLineups(id: string | undefined) {
 }
 
 export type TeamInfo = { name: string; logoUrl: string | null };
-export type MatchTournament = { name: string; league: boolean; rounds: Map<number, string>; teams: Map<string, TeamInfo> };
+export type MatchTournament = {
+  name: string;
+  league: boolean;
+  rounds: Map<number, string>;
+  teams: Map<string, TeamInfo>;
+  status: Tournament['status'];
+  startDate: string;
+};
 
 export function matchTournamentFrom(tournament: Tournament, bracket: Bracket | undefined): MatchTournament {
   const teams = new Map<string, TeamInfo>();
@@ -100,6 +136,8 @@ export function matchTournamentFrom(tournament: Tournament, bracket: Bracket | u
     league: tournament.format === 'round_robin',
     rounds: new Map(bracket?.rounds.map((round) => [round.round, round.name])),
     teams,
+    status: tournament.status,
+    startDate: tournament.startDate,
   };
 }
 

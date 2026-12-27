@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, UsersRound, X } from 'lucide-react';
+import { ChevronDown, CircleUserRound, ClipboardList, Contact, Home, LogOut, Menu, Settings, ShieldPlus, UsersRound, X } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { useAccountId } from '../../api/queryHelpers';
 import { AccountPicture } from '../AccountPicture';
+import { profilePath } from '../profilePath';
 import { NotificationMenu } from '../notifications/NotificationMenu';
 import { PitchLogo } from '../PitchLogo';
 import { initialsFor } from './dashboardModel';
@@ -78,6 +80,7 @@ function AccountMenu({ displayName, avatarUrl, onLogout }: { displayName: string
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
+  const accountId = useAccountId();
   useMenuFocus(open, menuRef, triggerRef, close);
 
   return (
@@ -97,6 +100,7 @@ function AccountMenu({ displayName, avatarUrl, onLogout }: { displayName: string
       {open && (
         <div className="workspace-popover" id="workspace-account-menu" ref={menuRef} aria-label="Account options">
           <p className="workspace-popover-heading">{displayName}</p>
+          {accountId && <Link to={profilePath(accountId)} onClick={close}>Public profile <CircleUserRound size={15} aria-hidden="true" /></Link>}
           <Link to="/account/settings" onClick={close}>Settings <Settings size={15} aria-hidden="true" /></Link>
           <Link to="/" onClick={close}>Back to PITCH home <Home size={15} aria-hidden="true" /></Link>
           <button type="button" onClick={() => { close(); onLogout(); }}>Log out <LogOut size={15} aria-hidden="true" /></button>

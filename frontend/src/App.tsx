@@ -15,6 +15,7 @@ const MatchPage = lazy(() => import('./pages/matches/MatchPage'));
 const PublicTournamentsPage = lazy(() => import('./pages/tournaments/TournamentsPage'));
 const PublicTournamentPage = lazy(() => import('./pages/tournaments/TournamentPage'));
 const AboutPage = lazy(() => import('./pages/info/AboutPage'));
+const UserProfilePage = lazy(() => import('./pages/users/UserProfilePage'));
 const PrivacyPage = lazy(() => import('./pages/info/PrivacyPage'));
 const TermsPage = lazy(() => import('./pages/info/TermsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -106,6 +107,7 @@ export default function App({ auth = { status: 'guest' }, onLogout }: AppProps) 
         <Route path="/tournaments/:tournamentId" element={<PublicTournamentPage />} />
         <Route path="/matches" element={<MatchesPage />} />
         <Route path="/matches/:matchId" element={<MatchPage />} />
+        <Route path="/users/:userId" element={<UserProfilePage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

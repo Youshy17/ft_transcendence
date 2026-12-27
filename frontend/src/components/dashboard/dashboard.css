@@ -228,8 +228,9 @@
 }
 
 /* Signed-in data */
-.workspace-avatar, .workspace-profile-avatar { overflow: hidden; }
-:is(.workspace-avatar, .workspace-profile-avatar) img { width: 100%; height: 100%; object-fit: cover; }
+/* the photo is pinned to the frame and cropped to fill it, whatever its shape */
+.workspace-avatar, .workspace-profile-avatar { position: relative; overflow: hidden; }
+:is(.workspace-avatar, .workspace-profile-avatar) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .workspace-team-list { display: grid; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
 .workspace-team { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 9px 10px; border: 1px solid var(--workspace-border); border-radius: 9px; }
 .workspace-team-copy { display: grid; min-width: 0; gap: 3px; }

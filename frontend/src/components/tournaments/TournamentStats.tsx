@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useMatchPlayers } from '../../api/matchQueries';
 import { useTournamentStats } from '../../api/statsQueries';
 import type { LeaderboardRow } from '../../api/statsTypes';
@@ -6,6 +7,7 @@ import { publicName } from '../../api/userQueries';
 import type { PublicUser } from '../../api/userTypes';
 import { teamColor } from '../matches/matchModel';
 import { PlayerPicture } from '../PlayerPicture';
+import { profilePath } from '../profilePath';
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
@@ -37,7 +39,7 @@ function Leaders({ id, title, rows, empty, nameOf, userOf, value }: {
             <li key={row.userId} className={row.rank === 1 ? 'tour-leader--first' : undefined}>
               <span className="tour-rank">{row.rank}</span>
               <PlayerPicture user={userOf(row.userId)} name={nameOf(row.userId)} color={row.teamId ? teamColor(row.teamId) : undefined} size={34} />
-              <span className="tour-leader-name"><strong>{nameOf(row.userId)}</strong>{row.teamName && <small>{row.teamName}</small>}</span>
+              <span className="tour-leader-name"><strong><Link to={profilePath(row.userId)}>{nameOf(row.userId)}</Link></strong>{row.teamName && <small>{row.teamName}</small>}</span>
               <span className="tour-leader-value">{value(row)}</span>
             </li>
           ))}

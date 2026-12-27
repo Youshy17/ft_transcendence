@@ -185,6 +185,8 @@
 .match-info .button { gap: 8px; }
 .match-panel .tour-section-head a { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-weight: 700; }
 .match-player { display: inline-flex; align-items: center; gap: 10px; }
+/* player names open their public profile */
+:is(a.match-player, .match-timeline p strong a):hover { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .match-lineups h3 { display: flex; align-items: center; gap: 10px; }
 .match-lineups h3 .match-crest { width: 26px; }
 .match-timeline-crest { display: none; }

@@ -51,7 +51,8 @@ const profileFields = z.object({
     return age >= MIN_AGE && age <= MAX_AGE;
   }, `You must be ${MIN_AGE} to ${MAX_AGE} years old.`),
   nationality: z.string().trim().min(1, 'Choose your nationality.').refine(isNationality, 'Choose your nationality from the list.'),
-  bio: z.string().trim(),
+  // user-service MaxLength(500)
+  bio: z.string().trim().max(500, 'Use 500 characters or fewer.'),
 });
 
 export type ProfileFormValues = z.input<typeof profileFields>;

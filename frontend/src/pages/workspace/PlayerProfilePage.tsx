@@ -11,7 +11,8 @@ import { useDeletePlayerProfile, usePlayerProfile, useSavePlayerProfile } from '
 import type { PlayerProfile } from '../../api/userTypes';
 import { AccountField, AccountInput } from '../../components/account/AccountField';
 import { confirmAction, footLabels, genderLabels, positionLabels } from '../../components/dashboard/dashboardModel';
-import { Button, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, PageHeader, Panel } from '../../components/dashboard/WorkspaceUi';
+import { profilePath } from '../../components/profilePath';
 import { ui } from '../../components/dashboard/uiClasses';
 import { playerProfileSchema } from '../accountSchemas';
 
@@ -187,10 +188,12 @@ function PlayerView({ player }: { player: PlayerProfile }) {
 
 export default function PlayerProfilePage() {
   const player = usePlayerProfile();
+  const accountId = useAccountId();
 
   return (
     <>
-      <PageHeader eyebrow="Your football" title="Player profile" subtitle="Your position and details, shown to team leaders and teammates." />
+      <PageHeader eyebrow="Your football" title="Player profile" subtitle="Your position and details, shown to team leaders and teammates."
+        actions={accountId && <ButtonLink to={profilePath(accountId)}>See your public page</ButtonLink>} />
       {player.isPending ? <LoadingText>Loading your player profile…</LoadingText> : player.isError ? (
         <ErrorText error={player.error} fallback="Your player profile could not be loaded." />
       ) : player.data.status === 'ready' ? <PlayerView player={player.data.player} /> : (

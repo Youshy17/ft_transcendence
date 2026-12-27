@@ -38,6 +38,9 @@
 .workspace-list-row--link:hover { border-color: #c9d2c6; background: #fafbf7; }
 .workspace-list-copy { display: grid; min-width: 0; gap: 3px; }
 .workspace-list-copy strong { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+/* a name that opens the person's public profile */
+.workspace-list-copy strong a { color: inherit; font-weight: inherit; }
+.workspace-list-copy strong a:hover { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .workspace-list-copy span { color: var(--workspace-muted); font-size: 0.6875rem; line-height: 1.5; }
 .workspace-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 

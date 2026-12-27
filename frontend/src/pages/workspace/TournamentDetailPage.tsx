@@ -24,6 +24,7 @@ import {
 } from '../../components/dashboard/dashboardModel';
 import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
+import { PersonRow } from '../../components/dashboard/PersonRow';
 import { Crest } from '../../components/matches/MatchParts';
 import { crestOf } from '../../components/matches/matchModel';
 import { GenderField } from './GenderField';
@@ -168,11 +169,10 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
       {moderators.isPending ? <LoadingText /> : moderators.isError ? <ErrorText error={moderators.error} /> : ids.length > 0 && (
         <ul className="workspace-list" role="list">
           {ids.map((id) => (
-            <li key={id} className="workspace-list-row">
-              <div className="workspace-list-copy"><strong>{publicName(names.get(id), 'Moderator')}</strong></div>
+            <PersonRow key={id} user={names.get(id)} fallback="Moderator" actions={(
               <Button variant="ghost" pending={remove.isPending && remove.variables === id} disabled={remove.isPending}
                 onClick={() => { if (confirmAction('Remove this moderator?')) remove.mutate(id); }}>Remove</Button>
-            </li>
+            )} />
           ))}
         </ul>
       )}

@@ -22,6 +22,7 @@ import { PageTabs, TabPanel } from '../../components/PageTabs';
 import { useTab } from '../../components/tabState';
 import type { Tab } from '../../components/tabState';
 import { PlayerPicture } from '../../components/PlayerPicture';
+import { profilePath } from '../../components/profilePath';
 import { StandingsTable } from '../../components/tournaments/StandingsTable';
 
 const BANNER_MS = 4_500;
@@ -156,7 +157,7 @@ function Timeline({ match, sides, events, nameOf, freshId }: {
                 <span className="match-minute" data-goal={event.type === 'goal' || undefined}>{event.minute}'</span>
                 <div>
                   <EventIcon event={event} />
-                  <p><strong>{who}</strong><span>{detail}</span><span className="visually-hidden">, {(home ? sides.home : sides.away).name}</span></p>
+                  <p><strong><Link to={profilePath(event.type === 'substitution' ? event.playerInId ?? event.playerId : event.playerId)}>{who}</Link></strong><span>{detail}</span><span className="visually-hidden">, {(home ? sides.home : sides.away).name}</span></p>
                   <span className="match-timeline-crest" aria-hidden="true"><Crest team={home ? sides.home : sides.away} /></span>
                 </div>
               </li>
@@ -172,10 +173,10 @@ function Timeline({ match, sides, events, nameOf, freshId }: {
   );
 }
 
-function PlayerRow({ name, user, color, marks }: { name: string; user: PublicUser | undefined; color: string; marks: PlayerMarks | undefined }) {
+function PlayerRow({ id, name, user, color, marks }: { id: string; name: string; user: PublicUser | undefined; color: string; marks: PlayerMarks | undefined }) {
   return (
     <li>
-      <span className="match-player"><PlayerPicture user={user} name={name} color={color} />{name}</span>
+      <Link className="match-player" to={profilePath(id)}><PlayerPicture user={user} name={name} color={color} />{name}</Link>
       {marks && (
         <span className="match-marks">
           {marks.goals > 0 && <><BallIcon label="Goals:" />{marks.goals > 1 && marks.goals}{marks.goals === 1 && <span className="visually-hidden">1</span>}</>}
@@ -193,7 +194,7 @@ function TeamLineup({ team, lineup, marks, nameOf, userOf }: { team: Side; lineu
   const list = (ids: string[]) => (
     <ul role="list">
       {ids.map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
-        .map(({ id, name }) => <PlayerRow key={id} name={name} user={userOf(id)} color={team.color} marks={marks.get(id)} />)}
+        .map(({ id, name }) => <PlayerRow key={id} id={id} name={name} user={userOf(id)} color={team.color} marks={marks.get(id)} />)}
     </ul>
   );
   return (

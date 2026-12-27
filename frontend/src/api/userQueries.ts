@@ -4,7 +4,8 @@ import { useSession } from '../session/sessionContext';
 import { profileKey } from './accountQueries';
 import type { ProfileResult } from './accountQueries';
 import { dataOf, dataOrNull, queryString, useAccountId } from './queryHelpers';
-import type { BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerGender, PlayerProfile, PublicUser, Relationship, UpdatePlayerProfile, UpdateUser, UserProfile } from './userTypes';
+import { requestJson } from './request';
+import type { BlockedUser, CreatePlayerProfile, Friend, FriendRequest, Paginated, PlayerGender, PlayerProfile, PublicPlayer, PublicUser, Relationship, UpdatePlayerProfile, UpdateUser, UserProfile } from './userTypes';
 
 const playerKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users', 'players', 'me'] as const;
 const usersKey = (accountId: string | null) => ['private', accountId ?? 'none', 'users'] as const;
@@ -158,6 +159,27 @@ export function useUserSearch(term: string, gender?: PlayerGender) {
   });
 }
 
+// ---------- public profiles (guests too) ----------
+
+// GET /api/users/:id answers 400 for an id that is not a UUID and 404 for an unknown or deleted user.
+export function usePublicProfile(userId: string) {
+  return useQuery({
+    queryKey: ['public', 'profile', userId],
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => dataOf(await requestJson<PublicUser>(`/api/users/${encodeURIComponent(userId)}`, { signal })),
+  });
+}
+
+// null: the user has no player profile (an organizer, or a player who has not filled it in)
+export function usePublicPlayer(userId: string, enabledWhen = true) {
+  return useQuery({
+    queryKey: ['public', 'profile', userId, 'player'],
+    enabled: enabledWhen,
+    staleTime: 60_000,
+    queryFn: ({ signal }) => dataOrNull(() => requestJson<PublicPlayer>(`/api/users/players/${encodeURIComponent(userId)}`, { signal })),
+  });
+}
+
 export function publicName(user: PublicUser | null | undefined, fallback = 'Unknown player'): string {
   if (!user) return fallback;
   return `${user.firstName} ${user.lastName}`.trim() || user.username;
@@ -165,19 +187,19 @@ export function publicName(user: PublicUser | null | undefined, fallback = 'Unkn
 
 // ---------- friends and blocks ----------
 
-function usePaged<T>(path: '/api/users/friends' | '/api/users/friends/requests/incoming' | '/api/users/friends/requests/outgoing' | '/api/users/friends/blocks', part: string, refetchInterval?: number) {
+function usePaged<T>(path: '/api/users/friends' | '/api/users/friends/requests/incoming' | '/api/users/friends/requests/outgoing' | '/api/users/friends/blocks', part: string, refetchInterval?: number, enabledWhen = true) {
   const { request } = useSession();
   const accountId = useAccountId();
   return useQuery({
     queryKey: [...friendsKey(accountId), part],
-    enabled: accountId !== null,
+    enabled: accountId !== null && enabledWhen,
     refetchInterval,
     queryFn: async ({ signal }) => dataOf(await request<Paginated<T>>(`${path}${queryString({ limit: 50 })}`, { signal })),
   });
 }
 
 // read again every 30 s, so the Online/Offline labels change without a reload
-export const useFriends = () => usePaged<Friend>('/api/users/friends', 'list', 30_000);
+export const useFriends = (enabledWhen = true) => usePaged<Friend>('/api/users/friends', 'list', 30_000, enabledWhen);
 export const useIncomingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/incoming', 'incoming');
 export const useOutgoingFriendRequests = () => usePaged<FriendRequest>('/api/users/friends/requests/outgoing', 'outgoing');
 export const useBlockedUsers = () => usePaged<BlockedUser>('/api/users/friends/blocks', 'blocks');

@@ -16,6 +16,7 @@ import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tour
 import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { PersonAvatar } from '../../components/dashboard/PersonRow';
+import { profilePath } from '../../components/profilePath';
 import { Crest } from '../../components/matches/MatchParts';
 import { crestOf } from '../../components/matches/matchModel';
 import { useSession } from '../../session/sessionContext';
@@ -189,7 +190,7 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
                     <div className="workspace-person">
                       <PersonAvatar user={user} />
                       <div className="workspace-list-copy">
-                        <strong>{publicName(user)}{member.userId === accountId ? ' (you)' : ''}</strong>
+                        <strong>{user ? <Link to={profilePath(user.id)}>{publicName(user)}</Link> : publicName(user)}{member.userId === accountId ? ' (you)' : ''}</strong>
                         <span>{user ? `@${user.username}` : 'Profile unavailable'}</span>
                       </div>
                     </div>

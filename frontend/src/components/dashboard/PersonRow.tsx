@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { avatarSrc, isDefaultAvatar, publicName } from '../../api/userQueries';
 import type { PublicUser } from '../../api/userTypes';
+import { Link } from 'react-router';
+import { profilePath } from '../profilePath';
 import { initialsFor } from './dashboardModel';
 
 export function PersonAvatar({ user }: { user: PublicUser | null | undefined }) {
@@ -27,7 +29,7 @@ export function PersonRow({ user, fallback = 'Unknown player', details, actions 
       <div className="workspace-person">
         <PersonAvatar user={user} />
         <div className="workspace-list-copy">
-          <strong>{publicName(user, fallback)}</strong>
+          <strong>{user ? <Link to={profilePath(user.id)}>{publicName(user)}</Link> : fallback}</strong>
           <span>{user ? `@${user.username}` : 'Profile unavailable'}{details ? <> · {details}</> : null}</span>
         </div>
       </div>

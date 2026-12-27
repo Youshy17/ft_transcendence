@@ -9,14 +9,13 @@ const BASE = '/api/stats';
 const statsKey = ['public', 'stats'] as const;
 const FRESH = 60_000;
 
-// An unknown player gets zeros, not 404.
+// An unknown player gets zeros, not 404. No token: public profiles show these to guests too.
 export function usePlayerStats(userId: string | null | undefined) {
-  const { request } = useSession();
   return useQuery({
     queryKey: [...statsKey, 'player', userId],
     enabled: !!userId,
     staleTime: FRESH,
-    queryFn: async ({ signal }) => dataOf(await request<PlayerStats>(`${BASE}/players/${userId}`, { signal })),
+    queryFn: async ({ signal }) => dataOf(await requestJson<PlayerStats>(`${BASE}/players/${userId}`, { signal })),
   });
 }
 
