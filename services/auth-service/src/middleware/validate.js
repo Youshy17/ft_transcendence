@@ -68,6 +68,13 @@ function validatePassword(req, res, next) {
   if (currentPassword !== undefined && (typeof currentPassword !== 'string' || Buffer.byteLength(currentPassword) > 72)) {
     return next(invalid({ currentPassword: 'Invalid password' }));
   }
+  if (!/\p{L}/u.test(newPassword) || !/\d/.test(newPassword)) {
+    return next(new AppError(400, 'password_too_weak', 'Password must contain at least one letter and one number.'));
+  }
+
+  if (Buffer.byteLength(newPassword) > 72)
+    return next(invalid({ newPassword: 'Maximum 72 UTF-8 bytes' }));
+
   if (typeof newPassword !== 'string' || newPassword.length < 8) {
     return next(new AppError(400, 'password_too_short', 'Password must have at least 8 characters.', { minimum: 8 }));
   }
