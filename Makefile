@@ -14,7 +14,7 @@ ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
 help:
 	@grep '##' Makefile | grep -v grep | sed 's/:.*##/  -/'
 
-init:
+init: ## Create .env and the JWT keys (run once)
 	@./scripts/gen-env.sh
 	@./scripts/gen-keys.sh
 

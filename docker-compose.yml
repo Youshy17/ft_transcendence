@@ -93,7 +93,7 @@ services:
       ROUTE_PREFIX: /api/auth
       DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      # publishes auth.user_role_changed (user-service keeps a copy of the roles)
+      # publishes auth.* events, and listens to user.roles_changed to copy the roles
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
       JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
       JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem

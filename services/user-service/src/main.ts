@@ -1,4 +1,4 @@
-import { RequestMethod } from '@nestjs/common';
+import { ConsoleLogger, RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as client from 'prom-client';
 import { DataSource } from 'typeorm';
@@ -13,7 +13,7 @@ async function bootstrap() {
   const prefix = process.env.ROUTE_PREFIX ?? '/api/users';
   const port = Number(process.env.PORT ?? 3002);
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { logger: new ConsoleLogger({ json: true }) });
   app.setGlobalPrefix(prefix, {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
   });

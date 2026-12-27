@@ -90,10 +90,10 @@ These must be filled in by hand:
 
 | Member | Role(s) | Responsibilities |
 |---|---|---|
-| Youssef El Hamrani (`yel-hamr`) | Product Owner, Developer (DevOps) | Infrastructure and DevOps: Docker, HTTPS, logging, monitoring, backups |
-| Salaheddine Amoussaoui (`saamouss`) | Project Manager, Developer (back end) | Back end: auth-service, match-service and notification-service |
-| Mohammed Alaoui Mrani (`mohalaou`) | Technical Lead, Developer (back end) | Back end: user-service, competition-service and stats-service |
-| Sofyane Essaki (`sessaki`, `sakiSOF1` on GitHub) | Developer (front end) | Front end: design, pages and integration with the API |
+| Youssef El Hamrani (`yel-hamr`) | Technical Lead, Developer (DevOps) | Infrastructure and DevOps: Docker, HTTPS, logging, monitoring, backups |
+| Salaheddine Amoussaoui (`saamouss`) | Developer (back end) | Back end: auth-service, match-service and notification-service |
+| Mohammed Alaoui Mrani (`mohalaou`) | Project Manager, Developer (back end) | Back end: user-service, competition-service and stats-service |
+| Sofyane Essaki (`sessaki`, `sakiSOF1` on GitHub) | Product Owner, Developer (front end) | Front end: design, pages and integration with the API |
 
 ## Project Management
 
@@ -235,12 +235,13 @@ Services that consume events also keep the ids they already handled, so an event
 | Google login | OAuth 2.0 sign-in | Salaheddine (API), Sofyane (UI) |
 | Two-factor authentication | 6-digit code sent by email | Salaheddine (API), Sofyane (UI) |
 | Profiles and avatars | Edit a profile, upload a picture, default avatar | Mohammed (API), Sofyane (UI) |
+| Public profile page | Anyone can open a user's page (`/users/...`) to see their player details, matches and statistics, and logged-in users can add them as a friend | Mohammed (API), Sofyane (UI) |
 | Friends | Requests, blocking and online status | Mohammed (API), Sofyane (UI) |
 | Roles and administration | Admins search, edit, delete and restore users, and change their roles | Mohammed (API), Sofyane (UI) |
 | Tournaments | Creation, registration, seeding, brackets, league tables, moderators | Mohammed (API), Sofyane (UI) |
 | Teams | Creation, invites, join requests, review by the organizer | Mohammed (API), Sofyane (UI) |
 | Live matches | Lineups, goals, cards, substitutions and results, pushed to every viewer | Salaheddine (API), Sofyane (UI) |
-| Match corrections | Fix a finished match: bracket, standings and statistics follow | Mohammed |
+| Match corrections | Fix a finished match: bracket, standings and statistics follow | Salaheddine (API), Sofyane (UI) |
 | Statistics | Players, teams, tournaments and leaderboards | Mohammed (API), Sofyane (UI) |
 | Notifications | Stored per user and pushed live | Salaheddine (API), Sofyane (UI) |
 | Search | Tournaments and users, with filters, sorting and pages | Mohammed (API), Sofyane (UI) |
@@ -265,7 +266,8 @@ Services that consume events also keep the ids they already handled, so an event
 | DevOps: monitoring with Prometheus and Grafana | Major | 2 | Youssef |
 | DevOps: back end as microservices | Major | 2 | Youssef, Salaheddine, Mohammed |
 | DevOps: health checks, status page, backups, disaster recovery | Minor | 1 | Youssef |
-| **Total** | 7 major, 7 minor | **21** | 14 are required |
+| Module of choice: friends system with requests and blocking | Minor | 1 | Mohammed, Sofyane |
+| **Total** | 7 major, 8 minor | **22** | 14 are required |
 
 **Why we chose them, and how they are implemented**
 
@@ -282,6 +284,7 @@ Services that consume events also keep the ids they already handled, so an event
 - **Prometheus and Grafana:** metrics of the services, containers, host and database, two custom dashboards, and six alert rules. Grafana needs a login.
 - **Microservices:** six services with their own data, talking through REST and RabbitMQ.
 - **Health and backups:** Docker health checks, a status page, a backup every 24 hours, and a command that checks a backup before restoring it.
+- **Friends system (module of choice):** players build teams with people they know, so they need a safe way to connect. It goes further than the friend list of standard user management: requests can be accepted, declined or cancelled, a declined person must wait 30 days before asking again, and a blocked person is never told. The main difficulty is two people acting at the same moment, so user-service locks the pair and handles one change at a time. New and accepted requests also arrive as live notifications.
 
 ## Individual Contributions
 
@@ -291,7 +294,7 @@ Services that consume events also keep the ids they already handled, so an event
 - HTTPS and routing with Caddy, one database login and schema per service
 - ELK logging, Prometheus and Grafana monitoring, status page, backups and restore
 - The first service templates
-- **Challenges:** the 42 computers use rootless Docker, which keeps its files in another folder, so log collection and container metrics failed there. The Makefile now asks Docker where they are.
+- **Challenges:** connecting everyone's work meant understanding parts I had not written, so I had to learn the basics of several technologies, from the front end to the databases, before I could make them run together.
 
 ### Salaheddine Amoussaoui (`saamouss`)
 
@@ -306,14 +309,14 @@ Services that consume events also keep the ids they already handled, so an event
 - user-service: profiles, roles, players, avatars, friends and online status
 - competition-service: tournaments, teams, brackets and standings
 - stats-service: statistics computed from events
-- Database migrations of these services, and corrections of finished matches
-- **Challenges:** correcting a finished match also changes the bracket, the standings and the statistics, which live in different services. match-service now publishes a correction event, and stats-service remembers what each match added, so it can take away the old result before adding the new one.
+- Database migrations of these services
+- **Challenges:** some rules looked simple until unusual cases appeared, so we learned to agree on them as a team before writing the code.
 
 ### Sofyane Essaki (`sessaki`)
 
 - The design and every page of the front end: home page, account pages, dashboard, tournaments, teams, matches and administration
 - Session handling, live match and notification updates in the browser
-- **Challenges:** when the page was reloaded before the session had finished restoring, the interrupted request was read as "not logged in". The front end now retries, and only considers the user logged out when the server clearly says so.
+- **Challenges:** there was a lot of information to show without confusing the user, so the pages were simplified step by step with feedback from the team.
 
 ## Resources
 

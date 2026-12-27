@@ -1,4 +1,4 @@
-import { RequestMethod } from '@nestjs/common';
+import { ConsoleLogger, RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as client from 'prom-client';
 import { DataSource } from 'typeorm';
@@ -13,7 +13,7 @@ async function bootstrap() {
   const prefix = process.env.ROUTE_PREFIX ?? '/api/competitions';
   const port = Number(process.env.PORT ?? 3003);
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { logger: new ConsoleLogger({ json: true }) });
   // /internal/... stays at the root: only other containers call it (Caddy forwards /api/... only)
   app.setGlobalPrefix(prefix, {
     exclude: [{ path: 'internal/*path', method: RequestMethod.ALL }],
