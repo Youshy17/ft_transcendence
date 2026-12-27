@@ -6,6 +6,10 @@
 .tour-pages .button { margin: 0; }
 .tour-pages .button:disabled { opacity: 0.45; cursor: default; }
 
+/* the organizer's cover picture behind the header, under a dark green veil so the white text stays readable */
+.match-pitch > img.tour-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tour-board--cover::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #11281bf2 0%, #11281bd9 50%, #11281b99 100%), linear-gradient(0deg, #11281bcc, transparent 55%); }
+.tour-board--cover > .match-board-inner { z-index: 2; }
 .tour-title { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .tour-title h1 { font-size: clamp(2.75rem, 7vw, 5rem); line-height: 0.95; text-transform: uppercase; overflow-wrap: anywhere; }
 .tour-title p { max-width: 640px; white-space: pre-line; overflow-wrap: anywhere; }

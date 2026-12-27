@@ -4,10 +4,14 @@ import './matches.css';
 
 const SHIELD = 'M16 1L30 5V18C30 26 23 31 16 34C9 31 2 26 2 18V5Z';
 
+// A logo uploaded to competition-service (/api/competitions/images/<id>), one picked on this device and not sent yet
+// (blob:), or an older web address.
+const LOGO_ADDRESS = /^(\/api\/competitions\/images\/|blob:|https?:\/\/)/i;
+
 // The team's logo, or a shield with its color and initial.
 export function Crest({ team, letter = false }: { team: Side; letter?: boolean }) {
   const [broken, setBroken] = useState<string | null>(null);
-  if (team.logoUrl && /^https?:\/\//i.test(team.logoUrl) && broken !== team.logoUrl) {
+  if (team.logoUrl && LOGO_ADDRESS.test(team.logoUrl) && broken !== team.logoUrl) {
     return <img className="match-crest" src={team.logoUrl} alt="" referrerPolicy="no-referrer" onError={() => setBroken(team.logoUrl)} />;
   }
   return (

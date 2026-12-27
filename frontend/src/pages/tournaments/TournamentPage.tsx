@@ -56,7 +56,9 @@ function Band({ tournament, live, champion }: { tournament: Tournament; live: bo
     ...(t.halfDurationMinutes ? [['Match length', matchLength(t.halfDurationMinutes)] as [string, string]] : []),
   ];
   return (
-    <section className="match-board match-pitch" aria-labelledby="tournament-title">
+    <section className={`match-board match-pitch${t.coverUrl ? ' tour-board--cover' : ''}`} aria-labelledby="tournament-title">
+      {/* the organizer's cover picture, darkened behind the name so the text stays readable */}
+      {t.coverUrl && <img className="tour-cover" src={t.coverUrl} alt="" />}
       <PitchLines />
       <div className="wrap match-board-inner">
         <Link className="match-back" to="/tournaments"><ArrowLeft size={16} aria-hidden="true" />All tournaments</Link>

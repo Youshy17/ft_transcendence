@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChartNoAxesColumn, Crown, Inbox, Mail, PenLine, Search, Shield, UserPlus, Users } from 'lucide-react';
-import { useForm, useWatch } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useForm } from 'react-hook-form';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
-  useAnswerRequest, useInvitePlayer, useRemoveMember, useTeam, useTeamAction, useTeamRequests, useTournament, useUpdateTeam,
+  LOGO_MAX_BYTES, useAnswerRequest, useInvitePlayer, useRemoveMember, useTeam, useTeamAction, useTeamLogo, useTeamRequests, useTournament,
+  useUpdateTeam,
 } from '../../api/competitionQueries';
 import type { TeamDetail } from '../../api/competitionTypes';
 import { apiErrorText } from '../../api/errors';
@@ -16,26 +17,51 @@ import { confirmAction, teamStatusLabels, teamTone, tournamentGenderLabels, tour
 import { Badge, Button, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { PersonAvatar } from '../../components/dashboard/PersonRow';
+import { PicturePicker } from '../../components/dashboard/PicturePicker';
+import { pictureErrorText } from '../../components/dashboard/pictures';
 import { profilePath } from '../../components/profilePath';
 import { Crest } from '../../components/matches/MatchParts';
 import { crestOf } from '../../components/matches/matchModel';
 import { useSession } from '../../session/sessionContext';
 import { teamSchema } from './workspaceSchemas';
 
+// sent by the form that creates a team, when the logo chosen there could not be saved
+export type CreatedTeamState = { logoError?: string };
+
 const rosterOpen = (team: TeamDetail) => team.status === 'forming' || team.status === 'rejected';
 const notStarted = (team: TeamDetail) => ['draft', 'registration_open', 'registration_closed'].includes(team.tournament.status);
 
+// The logo, as it shows on the match and tournament pages. It is saved as soon as it is chosen.
+// notice: a logo chosen while creating the team that could not be saved then.
+function TeamLogo({ team, notice }: { team: TeamDetail; notice?: string }) {
+  const logo = useTeamLogo();
+  const pending = logo.isPending ? (logo.variables.file ? 'upload' : 'remove') : undefined;
+  const error = logo.isError ? pictureErrorText(logo.error, LOGO_MAX_BYTES, 'The logo could not be saved.') : logo.isIdle ? notice : undefined;
+  return (
+    <div className="workspace-logo-editor">
+      <Crest key={team.logoUrl ?? 'none'} team={crestOf(team)} letter />
+      <div className="workspace-logo-copy">
+        <strong>Logo</strong>
+        <p>{team.logoUrl ? 'Shown on the match and tournament pages.' : 'Without a logo, the team gets a shield with its first letter.'}</p>
+        <PicturePicker id="team-logo-file" noun="logo" maxBytes={LOGO_MAX_BYTES} hasPicture={!!team.logoUrl} pending={pending} error={error}
+          onChoose={(file) => logo.mutate({ teamId: team.id, file })}
+          onRemove={() => { if (confirmAction('Remove the team logo?')) logo.mutate({ teamId: team.id, file: null }); }} />
+        {logo.isSuccess && <SuccessText>{logo.variables.file ? 'Logo saved.' : 'Logo removed.'}</SuccessText>}
+      </div>
+    </div>
+  );
+}
+
 function EditTeamForm({ team }: { team: TeamDetail }) {
   const update = useUpdateTeam(team.id);
-  const { register, handleSubmit, setError, control, formState: { errors, isSubmitting, isDirty } } = useForm({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting, isDirty } } = useForm({
     resolver: zodResolver(teamSchema),
-    defaultValues: { name: team.name, shortName: team.shortName ?? '', logoUrl: team.logoUrl ?? '' },
+    defaultValues: { name: team.name, shortName: team.shortName ?? '' },
   });
 
-  const [typedName, typedLogo] = useWatch({ control, name: ['name', 'logoUrl'] });
-  const submit = handleSubmit(async ({ name, shortName, logoUrl }) => {
+  const submit = handleSubmit(async ({ name, shortName }) => {
     try {
-      await update.mutateAsync({ name, shortName: shortName || null, logoUrl: logoUrl || null });
+      await update.mutateAsync({ name, shortName: shortName || null });
     } catch (error) {
       setError('root', { message: apiErrorText(error, 'The team could not be updated.') });
     }
@@ -43,16 +69,10 @@ function EditTeamForm({ team }: { team: TeamDetail }) {
 
   return (
     <form className="account-form workspace-form" noValidate onSubmit={submit}>
-      <AccountInput {...register('name')} id="edit-team-name" label="Team name" required error={errors.name?.message} />
       <div className="account-pair">
+        <AccountInput {...register('name')} id="edit-team-name" label="Team name" required error={errors.name?.message} />
         <AccountInput {...register('shortName')} id="edit-team-short" label="Short name" optional error={errors.shortName?.message} />
-        <AccountInput {...register('logoUrl')} id="edit-team-logo" label="Logo URL" optional type="url" error={errors.logoUrl?.message} />
       </div>
-      {/* what the logo looks like on the match and tournament pages */}
-      <p className="workspace-logo-preview">
-        <Crest key={typedLogo} team={crestOf({ id: team.id, name: typedName || team.name, logoUrl: typedLogo || null })} letter />
-        <span>{typedLogo ? 'Your logo, as it shows on the match and tournament pages.' : 'Without a logo, the team gets a shield with its first letter.'}</span>
-      </p>
       <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting} disabled={!isDirty}>Save changes</Button>
         {update.isSuccess && !isDirty && <SuccessText>Saved.</SuccessText>}
@@ -152,6 +172,8 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
   const names = usePublicUsers([...team.members.map((m) => m.userId), ...(requests.data?.map((r) => r.userId) ?? [])]);
   const open = rosterOpen(team);
   const canGrow = open && team.tournament.registrationOpen && !team.isFull;
+  // a logo chosen while creating the team that could not be saved (TournamentDetailPage CreateTeamForm)
+  const logoNotice = (useLocation().state as CreatedTeamState | null)?.logoError;
 
   const disband = () => {
     if (!confirmAction(`Disband ${team.name}? Every member leaves the team.`)) return;
@@ -216,7 +238,12 @@ function TeamView({ team, accountId }: { team: TeamDetail; accountId: string }) 
               <InvitePlayers team={team} excluded={new Set([...invitedOrMember, accountId])} />
             </Panel>
           )}
-          {isLeader && open && <Panel title="Team details" icon={PenLine}><EditTeamForm team={team} /></Panel>}
+          {isLeader && open && (
+            <Panel title="Team details" icon={PenLine}>
+              <TeamLogo team={team} notice={logoNotice} />
+              <EditTeamForm team={team} />
+            </Panel>
+          )}
         </div>
 
         <div className="workspace-right-stack">

@@ -16,6 +16,8 @@ export type Tournament = {
   id: string;
   name: string;
   description: string | null;
+  // an uploaded picture (/api/competitions/images/<id>), null without one
+  coverUrl: string | null;
   format: TournamentFormat;
   gender: TournamentGender;
   status: TournamentStatus;

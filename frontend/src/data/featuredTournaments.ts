@@ -16,7 +16,7 @@ export type FeaturedTournament = {
   cover?: string;
 };
 
-// The tournament API has no cover images yet: rotate the V9 artwork.
+// The organizer's cover picture; a tournament without one gets the V9 artwork, in turn.
 const covers = [championsCover, winterCover, atlasCover] as const;
 
 const statusLabels: Partial<Record<TournamentListItem['status'], FeaturedTournament['status']>> = {
@@ -38,6 +38,7 @@ export function toFeaturedTournaments(items: readonly TournamentListItem[]): Fea
       gender: tournamentGenderLabels[item.gender],
       status,
       note: `${formatDate(item.startDate)}, ${item.teams.approved} ${item.teams.approved === 1 ? 'team' : 'teams'}`,
+      cover: item.coverUrl ?? undefined,
     }];
-  }).map((tournament, index) => ({ ...tournament, cover: covers[index % covers.length] }));
+  }).map((tournament, index) => ({ ...tournament, cover: tournament.cover ?? covers[index % covers.length] }));
 }

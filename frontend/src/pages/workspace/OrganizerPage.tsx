@@ -81,6 +81,7 @@ function CreatedNotice() {
           : created.openError
             ? `It is saved as a draft: ${created.openError}`
             : 'It is saved as a draft. Open registration when you are ready.'}
+        {created.coverError && ` Its cover picture could not be saved (${created.coverError}): add it from the tournament's page.`}
       </p>
     </Notice>
   );

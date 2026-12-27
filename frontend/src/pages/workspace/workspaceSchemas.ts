@@ -7,8 +7,6 @@ export const teamSchema = z.object({
     .regex(/^[\p{L}\p{N} .'_-]+$/u, "Use letters, numbers, spaces and . ' _ - only."),
   shortName: z.string().trim().toUpperCase()
     .refine((value) => !value || /^[A-Z0-9]{2,5}$/.test(value), 'Use 2–5 letters or digits.'),
-  logoUrl: z.string().trim().max(500, 'Use a URL with 500 characters or fewer.')
-    .refine((value) => !value || /^https?:\/\/\S+$/i.test(value), 'Enter an HTTP or HTTPS image URL.'),
 });
 
 const optionalCount = (min: number, max: number) => z.string().trim()

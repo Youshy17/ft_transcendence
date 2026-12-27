@@ -1,14 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarClock, CalendarDays, ChartNoAxesColumn, ListOrdered, PencilLine, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import {
+  CalendarClock, CalendarDays, ChartNoAxesColumn, ImageIcon, ListOrdered, PencilLine, PenLine, Search, Settings2, Shield, ShieldCheck, Trophy, UserPlus, Users,
+} from 'lucide-react';
+import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMyTeams } from '../../api/accountQueries';
 import {
-  useAddModerator, useBracket, useCanRunMatches, useCreateTeam, useJoinRequest, useModerators, useMyRequests, useRejectTeam,
-  useRemoveModerator, useScheduleFixture, useStandings, useTeamAction, useTournament, useTournamentAction, useTournamentTeams,
-  useUpdateTournament,
+  COVER_MAX_BYTES, LOGO_MAX_BYTES, useAddModerator, useBracket, useCanRunMatches, useCreateTeam, useJoinRequest, useModerators,
+  useMyRequests, useRejectTeam, useRemoveModerator, useScheduleFixture, useStandings, useTeamAction, useTeamLogo, useTournament,
+  useTournamentAction, useTournamentCover, useTournamentTeams, useUpdateTournament,
 } from '../../api/competitionQueries';
 import type { TournamentAction } from '../../api/competitionQueries';
 import type { Fixture, TeamSummary, Tournament, TournamentStatus } from '../../api/competitionTypes';
@@ -22,12 +24,15 @@ import {
   confirmAction, fixtureStatusLabels, formatDate, formatDateTime, formatLabels, matchLength, teamStatusLabels, teamTone, toDateTimeInput,
   genderProblem, tournamentGenderLabels, tournamentStatusLabels, tournamentTone, whoCanPlay,
 } from '../../components/dashboard/dashboardModel';
-import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel } from '../../components/dashboard/WorkspaceUi';
+import { Badge, Button, ButtonLink, DetailList, EmptyState, ErrorText, LoadingText, Notice, PageHeader, PageSkeleton, Panel, SuccessText } from '../../components/dashboard/WorkspaceUi';
 import { ui } from '../../components/dashboard/uiClasses';
 import { PersonRow } from '../../components/dashboard/PersonRow';
+import { PicturePicker } from '../../components/dashboard/PicturePicker';
+import { pictureErrorText, useChosenPicture } from '../../components/dashboard/pictures';
 import { Crest } from '../../components/matches/MatchParts';
 import { crestOf } from '../../components/matches/matchModel';
 import { GenderField } from './GenderField';
+import type { CreatedTeamState } from './TeamPage';
 import { teamSchema, tournamentEditSchema, type TournamentEditOutput, type TournamentEditValues } from './workspaceSchemas';
 
 type ManageStep = { action: TournamentAction; label: string; variant: 'primary' | 'secondary' | 'danger'; confirm?: string };
@@ -205,34 +210,76 @@ function ModeratorsPanel({ tournament }: { tournament: Tournament }) {
 
 function CreateTeamForm({ tournamentId }: { tournamentId: string }) {
   const createTeam = useCreateTeam(tournamentId);
+  const setLogo = useTeamLogo();
   const navigate = useNavigate();
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
+  const [logo, chooseLogo] = useChosenPicture();
+  const { register, handleSubmit, setError, control, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(teamSchema),
-    defaultValues: { name: '', shortName: '', logoUrl: '' },
+    defaultValues: { name: '', shortName: '' },
   });
+  const typedName = useWatch({ control, name: 'name' });
 
-  const submit = handleSubmit(async ({ name, shortName, logoUrl }) => {
+  const submit = handleSubmit(async ({ name, shortName }) => {
+    let team;
     try {
-      const team = await createTeam.mutateAsync({ name, ...(shortName ? { shortName } : {}), ...(logoUrl ? { logoUrl } : {}) });
-      if (team) navigate(`/account/teams/${team.id}`);
+      team = await createTeam.mutateAsync({ name, ...(shortName ? { shortName } : {}) });
     } catch (error) {
       if (apiStatus(error) === 409 && /name/i.test(apiErrorText(error))) setError('name', { message: apiErrorText(error) });
       else setError('root', { message: apiErrorText(error, 'The team could not be created. Please try again.') });
+      return;
     }
+    if (!team) return;
+    // the team exists now; its logo is a second step that can fail on its own: the team page says so
+    const state: CreatedTeamState = {};
+    if (logo) {
+      try {
+        await setLogo.mutateAsync({ teamId: team.id, file: logo.file });
+      } catch (error) {
+        state.logoError = `The team is created, but its logo could not be saved: ${pictureErrorText(error, LOGO_MAX_BYTES, 'please try again.')}`;
+      }
+    }
+    navigate(`/account/teams/${team.id}`, { state });
   });
 
   return (
     <form className="account-form workspace-form" noValidate onSubmit={submit}>
-      <AccountInput {...register('name')} id="team-name" label="Team name" required error={errors.name?.message} placeholder="Red Lions" />
       <div className="account-pair">
+        <AccountInput {...register('name')} id="team-name" label="Team name" required error={errors.name?.message} placeholder="Red Lions" />
         <AccountInput {...register('shortName')} id="team-short" label="Short name" optional hint="2–5 letters or digits." error={errors.shortName?.message} placeholder="RL" autoCapitalize="characters" />
-        <AccountInput {...register('logoUrl')} id="team-logo" label="Logo URL" optional type="url" error={errors.logoUrl?.message} placeholder="https://…" />
+      </div>
+      <div className="workspace-logo-editor">
+        <Crest key={logo?.url ?? 'none'} team={crestOf({ id: tournamentId, name: typedName || 'Team', logoUrl: logo?.url ?? null })} letter />
+        <div className="workspace-logo-copy">
+          <strong>Logo <span className="workspace-optional">optional</span></strong>
+          <p>{logo ? 'Saved with the team.' : 'Without a logo, the team gets a shield with its first letter. You can add one later.'}</p>
+          <PicturePicker id="new-team-logo-file" noun="logo" mode="choose" maxBytes={LOGO_MAX_BYTES} hasPicture={!!logo}
+            onChoose={(file) => chooseLogo(file)} onRemove={() => chooseLogo(null)} />
+        </div>
       </div>
       <div className={ui.buttonRow}>
         <Button type="submit" variant="primary" pending={isSubmitting}>Create team</Button>
       </div>
       {errors.root?.message && <p className={ui.error} role="alert">{errors.root.message}</p>}
     </form>
+  );
+}
+
+// The picture on the tournament's card and at the top of its public page. It is saved as soon as it is chosen.
+function CoverPanel({ tournament }: { tournament: Tournament }) {
+  const cover = useTournamentCover();
+  const pending = cover.isPending ? (cover.variables.file ? 'upload' : 'remove') : undefined;
+  return (
+    <Panel title="Cover picture" icon={ImageIcon}>
+      <div className="workspace-cover-preview">
+        {tournament.coverUrl ? <img key={tournament.coverUrl} src={tournament.coverUrl} alt="" /> : <p>No cover yet: the tournament shows a stock picture.</p>}
+      </div>
+      <p className={ui.panelText}>Shown on the tournament's card and behind its name on the public page. A wide picture works best.</p>
+      <PicturePicker id="tournament-cover-file" noun="cover picture" maxBytes={COVER_MAX_BYTES} hasPicture={!!tournament.coverUrl} pending={pending}
+        error={cover.isError ? pictureErrorText(cover.error, COVER_MAX_BYTES, 'The cover picture could not be saved.') : undefined}
+        onChoose={(file) => cover.mutate({ tournamentId: tournament.id, file })}
+        onRemove={() => { if (confirmAction('Remove the cover picture?')) cover.mutate({ tournamentId: tournament.id, file: null }); }} />
+      {cover.isSuccess && <p><SuccessText>{cover.variables.file ? 'Cover picture saved.' : 'Cover picture removed.'}</SuccessText></p>}
+    </Panel>
   );
 }
 
@@ -625,6 +672,7 @@ export default function TournamentDetailPage() {
         </div>
         <div className="workspace-right-stack">
           {canManage && <OrganizerControls tournament={t} />}
+          {canManage && <CoverPanel tournament={t} />}
           <ParticipationPanel tournament={t} />
           <TeamsPanel tournament={t} canReview={canManage} />
           {canManage && <ModeratorsPanel tournament={t} />}

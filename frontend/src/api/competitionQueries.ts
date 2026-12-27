@@ -263,6 +263,41 @@ export function useUpdateTeam(teamId: string) {
   return useCompetitionWrite((body: UpdateTeam) => send<TeamSummary, UpdateTeam>(`${BASE}/teams/${teamId}`, body, 'PATCH'));
 }
 
+// ---------- pictures ----------
+
+// competition-service takes PNG, JPEG or WebP (it reads the real type from the bytes, and never takes SVG): a logo up
+// to 2 MB, a cover up to 4 MB. Each upload gets a new address; sending no file removes the picture.
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const COVER_MAX_BYTES = 4 * 1024 * 1024;
+
+function usePicture() {
+  const { request } = useSession();
+  return async (path: ApiPath, file: File | null) => {
+    if (!file) {
+      await request(path, { method: 'DELETE' });
+      return;
+    }
+    const body = new FormData();
+    body.append('file', file);
+    await request<unknown, FormData>(path, { method: 'PUT', body });
+  };
+}
+
+// the team leader, while the team is forming (an admin at any time)
+export function useTeamLogo() {
+  const send = usePicture();
+  return useCompetitionWrite(({ teamId, file }: { teamId: string; file: File | null }) => send(`${BASE}/teams/${teamId}/logo`, file));
+}
+
+// the organizer who created the tournament, or an admin
+export function useTournamentCover() {
+  const send = usePicture();
+  return useCompetitionWrite(({ tournamentId, file }: { tournamentId: string; file: File | null }) => (
+    send(`${BASE}/tournaments/${tournamentId}/cover`, file)
+  ));
+}
+
 export type TeamAction = 'submit' | 'withdraw' | 'approve' | 'disband';
 
 export function useTeamAction(teamId: string) {

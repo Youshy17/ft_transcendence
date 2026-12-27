@@ -241,8 +241,23 @@ a.workspace-nav-item:hover:not(.workspace-nav-item--active), button.workspace-na
 .workspace-team-crest .match-crest { width: 30px; }
 .workspace-team-identity { display: inline-flex; align-items: center; gap: 10px; }
 .workspace-team-identity .match-crest { width: 34px; }
-.workspace-logo-preview { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--workspace-muted); font-size: 0.8125rem; }
-.workspace-logo-preview .match-crest { width: 40px; }
+/* pictures (PicturePicker): a team logo next to its buttons, a tournament cover above them */
+.workspace-picture-picker { display: grid; gap: 6px; }
+.workspace-picture-hint { margin: 0; color: var(--workspace-muted); font-size: 0.75rem; }
+.workspace-optional { margin-left: 4px; color: var(--workspace-muted); font-size: 0.75rem; font-weight: 500; }
+.workspace-logo-editor { display: flex; align-items: flex-start; gap: 16px; margin: 14px 0 4px; padding: 14px; border: 1px solid var(--workspace-border); border-radius: 12px; background: #fafbf6; }
+.workspace-logo-editor .match-crest { width: 64px; }
+.workspace-logo-copy { display: grid; gap: 6px; min-width: 0; }
+.workspace-logo-copy p { margin: 0; color: var(--workspace-muted); font-size: 0.8125rem; }
+.workspace-cover-preview { display: grid; place-items: center; overflow: hidden; margin-top: 14px; aspect-ratio: 16 / 7; border-radius: 12px; background: repeating-linear-gradient(90deg, #1b3d2a 0 60px, #183726 60px 120px); }
+.workspace-cover-preview img { width: 100%; height: 100%; object-fit: cover; }
+.workspace-cover-preview p { margin: 0; padding: 12px; color: #cfe3c6; font-size: 0.8125rem; text-align: center; }
+.workspace-cover-field { display: grid; gap: 8px; }
+.workspace-cover-field > p { margin: 0; color: var(--workspace-muted); font-size: 0.8125rem; }
+.workspace-cover-field .workspace-cover-preview { max-width: 440px; margin-top: 0; }
+@media (max-width: 380px) {
+  .workspace-logo-editor { flex-direction: column; }
+}
 .workspace-presence { display: inline-flex; align-items: center; gap: 5px; }
 .workspace-presence::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #b8beb4; }
 .workspace-presence[data-online='true']::before { background: #2f9e5b; }
