@@ -8,8 +8,7 @@ import { Badge, Button, Notice, Panel } from '../../components/dashboard/Workspa
 import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { ui } from '../../components/dashboard/uiClasses';
 import { EventIcon, PlayerChip, Scoreboard, ScoreLine } from './MatchControlParts';
-import { maxMinute } from '../../components/matches/matchClock';
-import { describeEvent, eventLabels, kindOf, otherSide, secondYellows, sideKeys } from './matchControl';
+import { describeEvent, eventLabels, kindOf, maxMinute, otherSide, secondYellows, sideKeys } from './matchControl';
 import type { ControlData, SideKey } from './matchControl';
 import {
   REASON_MAX, addedInOrder, correctionBody, correctionErrorText, describeResult, draftTimeline, initialDecision, pitchAt, previewResult,

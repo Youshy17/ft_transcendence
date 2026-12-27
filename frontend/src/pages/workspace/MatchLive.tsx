@@ -10,10 +10,10 @@ import { confirmAction } from '../../components/dashboard/dashboardModel';
 import { ui } from '../../components/dashboard/uiClasses';
 import { EventIcon, PlayerChip, Scoreboard, ScoreLine, Timeline } from './MatchControlParts';
 import { describeResult } from './correctionModel';
-import { clockOf, maxMinute, periodLabels } from '../../components/matches/matchClock';
-import type { Clock, Periods } from '../../components/matches/matchClock';
-import { describeEvent, eventLabels, matchErrorText, otherSide, pitchOf, readPeriods, savePeriods, sideKeys } from './matchControl';
-import type { ControlData, EventKind, Pitch, SideKey } from './matchControl';
+import {
+  clockOf, describeEvent, eventLabels, matchErrorText, maxMinute, otherSide, periodLabels, pitchOf, readPeriods, savePeriods, sideKeys,
+} from './matchControl';
+import type { Clock, ControlData, EventKind, Periods, Pitch, SideKey } from './matchControl';
 
 const kinds: EventKind[] = ['goal', 'yellow', 'red', 'sub'];
 const actionLabels: Record<EventKind, string> = { goal: 'Goal', yellow: 'Yellow card', red: 'Red card', sub: 'Sub' };

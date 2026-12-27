@@ -2,7 +2,6 @@ import { apiErrorCode, apiErrorText } from '../../api/errors';
 import type { TeamMember } from '../../api/competitionTypes';
 import { sortEvents } from '../../api/matchSocket';
 import type { Lineup, Lineups, Match, MatchEvent } from '../../api/matchTypes';
-import type { Periods } from '../../components/matches/matchClock';
 import type { Sides } from '../../components/matches/matchModel';
 
 // What the match control stages share. Rosters come from competition-service, names from user-service.
@@ -95,10 +94,44 @@ export function pitchOf(lineup: Lineup, events: readonly MatchEvent[]): Pitch {
   return { onPitch, cameOn, sentOff, booked };
 }
 
+// The latest minute match-service accepts (lib/matchRules.js maxMinute): two halves plus a third of a half of stoppage
+// time each, plus extra time in a knockout.
+export function maxMinute(match: Match): number {
+  const half = match.halfDurationMinutes || 45;
+  const third = Math.ceil(half / 3);
+  const normal = 2 * half + 2 * third;
+  return match.knockout ? normal + 2 * third : normal;
+}
+
 // ---------- the clock ----------
 // match-service only knows the kick-off time. Half-time and the start of the second half (or extra time) are kept on
-// this device, to work out the minute to suggest (clockOf, components/matches/matchClock.ts). The minute itself can
-// always be changed before saving.
+// this device, to work out the minute to suggest. The minute itself can always be changed before saving.
+
+export type Periods = { halfTimeAt?: number; secondHalfAt?: number; extraTimeAt?: number };
+export type Period = 'first' | 'half_time' | 'second' | 'extra';
+export type Clock = { period: Period; minute: number; label: string };
+export const periodLabels: Record<Period, string> = { first: '1st half', half_time: 'Half-time', second: '2nd half', extra: 'Extra time' };
+
+const MINUTE = 60_000;
+
+// Stoppage time shows as 45+2 and is saved as the last minute of the half, so the timeline stays in order.
+function withStoppage(period: Period, minute: number, end: number): Clock {
+  return minute > end ? { period, minute: end, label: `${end}+${minute - end}'` } : { period, minute, label: `${minute}'` };
+}
+
+export function clockOf(match: Match, periods: Periods, now: number): Clock {
+  const half = match.halfDurationMinutes || 45;
+  // football counts the minute being played: 0:30 is the 1st minute
+  const since = (at: number) => Math.max(1, Math.floor((now - at) / MINUTE) + 1);
+  if (periods.extraTimeAt) {
+    const minute = Math.min(2 * half + since(periods.extraTimeAt), maxMinute(match));
+    return { period: 'extra', minute, label: `${minute}'` };
+  }
+  if (periods.secondHalfAt) return withStoppage('second', half + since(periods.secondHalfAt), 2 * half);
+  if (periods.halfTimeAt) return { period: 'half_time', minute: half, label: 'HT' };
+  const kickOff = match.startedAt ? Date.parse(match.startedAt) : now;
+  return withStoppage('first', since(kickOff), half);
+}
 
 const periodsKey = (matchId: string) => `pitch.match-periods.${matchId}`;
 

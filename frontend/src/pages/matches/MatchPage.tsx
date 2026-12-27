@@ -16,7 +16,6 @@ import {
   formatKickOff, formatTime, isSecondYellow, marksOf, matchDate, resultNote, roundName, scorersOf, sidesOf, statusTag,
 } from '../../components/matches/matchModel';
 import type { PlayerMarks, Side, Sides } from '../../components/matches/matchModel';
-import { useMinuteTicks, watcherMinute } from '../../components/matches/matchClock';
 import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
 import { PageStatus } from '../../components/PageStatus';
 import { PageTabs, TabPanel } from '../../components/PageTabs';
@@ -103,8 +102,6 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
   const played = match.status === 'live' || match.status === 'finished';
   const note = resultNote(match, sides);
   const scorer = goal && sides[goal.teamId === sides.home.id ? 'home' : 'away'];
-  // the clock runs from the kick-off, by itself: it does not wait for an event
-  const now = useMinuteTicks(match.status === 'live' && match.startedAt ? Date.parse(match.startedAt) : null);
   return (
     <section className="match-board match-pitch" aria-label="Score">
       <PitchLines />
@@ -117,7 +114,7 @@ function Scoreboard({ match, sides, tournament, events, nameOf, goal }: {
           <RunMatchLink match={match} />
         </div>
         <p className="match-board-meta">
-          {match.status === 'live' ? <LiveTag>{statusTag(match, watcherMinute(match, now))}</LiveTag>
+          {match.status === 'live' ? <LiveTag>{statusTag(match, events.at(-1)?.minute)}</LiveTag>
             : <span className="match-tag">{{ finished: 'Full time', cancelled: 'Cancelled', scheduled: 'Not started' }[match.status]}</span>}
           <span><Link to={`/tournaments/${match.tournamentId}`}>{tournament?.name ?? 'Tournament'}</Link>{match.round !== null && `, ${roundName(match, tournament)}`}</span>
         </p>
