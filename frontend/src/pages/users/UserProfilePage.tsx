@@ -8,7 +8,7 @@ import type { MatchTournament } from '../../api/matchQueries';
 import type { Match } from '../../api/matchTypes';
 import { usePlayerStats } from '../../api/statsQueries';
 import type { Counters } from '../../api/statsTypes';
-import { isDefaultAvatar, publicName, useFriendAction, useFriends, usePublicPlayer, usePublicProfile, useRelationship } from '../../api/userQueries';
+import { isDefaultAvatar, isUserId, publicName, useFriendAction, useFriends, usePublicPlayer, usePublicProfile, useRelationship } from '../../api/userQueries';
 import type { PublicPlayer, PublicUser } from '../../api/userTypes';
 import { confirmAction, footLabels, formatDate, initialsFor, positionLabels, tournamentStatusLabels } from '../../components/dashboard/dashboardModel';
 import { crestOf, formatDay, matchDate, resultNote, roundName, sidesOf, statusTag, teamColor } from '../../components/matches/matchModel';
@@ -363,8 +363,10 @@ export default function UserProfilePage() {
   const { auth } = useSession();
   const profile = usePublicProfile(userId);
   const found = !!profile.data;
-  const player = usePublicPlayer(userId, found);
   const stats = usePlayerStats(found ? userId : null);
+  // whether the person plays in a tournament team; unknown while the statistics load
+  const inTournament = stats.data ? stats.data.byTournament.length > 0 : stats.isError ? false : undefined;
+  const player = usePublicPlayer(userId, found, inTournament);
   const rows = stats.data?.byTournament ?? [];
   const tournaments = useMatchTournaments(rows.map((row) => row.tournamentId));
   const teamIds = new Set(rows.flatMap((row) => (row.teamId ? [row.teamId] : [])));
@@ -382,9 +384,10 @@ export default function UserProfilePage() {
   ] : [];
   const [tab, setTab] = useTab(tabs, 'overview');
 
-  if (profile.isPending) return <PageStatus title="Profile" message="Loading the profile…" loading />;
+  const malformed = !isUserId(userId);
+  if (profile.isPending && !malformed) return <PageStatus title="Profile" message="Loading the profile…" loading />;
   if (!profile.data) {
-    const unknown = [400, 404].includes(apiStatus(profile.error) ?? 0);
+    const unknown = malformed || [400, 404].includes(apiStatus(profile.error) ?? 0);
     return unknown ? <PageStatus title="Profile not found" message="This person does not exist, or deleted their profile." />
       : <PageStatus title="Profile unavailable" message="The profile could not be loaded. Please try again later." />;
   }

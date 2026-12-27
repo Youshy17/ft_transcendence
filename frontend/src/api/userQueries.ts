@@ -162,22 +162,45 @@ export function useUserSearch(term: string, gender?: PlayerGender) {
 // ---------- public profiles (guests too) ----------
 
 // GET /api/users/:id answers 400 for an id that is not a UUID and 404 for an unknown or deleted user.
+// An address that is not a UUID is not asked at all: the page shows it as not found.
+export const isUserId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 export function usePublicProfile(userId: string) {
   return useQuery({
     queryKey: ['public', 'profile', userId],
+    enabled: isUserId(userId),
     staleTime: 60_000,
     queryFn: async ({ signal }) => dataOf(await requestJson<PublicUser>(`/api/users/${encodeURIComponent(userId)}`, { signal })),
   });
 }
 
 // null: the user has no player profile (an organizer, or a player who has not filled it in)
-export function usePublicPlayer(userId: string, enabledWhen = true) {
-  return useQuery({
+// GET /users/players/:id answers 404 for someone with no player profile, and the browser prints every 404 in its
+// console. So the page asks for it only once it knows there is one: someone in a tournament team has one, and the
+// user list filtered by player gender only returns people who have one (like usePlayerGenders). A profile from
+// before gender existed, of someone in no tournament, is missed: the page then shows that person as not playing.
+// inTournament: undefined while the statistics load.
+export function usePublicPlayer(userId: string, found: boolean, inTournament: boolean | undefined) {
+  const check = useQuery({
+    queryKey: ['public', 'profile', userId, 'has-player'],
+    enabled: found && inTournament === false,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const answers = await Promise.all((['male', 'female'] as const).map((gender) =>
+        requestJson<Paginated<PublicUser>>(`/api/users/${queryString({ ids: userId, gender, limit: 1 })}`, { signal })));
+      return answers.some((answer) => dataOf(answer).items.length > 0);
+    },
+  });
+  // if the check itself fails, ask for the profile anyway: a 404 still means no player profile
+  const exists = inTournament === true || check.data === true || check.isError;
+  const player = useQuery({
     queryKey: ['public', 'profile', userId, 'player'],
-    enabled: enabledWhen,
+    enabled: found && exists,
     staleTime: 60_000,
     queryFn: ({ signal }) => dataOrNull(() => requestJson<PublicPlayer>(`/api/users/players/${encodeURIComponent(userId)}`, { signal })),
   });
+  const none = inTournament === false && check.data === false;
+  return { data: none ? null : player.data, isPending: !none && player.isPending };
 }
 
 export function publicName(user: PublicUser | null | undefined, fallback = 'Unknown player'): string {
