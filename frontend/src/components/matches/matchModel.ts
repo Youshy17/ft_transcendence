@@ -71,8 +71,9 @@ export function dayKey(date: Date): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-export function statusTag(match: Match, minute?: number): string {
-  if (match.status === 'live') return minute === undefined ? 'Live' : `Live ${minute}'`;
+// minute: the clock's label, such as 23'
+export function statusTag(match: Match, minute?: string): string {
+  if (match.status === 'live') return minute === undefined ? 'Live' : `Live ${minute}`;
   if (match.status === 'finished') return 'FT';
   if (match.status === 'cancelled') return 'Off';
   const date = matchDate(match);

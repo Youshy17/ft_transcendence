@@ -6,6 +6,7 @@ import { useLiveMatches } from '../../api/matchSocket';
 import type { Match } from '../../api/matchTypes';
 import { publicName } from '../../api/userQueries';
 import { dayKey, formatKickOff, matchDate, resultNote, roundName, sidesOf, sortMatches, statusTag } from '../../components/matches/matchModel';
+import { useMinuteTicks, watcherMinute } from '../../components/matches/matchClock';
 import { Crest, LiveTag, PitchLines, Score } from '../../components/matches/MatchParts';
 import { MatchRow } from '../../components/matches/MatchRow';
 
@@ -29,12 +30,14 @@ function FeaturedMatch({ match, tournament }: CardProps) {
   const events = useMatchEvents(live ? match.id : undefined).data;
   const lastGoal = events?.findLast((event) => event.type === 'goal');
   const players = useMatchPlayers(lastGoal ? [lastGoal.playerId] : []).data;
+  // the clock runs from the kick-off, by itself: it does not wait for an event
+  const now = useMinuteTicks(live && match.startedAt ? Date.parse(match.startedAt) : null);
 
   return (
     <Link className="match-featured match-pitch" to={`/matches/${match.id}`}>
       <PitchLines />
       <span className="match-card-top">
-        {live ? <LiveTag>{statusTag(match, events?.at(-1)?.minute)}</LiveTag> : <span className="match-tag">{played ? 'Full time' : 'Next match'}</span>}
+        {live ? <LiveTag>{statusTag(match, watcherMinute(match, now))}</LiveTag> : <span className="match-tag">{played ? 'Full time' : 'Next match'}</span>}
         <span>{[tournament?.name, roundName(match, tournament)].filter(Boolean).join(', ')}</span>
       </span>
       <span className="match-versus">
