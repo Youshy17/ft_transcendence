@@ -8,7 +8,7 @@
 
 **Key features**
 
-- Knockout and league tournaments, with registration, team review, seeding, brackets and standings
+- Knockout and league tournaments, with registration, team review, brackets and standings
 - Teams with invites and join requests
 - Live matches: lineups, goals, cards and substitutions appear without reloading the page
 - Player, team and tournament statistics
@@ -109,7 +109,7 @@ These must be filled in by hand:
 |---|---|
 | Front end | React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod, Socket.IO client |
 | Back end | NestJS 12 (user, competition, stats) and Express 4 (auth, match, notification), on Node.js 24 |
-| ORM | TypeORM (NestJS services), Sequelize (auth, match). notification-service uses plain SQL for its single table |
+| ORM | TypeORM (NestJS services), Sequelize (auth, match). |
 | Database | PostgreSQL 16 |
 | Messages and cache | RabbitMQ 3.13, Redis 7 |
 | Entrance and HTTPS | Caddy 2 |
@@ -238,7 +238,7 @@ Services that consume events also keep the ids they already handled, so an event
 | Public profile page | Anyone can open a user's page (`/users/...`) to see their player details, matches and statistics, and logged-in users can add them as a friend | Mohammed (API), Sofyane (UI) |
 | Friends | Requests, blocking and online status | Mohammed (API), Sofyane (UI) |
 | Roles and administration | Admins search, edit, delete and restore users, and change their roles | Mohammed (API), Sofyane (UI) |
-| Tournaments | Creation, registration, seeding, brackets, league tables, moderators | Mohammed (API), Sofyane (UI) |
+| Tournaments | Creation, registration, brackets, league tables, moderators | Mohammed (API), Sofyane (UI) |
 | Teams | Creation, invites, join requests, review by the organizer | Mohammed (API), Sofyane (UI) |
 | Live matches | Lineups, goals, cards, substitutions and results, pushed to every viewer | Salaheddine (API), Sofyane (UI) |
 | Match corrections | Fix a finished match: bracket, standings and statistics follow | Salaheddine (API), Sofyane (UI) |
