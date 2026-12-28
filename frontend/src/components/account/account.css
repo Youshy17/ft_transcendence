@@ -51,15 +51,30 @@
   flex: 1;
 }
 
+/* The photo (background.webp) is 1280 x 853, a 3:2 landscape: two players at 40-80% of its width, their heads in the top
+   fifth. Each layout crops it around them. The dark veil keeps the white title readable. */
 .account-photo {
+  --photo-veil: linear-gradient(0deg, #0b1e12f5, #0b1e1299 55%, #0b1e1215);
+  position: relative;
   display: flex;
   align-items: flex-end;
   min-height: 500px;
   background-color: var(--green);
-  background-image: linear-gradient(0deg, #0b1e12f5, #0b1e1299 55%, #0b1e1215), url('../../assets/v9/players.webp');
+  background-image: var(--photo-veil), url('../../assets/v9/background.webp');
   background-size: cover;
   background-position: center, 58% center;
   color: var(--white);
+}
+
+/* the photographer's mark sits in a corner the crop removes: credit them here */
+.account-photo-credit {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: #ffffffbf;
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px #0009;
 }
 
 .account-photo-copy { padding: 48px 9%; }
@@ -268,14 +283,27 @@
 .account-avatar-note { flex: 1; margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.45; }
 .account-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 
+/* tablets: the photo column is a tall, narrow strip; keep both players in it */
+@media (min-width: 701px) and (max-width: 1050px) {
+  .account-photo { background-position: center, 64% center; }
+}
+
 @media (max-width: 700px) {
   .account-header { min-height: 64px; padding-block: 10px; }
   .account-header .logo { font-size: 1.5625rem; }
   .account-back { font-size: 0.75rem; }
   .account-stage { grid-template-columns: minmax(0, 1fr); }
-  .account-photo { min-height: 210px; background-position: center, 58% 47%; }
-  .account-photo-copy { padding: 25px 6%; }
-  .account-photo-title { margin-bottom: 8px; font-size: 3rem; }
+  /* the band keeps the photo's own 3:2 shape, so the players show whole, heads included; capped on wide phones */
+  .account-photo {
+    --photo-veil: linear-gradient(0deg, #0b1e12f2 0%, #0b1e1299 34%, #0b1e1200 70%);
+    /* full width, two thirds as tall (3:2), at most 380px; it still grows if the text needs more room */
+    min-height: min(66.667vw, 380px);
+    background-position: center, 60% 15%;
+  }
+  .account-photo-copy { padding: 22px 6%; }
+  /* the top corner would sit on a player: the credit goes to the bottom corner, beside the title */
+  .account-photo-credit { top: auto; bottom: 8px; right: 10px; font-size: 0.625rem; }
+  .account-photo-title { margin-bottom: 8px; font-size: clamp(2.25rem, 10vw, 3rem); }
   .account-photo-description { font-size: 0.8125rem; }
   .account-form-area { padding: 32px 6% 42px; }
   .account-title { font-size: 2.75rem; }
@@ -283,6 +311,11 @@
   .account-profile-card { padding: 24px; }
   .account-steps { font-size: 0.75rem; }
   .account-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* small phones: the title alone over the photo, the form's introduction says the rest */
+@media (max-width: 480px) {
+  .account-photo-description { display: none; }
 }
 
 @media (max-width: 360px) {

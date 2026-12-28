@@ -12,6 +12,7 @@ export function AuthSplit({ photoTitle, photoDescription, title, introduction, c
   return (
     <div className="account-stage">
       <div className="account-photo">
+        <span className="account-photo-credit">Photo: Zouhier Photography</span>
         <div className="account-photo-copy">
           <p className="account-photo-title">{photoTitle}</p>
           <p className="account-photo-description">{photoDescription}</p>
