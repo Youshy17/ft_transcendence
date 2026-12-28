@@ -3,6 +3,7 @@
 # Rootless Docker keeps its files elsewhere: ask Docker (filebeat and cadvisor mount them)
 export DOCKER_ROOT_DIR ?= $(shell docker info -f '{{.DockerRootDir}}' 2>/dev/null)
 export DOCKER_SOCKET ?= $(shell docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null | sed -n 's|^unix://||p')
+export CONTAINERD_SOCKET ?= $(firstword $(wildcard $(dir $(DOCKER_SOCKET))docker/containerd/containerd.sock) /run/containerd/containerd.sock)
 
 CORE := docker compose -f docker-compose.yml
 ALL  := docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
